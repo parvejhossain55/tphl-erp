@@ -183,7 +183,7 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                             <button type="submit" class="btn btn-secondary btn-sm flex-fill">
                                 <i class="fa-solid fa-filter me-1"></i> Filter
                             </button>
-                            <a href="<?= $GLOBALS['base_url'] ?>/fund-requisitions?view_mode=all" class="btn btn-success btn-sm flex-fill">
+                            <a href="<?= $GLOBALS['base_url'] ?>/fund-requisitions" class="btn btn-success btn-sm flex-fill">
                                 <i class="fa-solid fa-rotate-right me-1"></i> Reset
                             </a>
                         </div>
@@ -220,15 +220,6 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
             </form>
         </div>
 
-        <?php
-        $pcCount = 0;
-        $genCount = 0;
-        foreach ($requests as $r) {
-            if (($r['requisition_type'] ?? '') === 'petty_cash') $pcCount++;
-            if (($r['requisition_type'] ?? '') === 'general') $genCount++;
-        }
-        ?>
-
         <!-- Table Card Wrapper (Matching flat-lists) -->
         <div class="row">
             <div class="col-xxl-12">
@@ -236,7 +227,7 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                     <?php
                     $viewMode = $viewMode ?? 'all';
                     $base = $GLOBALS['base_url'];
-                    $canSeeTabs = in_array($roleId, [1, 3, 33, 34, 35, 20, 32, 13, 24, 25, 6, 30]) || !empty($deptHeadDeptIds);
+                    $canSeeTabs = !empty($canSeeApprovalTabs) || in_array($roleId, [1, 3, 33, 34, 35, 20, 32, 13, 24, 25, 6, 30]) || !empty($deptHeadDeptIds);
                     // Build base query string without view_mode or status
                     $baseQs = http_build_query(array_filter([
                         'start_date' => $startDate ?? '',
@@ -250,13 +241,18 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                     <div class="d-flex align-items-center gap-2 mb-3 no-print flex-wrap">
                         <a href="<?= $base ?>/fund-requisitions?view_mode=all<?= $baseQs ? '&' . $baseQs : '' ?>" 
                            class="btn btn-sm <?= ($viewMode === 'all' && empty($statusFilter)) ? 'btn-secondary fw-semibold' : 'btn-outline-secondary' ?>">
-                            <i class="fa-solid fa-list me-1"></i> All Requisitions
+                            <i class="fa-solid fa-list me-1"></i> All
                             <span class="badge <?= ($viewMode === 'all' && empty($statusFilter)) ? 'bg-white text-secondary' : 'bg-secondary text-white' ?> ms-1"><?= (int)($totalAllCount ?? count($requests)) ?></span>
                         </a>
                         <a href="<?= $base ?>/fund-requisitions?view_mode=my_pending<?= $baseQs ? '&' . $baseQs : '' ?>" 
                            class="btn btn-sm <?= ($viewMode === 'my_pending') ? 'btn-primary fw-semibold' : 'btn-outline-primary' ?>">
-                            <i class="fa-solid fa-clock-rotate-left me-1"></i> My Pending Action
+                            <i class="fa-solid fa-clock-rotate-left me-1"></i> Pending My Approval
                             <span class="badge <?= ($viewMode === 'my_pending') ? 'bg-white text-primary' : 'bg-primary text-white' ?> ms-1"><?= (int)($pendingActionCount ?? 0) ?></span>
+                        </a>
+                        <a href="<?= $base ?>/fund-requisitions?view_mode=approved_by_me<?= $baseQs ? '&' . $baseQs : '' ?>" 
+                           class="btn btn-sm <?= ($viewMode === 'approved_by_me') ? 'btn-success fw-semibold' : 'btn-outline-success' ?>">
+                            <i class="fa-solid fa-circle-check me-1"></i> Approved
+                            <span class="badge <?= ($viewMode === 'approved_by_me') ? 'bg-white text-success' : 'bg-success text-white' ?> ms-1"><?= (int)($approvedByMeCount ?? 0) ?></span>
                         </a>
                         <a href="<?= $base ?>/fund-requisitions?view_mode=my_requests<?= $baseQs ? '&' . $baseQs : '' ?>" 
                            class="btn btn-sm <?= ($viewMode === 'my_requests') ? 'btn-info text-white fw-semibold' : 'btn-outline-info' ?>">
@@ -265,9 +261,9 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                         </a>
                         <?php if (in_array($roleId, [1, 3, 6, 30, 20, 32])): ?>
                         <a href="<?= $base ?>/fund-requisitions?view_mode=all&status=approved<?= $baseQs ? '&' . $baseQs : '' ?>" 
-                           class="btn btn-sm <?= (($statusFilter ?? '') === 'approved') ? 'btn-success fw-semibold' : 'btn-outline-success' ?>">
+                           class="btn btn-sm <?= (($statusFilter ?? '') === 'approved') ? 'btn-warning text-dark fw-semibold' : 'btn-outline-warning' ?>">
                             <i class="fa-solid fa-file-invoice-dollar me-1"></i> Payment Pending
-                            <span class="badge <?= (($statusFilter ?? '') === 'approved') ? 'bg-white text-success' : 'bg-success text-white' ?> ms-1"><?= (int)($paymentPendingCount ?? 0) ?></span>
+                            <span class="badge <?= (($statusFilter ?? '') === 'approved') ? 'bg-dark text-white' : 'bg-warning text-dark' ?> ms-1"><?= (int)($paymentPendingCount ?? 0) ?></span>
                         </a>
                         <?php endif; ?>
                         <a href="<?= $base ?>/fund-requisitions?view_mode=all&status=rejected<?= $baseQs ? '&' . $baseQs : '' ?>" 
@@ -277,28 +273,6 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                         </a>
                     </div>
                     <?php endif; ?>
-                    
-
-                    <!-- Quick Filter Tabs (Petty Cash / General) -->
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 pb-2 border-bottom no-print">
-                        <ul class="nav nav-tabs nav-tabs-bordered mb-0" id="fundTabs" role="tablist">
-                            <li class="nav-item">
-                                <button class="nav-link active fw-semibold" id="tab-all" data-type="" type="button">
-                                    All (<span id="count-all"><?= count($requests) ?></span>)
-                                </button>
-                            </li>
-                            <li class="nav-item">
-                                <button class="nav-link fw-semibold text-warning" id="tab-petty" data-type="Petty Cash" type="button">
-                                    Petty Cash (<span id="count-petty"><?= $pcCount ?></span>)
-                                </button>
-                            </li>
-                            <li class="nav-item">
-                                <button class="nav-link fw-semibold text-info" id="tab-general" data-type="General" type="button">
-                                    General / Other (<span id="count-general"><?= $genCount ?></span>)
-                                </button>
-                            </li>
-                        </ul>
-                    </div>
 
                     <div class="table__wrapper table-responsive">
                         <table class="table mb-20 text-nowrap" id="fundRequisitionTable">
@@ -1830,20 +1804,6 @@ document.addEventListener("DOMContentLoaded", function() {
                 api.column(0, {search:'applied', order:'applied'}).nodes().each(function(cell, i) {
                     cell.innerHTML = startIndex + i + 1;
                 });
-            }
-        });
-
-        // Quick filter tabs (All, Petty Cash, General)
-        $('#fundTabs button').on('click', function(e) {
-            e.preventDefault();
-            $('#fundTabs button').removeClass('active');
-            $(this).addClass('active');
-
-            var filterType = $(this).data('type') || '';
-            if (filterType) {
-                fundTable.column(5).search(filterType).draw();
-            } else {
-                fundTable.column(5).search('').draw();
             }
         });
     }
