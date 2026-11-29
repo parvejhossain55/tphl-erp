@@ -2717,19 +2717,24 @@ class MyWorkController extends Controller
                 $newRemarks = !empty($newRemarks) ? $newRemarks . "\n\n" . $datedNote : $datedNote;
             }
 
-            $stmt = $this->db->prepare("UPDATE tasks SET status = 'in_progress', progress = 90, approval_status = 'pending_approval', remarks = ?, updated_at = NOW() WHERE id = ?");
-            $stmt->bind_param("si", $newRemarks, $id);
+            // Resolve Approver (for legacy tasks with approver_id IS NULL, backfill from creator's or assignee's Dept Head)
+            $approverId = !empty($task['approver_id']) ? (int)$task['approver_id'] : 0;
+            if ($approverId <= 0) {
+                [$dhMap] = $this->buildUserDeptHeadMap();
+                $creatorId = (int)($task['assigned_by'] ?? 0);
+                $assigneeId = (int)($task['user_id'] ?? 0);
+                $approverId = (int)($dhMap[$creatorId] ?? $dhMap[$assigneeId] ?? 0);
+            }
+            $approverIdParam = $approverId > 0 ? $approverId : null;
+
+            $stmt = $this->db->prepare("UPDATE tasks SET status = 'in_progress', progress = 90, approval_status = 'pending_approval', approver_id = COALESCE(approver_id, ?), remarks = ?, updated_at = NOW() WHERE id = ?");
+            $stmt->bind_param("isi", $approverIdParam, $newRemarks, $id);
             if ($stmt->execute()) {
                 $stmt->close();
                 $actMsg = "Reviewer / SQA submitted for approval." . ($note !== '' ? " Note: \"{$note}\"" : "");
                 $this->logTaskActivity($id, $userId, 'system', $actMsg);
 
-                // Notify Approver (or fallback Dept Head for legacy tasks)
-                $approverId = !empty($task['approver_id']) ? (int)$task['approver_id'] : 0;
-                if ($approverId <= 0 && !empty($task['user_id'])) {
-                    [$dhMap] = $this->buildUserDeptHeadMap();
-                    $approverId = (int)($dhMap[(int)$task['user_id']] ?? 0);
-                }
+                // Notify Approver
                 if ($approverId > 0) {
                     Notification::dispatch(
                         $this->db,
