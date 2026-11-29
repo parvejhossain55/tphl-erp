@@ -468,12 +468,16 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                 $isPaidDone  = ($status === 'refunded');
                 $isMgmtDone  = in_array($status, ['approved', 'refunded'], true);
 
+                $isCedStage1 = ($curStageKey === 'ced_head')
+                    || (strtolower((string)($arData['approve_role'] ?? '')) === 'ced_head')
+                    || (!empty($arData['meta_data']) && strpos((string)$arData['meta_data'], '"ced_head"') !== false);
+
                 $pipelineSteps = [
                     [
                         'num'    => 1,
-                        'key'    => 'sales_manager',
-                        'title'  => 'Sales Manager (Primary)',
-                        'role'   => 'Related Sales Manager',
+                        'key'    => $isCedStage1 ? 'ced_head' : 'sales_manager',
+                        'title'  => $isCedStage1 ? 'CED Head (Primary)' : 'Cluster Head (Primary)',
+                        'role'   => $isCedStage1 ? 'Head of Client Experience' : 'Related Cluster Head',
                         'done'   => $isMgmtDone || (strtolower($arData['sales_head_status'] ?? 'pending') === 'approved'),
                         'by'     => $arData['sales_head_name'] ?? null,
                         'at'     => $arData['sales_head_at'] ?? null,
@@ -531,7 +535,8 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                     ],
                 ];
                 $stageTitles = [
-                    'sales_manager' => 'Stage 1: Sales Manager Approval',
+                    'ced_head'      => 'Stage 1: CED Head Approval',
+                    'sales_manager' => 'Stage 1: Cluster Head Approval',
                     'qc'            => 'Stage 2: QC Verification',
                     'op_head'       => 'Stage 3: Operation Head Approval',
                     'accounts_head' => 'Stage 4: Accounts Head Approval',
@@ -791,7 +796,7 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
 
                     <div class="p-2 rounded bg-light border border-light-subtle small mt-3 text-secondary" style="font-size: 11.5px; line-height: 1.5;">
                         <i class="bi bi-shield-lock text-primary me-1"></i>
-                        Once retention is set, the request continues through the 4-step approval chain (Sales Manager ➔ QC ➔ Operation Head ➔ Super Admin).
+                        Once retention is set, the request continues through the 4-step approval chain (Cluster Head ➔ QC ➔ Operation Head ➔ Super Admin).
                     </div>
                 </div>
             </div>
