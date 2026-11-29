@@ -2245,6 +2245,9 @@
 
                     $hasMealAccess = ($isMealEnrolled || $hasMealHistory);
                 }
+                if (!empty($isSbSalesManager) || strpos($mealUserRoleName, 'cluster head') !== false) {
+                    $hasMealAccess = true;
+                }
                 ?>
                 <?php if ($canAccessMealTracker): ?>
                     <li class="sidebar__menu-category ">

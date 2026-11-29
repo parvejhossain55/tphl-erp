@@ -50,6 +50,25 @@ $base_url = $GLOBALS['base_url'] ?? '';
 .stat-widget:hover {
     transform: translateY(-2px);
 }
+.meal-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+}
+.meal-stats-grid .stat-widget {
+    height: 100%;
+    margin-bottom: 0 !important;
+}
+@media (max-width: 991.98px) {
+    .meal-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 575.98px) {
+    .meal-stats-grid {
+        grid-template-columns: 1fr;
+    }
+}
 @media print {
     body * {
         visibility: hidden;
@@ -148,6 +167,22 @@ $base_url = $GLOBALS['base_url'] ?? '';
                 <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" onclick="window.print()" title="Print Meal Slip">
                     <i class="fa-solid fa-print me-1"></i> Print
                 </button>
+
+                <?php if (!empty($employee)): ?>
+                    <?php if (!empty($can_toggle_meal)): ?>
+                        <button type="button"
+                                id="btnPageToggleMeal"
+                                class="btn btn-sm fw-semibold <?= !empty($is_enrolled) ? 'btn-outline-danger' : 'btn-success' ?>"
+                                onclick="togglePageMealService(<?= !empty($is_enrolled) ? "'off'" : "'on'" ?>)">
+                            <i class="fa-solid <?= !empty($is_enrolled) ? 'fa-power-off' : 'fa-utensils' ?> me-1"></i>
+                            <?= !empty($is_enrolled) ? 'Turn Meal OFF' : 'Turn Meal ON' ?>
+                        </button>
+                    <?php else: ?>
+                        <span class="badge bg-secondary-subtle text-secondary border px-2 py-2" title="Daily meal ON/OFF cutoff is 11:00 AM">
+                            <i class="fa-regular fa-clock me-1"></i> 11:00 AM Cutoff Passed
+                        </span>
+                    <?php endif; ?>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -162,7 +197,7 @@ $base_url = $GLOBALS['base_url'] ?? '';
                         Standard Meal: <strong>৳<?= number_format($stats['standard_rate'], 2) ?></strong>
                     </span>
                     <span class="badge border" style="background: var(--clr-bg-card, transparent); color: inherit; border-color: var(--clr-border-1, #e5e7eb) !important;">
-                        Subsidy Rate: <strong><?= number_format($stats['percentage'], 0) ?>%</strong>
+                        Payable: <strong><?= number_format($stats['percentage'], 0) ?>%</strong> (Company Subsidy: <strong><?= number_format($stats['subsidy_percentage'] ?? 0, 0) ?>%</strong>)
                     </span>
                 </div>
 
@@ -183,7 +218,14 @@ $base_url = $GLOBALS['base_url'] ?? '';
                 <i class="fa-solid fa-triangle-exclamation text-warning fs-5"></i>
                 <div>
                     <strong class="text-dark">Meal Service is currently turned OFF.</strong>
-                    <span class="text-muted small ms-1">Meals tracked before your turn-off date remain saved and will be deducted in payroll. Today and future dates will not be counted. To re-enable meal service, please contact HR / Admin.</span>
+                    <span class="text-muted small ms-1">
+                        Meals tracked before your turn-off date remain saved and will be deducted in payroll. Today and future dates will not be counted.
+                        <?php if (!empty($can_toggle_meal)): ?>
+                            You can re-enable it above before 11:00 AM.
+                        <?php else: ?>
+                            Cutoff time (11:00 AM) has passed for today; you can re-enable it tomorrow before 11:00 AM or contact HR / Admin.
+                        <?php endif; ?>
+                    </span>
                 </div>
             </div>
             <span class="badge bg-secondary-subtle text-danger border border-danger-subtle px-3 py-2 fw-semibold">
@@ -193,9 +235,9 @@ $base_url = $GLOBALS['base_url'] ?? '';
     <?php endif; ?>
 
     <!-- Summary Stat Cards -->
-    <div class="row  mb-4">
+    <div class="meal-stats-grid mb-4">
         <!-- Card 1: Total Meals Consumed -->
-        <div class="col-sm-6 col-l">
+        <div>
             <div class="card__wrapper p-3 stat-widget border-top border-4" style="border-top-color: #10b981 !important;">
                 <div class="d-flex align-items-center justify-content-between">
                     <div>
@@ -210,13 +252,13 @@ $base_url = $GLOBALS['base_url'] ?? '';
                     </div>
                 </div>
                 <div class="mt-2 small text-muted">
-                    <span class="text-danger fw-semibold"><i class="fa-solid fa-ban me-1"></i><?= (int)$stats['total_skipped'] ?></span> off / skipped days
+                    <span class="text-danger fw-semibold"><i class="fa-solid fa-ban me-1"></i><?= (int)$stats['total_skipped'] ?></span> OFF days
                 </div>
             </div>
         </div>
 
         <!-- Card 2: Per-Meal Deductible Rate -->
-        <div class="col-sm-6 col-l">
+        <div>
             <div class="card__wrapper p-3 stat-widget border-top border-4" style="border-top-color: #0284c7 !important;">
                 <div class="d-flex align-items-center justify-content-between">
                     <div>
@@ -237,7 +279,7 @@ $base_url = $GLOBALS['base_url'] ?? '';
         </div>
 
         <!-- Card 3: Total Salary Deduction -->
-        <div class="col-sm-6 col-l">
+        <div>
             <div class="card__wrapper p-3 stat-widget border-top border-4" style="border-top-color: #ef4444 !important;">
                 <div class="d-flex align-items-center justify-content-between">
                     <div>
@@ -258,7 +300,7 @@ $base_url = $GLOBALS['base_url'] ?? '';
         </div>
 
         <!-- Card 4: Company Subsidy Provided -->
-        <div class="col-sm-6 col-l">
+        <div>
             <div class="card__wrapper p-3 stat-widget border-top border-4" style="border-top-color: #8b5cf6 !important;">
                 <div class="d-flex align-items-center justify-content-between">
                     <div>
@@ -292,17 +334,17 @@ $base_url = $GLOBALS['base_url'] ?? '';
             <!-- Quick Filter Buttons -->
             <div class="d-flex align-items-center gap-2 no-print flex-wrap">
                 <div class="btn-group btn-group-sm" role="group" id="filterButtonGroup">
-                    <button type="button" class="btn btn-outline-secondary active" onclick="filterTable('all')">
+                    <button type="button" class="btn btn-outline-secondary active" onclick="filterTable('all', this)">
                         All (<?= count($dates) ?>)
                     </button>
-                    <button type="button" class="btn btn-outline-success" onclick="filterTable('consumed')">
-                        <i class="fa-solid fa-check me-1"></i> Counted (<?= (int)$stats['total_consumed'] ?>)
+                    <button type="button" class="btn btn-outline-success" onclick="filterTable('consumed', this)">
+                        <i class="fa-solid fa-check me-1"></i> ON (<?= (int)$stats['total_consumed'] ?>)
                     </button>
-                    <button type="button" class="btn btn-outline-danger" onclick="filterTable('skipped')">
-                        <i class="fa-solid fa-xmark me-1"></i> Off / Skipped (<?= (int)$stats['total_skipped'] ?>)
+                    <button type="button" class="btn btn-outline-danger" onclick="filterTable('skipped', this)">
+                        <i class="fa-solid fa-xmark me-1"></i> OFF (<?= (int)$stats['total_skipped'] ?>)
                     </button>
                     <?php if ((int)$stats['total_scheduled'] > 0): ?>
-                    <button type="button" class="btn btn-outline-secondary" onclick="filterTable('scheduled')">
+                    <button type="button" class="btn btn-outline-secondary" onclick="filterTable('scheduled', this)">
                         <i class="fa-regular fa-clock me-1"></i> Upcoming (<?= (int)$stats['total_scheduled'] ?>)
                     </button>
                     <?php endif; ?>
@@ -426,9 +468,14 @@ $base_url = $GLOBALS['base_url'] ?? '';
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <?php if (!empty($opt)): ?>
+                                    <?php if (!empty($opt) && ($opt['status'] ?? '') === 'opt_out'): ?>
                                         <span class="badge bg-warning-subtle text-warning border border-warning-subtle small">
                                             <i class="fa-solid fa-hand me-1"></i> Opted out 
+                                            <?= !empty($opt['opt_out_time']) ? 'at ' . date('h:i A', strtotime($opt['opt_out_time'])) : '' ?>
+                                        </span>
+                                    <?php elseif (!empty($opt) && ($opt['status'] ?? '') === 'opt_in'): ?>
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle small">
+                                            <i class="fa-solid fa-check me-1"></i> Opted in 
                                             <?= !empty($opt['opt_out_time']) ? 'at ' . date('h:i A', strtotime($opt['opt_out_time'])) : '' ?>
                                         </span>
                                     <?php else: ?>
@@ -458,7 +505,7 @@ $base_url = $GLOBALS['base_url'] ?? '';
                             ৳<?= number_format($stats['total_deduction'], 2) ?>
                         </td>
                         <td colspan="3" class="text-muted small">
-                            Rate: ৳<?= number_format($stats['employee_rate'], 2) ?> / meal (Subsidy: <?= number_format($stats['percentage'], 0) ?>%)
+                            Rate: ৳<?= number_format($stats['employee_rate'], 2) ?> / meal (Payable: <?= number_format($stats['percentage'], 0) ?>%)
                         </td>
                     </tr>
                 </tfoot>
@@ -468,39 +515,70 @@ $base_url = $GLOBALS['base_url'] ?? '';
 </div>
 
 <script>
-function filterTable(type) {
-    // Update active button state
-    const btnGroup = document.getElementById('filterButtonGroup');
-    const buttons = btnGroup.getElementsByTagName('button');
-    for (let btn of buttons) {
-        btn.classList.remove('active');
-    }
-    event.target.classList.add('active');
+let currentMealFilter = 'all';
 
-    // Filter table rows
+function applyTableFilters() {
+    const searchInput = document.getElementById('tableSearch');
+    const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
     const table = document.getElementById('dailyMealTable');
+    if (!table) return;
+
     const rows = table.querySelectorAll('tbody tr');
     rows.forEach(row => {
         const rowType = row.getAttribute('data-status-type');
-        if (type === 'all' || rowType === type) {
-            row.style.display = '';
-        } else {
-            row.style.display = 'none';
-        }
+        const matchesType = (currentMealFilter === 'all' || rowType === currentMealFilter);
+        const matchesSearch = (!query || row.innerText.toLowerCase().includes(query));
+        row.style.display = (matchesType && matchesSearch) ? '' : 'none';
     });
 }
 
+function filterTable(type, btnEl) {
+    currentMealFilter = type;
+    const btnGroup = document.getElementById('filterButtonGroup');
+    if (btnGroup) {
+        btnGroup.querySelectorAll('button').forEach(btn => btn.classList.remove('active'));
+    }
+    if (btnEl) {
+        btnEl.classList.add('active');
+    }
+    applyTableFilters();
+}
+
 function searchTable() {
-    const input = document.getElementById('tableSearch').value.toLowerCase();
-    const table = document.getElementById('dailyMealTable');
-    const rows = table.querySelectorAll('tbody tr');
-    rows.forEach(row => {
-        const text = row.innerText.toLowerCase();
-        if (text.includes(input)) {
-            row.style.display = '';
+    applyTableFilters();
+}
+
+function togglePageMealService(action) {
+    const btn = document.getElementById('btnPageToggleMeal');
+    if (!btn) return;
+    const confirmMsg = (action === 'off')
+        ? 'Are you sure you want to turn OFF your meal service from today?'
+        : 'Turn ON your meal service from today?';
+    if (!confirm(confirmMsg)) return;
+
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Updating...';
+
+    fetch('<?= $base_url ?>/api/employee/toggle-all-time-meal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: action })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data && data.success) {
+            window.location.reload();
         } else {
-            row.style.display = 'none';
+            alert((data && data.message) ? data.message : 'Failed to update meal service.');
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
         }
+    })
+    .catch(() => {
+        alert('Network error while updating meal service.');
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
     });
 }
 </script>

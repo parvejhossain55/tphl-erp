@@ -761,9 +761,9 @@ class MealRecord extends Model
             INSERT INTO meal_records (meal_project_id, employee_id, office_branch_id, meal_date, is_consumed, is_manual, updated_at)
             VALUES (?, ?, ?, ?, ?, 0, NOW())
             ON DUPLICATE KEY UPDATE
-                is_consumed = VALUES(is_consumed),
-                is_manual = 0,
-                updated_at = NOW()
+                is_consumed = IF(is_manual = 1, is_consumed, VALUES(is_consumed)),
+                is_manual = is_manual,
+                updated_at = IF(is_manual = 1, updated_at, NOW())
         ";
         $uStmt = $this->db->prepare($upsertSql);
         if (!$uStmt) {
@@ -885,9 +885,9 @@ class MealRecord extends Model
             INSERT INTO meal_records (meal_project_id, employee_id, office_branch_id, meal_date, is_consumed, is_manual, updated_at)
             VALUES (?, ?, ?, ?, ?, 0, NOW())
             ON DUPLICATE KEY UPDATE
-                is_consumed = VALUES(is_consumed),
-                is_manual = 0,
-                updated_at = NOW()
+                is_consumed = IF(is_manual = 1, is_consumed, VALUES(is_consumed)),
+                is_manual = is_manual,
+                updated_at = IF(is_manual = 1, updated_at, NOW())
         ";
         $uStmt = $this->db->prepare($upsertSql);
         if ($uStmt) {
