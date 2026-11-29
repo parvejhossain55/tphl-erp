@@ -276,6 +276,30 @@ if (session_status() === PHP_SESSION_NONE) session_start();
                                                                (strpos($userRoleName, 'sales head') !== false) ||
                                                                (strpos($userRoleName, 'team head') !== false);
 
+                                                $isClusterHeadUser = function_exists('isSalesManager') && isSalesManager();
+                                                $isRelatedClusterHeadForBooking = false;
+                                                if ($isClusterHeadUser && !$isManagement && !$isSalesHead) {
+                                                    $dbConnForRefund = $GLOBALS['db'] ?? ($this->db ?? null);
+                                                    $managedTids = function_exists('getManagedTeamIds') ? getManagedTeamIds($dbConnForRefund, $currentUserId) : [];
+                                                    $ownTid = (int)($_SESSION['user']['team_id'] ?? 0);
+                                                    if ($ownTid > 0 && !in_array($ownTid, $managedTids, true)) {
+                                                        $managedTids[] = $ownTid;
+                                                    }
+                                                    if (!empty($managedTids) && $dbConnForRefund instanceof mysqli && !empty($or['id'])) {
+                                                        $bkId = (int)$or['id'];
+                                                        $bkTeamStmt = $dbConnForRefund->prepare("SELECT COALESCE(u_sale.team_id, u_lead.team_id) AS team_id FROM lead_bookings lb LEFT JOIN leads l ON l.id = lb.lead_id LEFT JOIN users u_sale ON u_sale.id = lb.sales_by_id LEFT JOIN users u_lead ON u_lead.id = l.assigned_id WHERE lb.id = ? LIMIT 1");
+                                                        if ($bkTeamStmt) {
+                                                            $bkTeamStmt->bind_param('i', $bkId);
+                                                            $bkTeamStmt->execute();
+                                                            $bkTeamRow = $bkTeamStmt->get_result()->fetch_assoc();
+                                                            $bkTeamId = (int)($bkTeamRow['team_id'] ?? 0);
+                                                            if ($bkTeamId > 0 && in_array($bkTeamId, $managedTids, true)) {
+                                                                $isRelatedClusterHeadForBooking = true;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
                                                 $isManagementOrSalesHead = ($isManagement || $isSalesHead);
                                                 $isBookingVerified = (!empty($or['verified_payment_count']) && (int)$or['verified_payment_count'] > 0);
 
@@ -285,7 +309,7 @@ if (session_status() === PHP_SESSION_NONE) session_start();
 
                                                 $canAccessPayment = ($isManagementOrSalesHead || $isThisBookingSalesperson);
                                                 $canEditBooking   = ($isManagementOrSalesHead || ($isThisBookingSalesperson && !$isBookingVerified));
-                                                $canSalesRefund   = ($isManagementOrSalesHead || $isThisBookingSalesperson);
+                                                $canSalesRefund   = ($isManagementOrSalesHead || $isRelatedClusterHeadForBooking || $isThisBookingSalesperson);
                                             ?>
 
                                             <!-- Edit & Delete (Enabled only if authorized and payments not verified, OR if Management/Sales Head) -->
@@ -350,7 +374,7 @@ if (session_status() === PHP_SESSION_NONE) session_start();
                                                 
                                                 <?php if ($canSalesRefund): ?>
                                                     <?php
-                                                        $canCreateRefundDirect = ($isManagement || in_array($currentUserRole, [5, 9]) || in_array($secondaryRoleId, [5, 9]));
+                                                        $canCreateRefundDirect = ($isManagement || in_array($currentUserRole, [5, 9]) || in_array($secondaryRoleId, [5, 9]) || $isRelatedClusterHeadForBooking);
                                                     ?>
                                                     <?php if ($canCreateRefundDirect): ?>
                                                         <button type="button"

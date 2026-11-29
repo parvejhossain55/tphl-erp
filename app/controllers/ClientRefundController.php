@@ -182,19 +182,50 @@ class ClientRefundController extends Controller
         return false;
     }
 
-    /** Only Related Team Leader (5), Head of Sales (9), Accounts (6,10,30,36), CED (7,37,39), Admin/SuperAdmin (1,3) can create — never Sales Executive (8) */
+    /** Only Related Team Leader (5), Related Cluster Head (sales_manager_teams / own team), Head of Sales (9), Accounts (6,10,30,36), CED (7,37,39), Admin/SuperAdmin (1,3) can create — never Sales Executive (8) */
     private function canCreateRefund($bookingId = null)
     {
         if ((int)$this->userRole === 8) {
             return false;
         }
-        if ((int)$this->userRole === 5) {
-            if ($bookingId) {
-                return $this->model->isRelatedTeamLeader($this->userId, 5, (int)$bookingId);
-            }
+
+        $roles = $this->getAllUserRoles();
+        $globalCreateRoles = [1, 3, 6, 7, 9, 10, 30, 36, 37, 39];
+        if (count(array_intersect($roles, $globalCreateRoles)) > 0) {
             return true;
         }
-        return in_array($this->userRole, [1, 3, 6, 7, 9, 10, 30, 36, 37, 39]);
+
+        $isTeamLeader = in_array(5, $roles, true);
+        $smRoleId = function_exists('getSalesManagerRoleId') ? getSalesManagerRoleId($this->db) : 38;
+        $isClusterHead = in_array(38, $roles, true)
+            || ($smRoleId > 0 && in_array($smRoleId, $roles, true))
+            || (function_exists('isSalesManager') && isSalesManager());
+
+        if (!$isTeamLeader && !$isClusterHead) {
+            return false;
+        }
+
+        if (!$bookingId) {
+            return true;
+        }
+
+        if ($isTeamLeader && $this->model->isRelatedTeamLeader($this->userId, 5, (int)$bookingId)) {
+            return true;
+        }
+
+        if ($isClusterHead) {
+            $effectiveSmRole = ($smRoleId > 0 && in_array($smRoleId, $roles, true)) ? $smRoleId : 38;
+            if ($this->model->isRelatedSalesManager($this->userId, $effectiveSmRole, (int)$bookingId)) {
+                return true;
+            }
+            $ownTeamId = $this->model->getUserTeamId($this->userId);
+            $bookingTeamId = $this->model->getBookingTeamId((int)$bookingId);
+            if ($ownTeamId && $bookingTeamId && $ownTeamId === $bookingTeamId) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // =========================================================================
