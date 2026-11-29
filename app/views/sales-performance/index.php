@@ -2180,10 +2180,12 @@ $jsData = [
                 <div class="sp-card">
                     <div class="sp-card-head" style="margin-bottom:12px"><h3>Activity Snapshot</h3></div>
                     <div class="sp-mini-grid">
-                        <div class="sp-mini click" data-gap="follow_ups" style="cursor:pointer" title="Click to view follow-ups"><div class="k">Follow-ups logged</div><div class="v"><?= sp_n($o['follow_ups']) ?></div><div class="s"><?= sp_n($o['leads_followed']) ?> unique leads <i class="fa-regular fa-arrow-up-right-from-square" style="font-size:9.5px"></i></div></div>
+                        <div class="sp-mini click" data-gap="follow_ups" style="cursor:pointer" title="Click to view follow-ups"><div class="k">Follow-ups logged</div><div class="v"><?= sp_n($o['follow_ups']) ?></div><div class="s"><?= sp_n($o['leads_followed']) ?> unique leads · <?= sp_n($o['connected_calls'] ?? 0) ?> connected <i class="fa-regular fa-arrow-up-right-from-square" style="font-size:9.5px"></i></div></div>
                         <div class="sp-mini"><div class="k">Sales executives</div><div class="v"><?= $activeExecCount ?></div><div class="s">active in scope</div></div>
                         <div class="sp-mini"><div class="k">First response</div><div class="v"><?= sp_hours($o['median_response_hours']) ?></div><div class="s">median · <?= $o['contacted_24h_rate'] ?? 0 ?>% within 24h</div></div>
                         <div class="sp-mini click" data-gap="onboarded" style="cursor:pointer" title="Click to view onboarded clients"><div class="k">Clients onboarded</div><div class="v"><?= sp_n($o['onboarded']) ?></div><div class="s">this period <i class="fa-regular fa-arrow-up-right-from-square" style="font-size:9.5px"></i></div></div>
+                        <div class="sp-mini"><div class="k">Avg talk time</div><div class="v"><?= ($o['avg_talk_time_seconds'] ?? 0) > 0 ? floor($o['avg_talk_time_seconds'] / 60) . 'm ' . ($o['avg_talk_time_seconds'] % 60) . 's' : '0m 0s' ?></div><div class="s"><?= floor(($o['talk_time_seconds'] ?? 0) / 60) ?>m total · <?= sp_n($o['connected_calls'] ?? 0) ?> connected</div></div>
+                        <div class="sp-mini"><div class="k">Online presentations</div><div class="v"><?= sp_n($o['online_pres_conducted'] ?? 0) ?></div><div class="s">conducted · <?= sp_n($o['online_pres_offered'] ?? 0) ?> offered</div></div>
                     </div>
                     <div class="sp-spark" id="spSpark" title="Follow-ups logged per day"></div>
                     <div class="sp-note" style="margin-top:4px">Daily follow-ups logged this period</div>
@@ -2516,7 +2518,7 @@ $jsData = [
             <div class="sp-kpi click" data-gap="visits_done" style="cursor:pointer" title="Click to view Site Visits Done">
                 <div class="lbl"><i class="fa-regular fa-location-dot"></i> Site Visits Done</div>
                 <div class="val"><?= sp_n($o['visits_done']) ?></div>
-                <div class="hint"><?= sp_n($totalExecVisits) ?> active execs · <?= sp_n(array_sum(array_column($ex, 'upcoming_visits'))) ?> upcoming <i class="fa-regular fa-arrow-up-right-from-square" style="font-size:9.5px"></i></div>
+                <div class="hint"><?= sp_n($totalExecVisits) ?> active execs · Self: <?= sp_n($o['self_visits_done'] ?? 0) ?> · Collab: <?= sp_n($o['collab_visits_done'] ?? 0) ?> · <?= sp_n(array_sum(array_column($ex, 'upcoming_visits'))) ?> upcoming <i class="fa-regular fa-arrow-up-right-from-square" style="font-size:9.5px"></i></div>
             </div>
             <div class="sp-kpi click" data-gap="bookings" style="cursor:pointer" title="Total Sold: <?= sp_tk($o['booking_value']) ?> | Click to view all Bookings">
                 <div class="lbl"><i class="fa-regular fa-calendar-check"></i> Total Bookings</div>

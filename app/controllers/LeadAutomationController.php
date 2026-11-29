@@ -778,6 +778,15 @@ class LeadAutomationController extends Controller
             $affected = $stmt->rowCount();
             $totalSelected = count($leadIds);
 
+            // Log distribution event to lead_assignment_history
+            try {
+                $histStmt = $pdo->prepare("INSERT INTO `lead_assignment_history` (`lead_id`, `from_user_id`, `to_user_id`, `from_team_id`, `to_team_id`, `assigned_by`, `assigned_at`, `action_type`, `notes`) VALUES (?, NULL, NULL, NULL, ?, ?, NOW(), 'distributed', ?)");
+                $distNote = $targetTeamId ? 'Approved & distributed to team via Lead Automation' : 'Approved for sales distribution via Lead Automation';
+                foreach ($leadIds as $lid) {
+                    $histStmt->execute([$lid, $targetTeamId, $approverId, $distNote]);
+                }
+            } catch (Throwable $ht) {}
+
             // Fetch team name for the message if assigned
             $teamName = '';
             if ($targetTeamId !== null && $targetTeamId > 0) {

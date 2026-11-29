@@ -130,7 +130,7 @@ public function store()
         'lead_status' => $_POST['lead_status'] ?? null,
         'interested_location_name' => !empty($_POST['interested_location_name']) ? trim($_POST['interested_location_name']) : null,
         'next_follow_up_plan_notes' => $_POST['next_follow_up_plan_notes'] ?? null,
-    ];
+    ] + $this->extractActivityPostData();
     if (($followUpData['lead_status'] ?? '') !== 'Interested in Other Location') {
         $followUpData['interested_location_name'] = null;
     }
@@ -399,7 +399,11 @@ public function store()
             exit;
         }
 
-        if ($currentRole != 1 && (int)$existing['created_by'] !== (int)$currentUserId) {
+        $canEdit = ($currentRole == 1)
+            || ((int)$existing['created_by'] === (int)$currentUserId)
+            || (!empty($existing['visit_owner_id']) && (int)$existing['visit_owner_id'] === (int)$currentUserId)
+            || (!empty($existing['visit_conducted_by_id']) && (int)$existing['visit_conducted_by_id'] === (int)$currentUserId);
+        if (!$canEdit) {
             if ($isAjax) {
                 header('Content-Type: application/json');
                 echo json_encode(['status' => 'error', 'message' => 'You can only edit follow-ups created by you!']);
@@ -432,7 +436,7 @@ public function store()
             'lead_status' => $_POST['lead_status'] ?? null,
             'interested_location_name' => !empty($_POST['interested_location_name']) ? trim($_POST['interested_location_name']) : null,
             'next_follow_up_plan_notes' => $_POST['next_follow_up_plan_notes'] ?? null,
-        ];
+        ] + $this->extractActivityPostData();
         if (($followUpData['lead_status'] ?? '') !== 'Interested in Other Location') {
             $followUpData['interested_location_name'] = null;
         }
@@ -536,15 +540,39 @@ public function store()
     }
 
 
+    private function extractActivityPostData(): array
+    {
+        return [
+            'call_outcome'                => $_POST['call_outcome'] ?? null,
+            'talk_time_seconds'           => $_POST['talk_time_seconds'] ?? null,
+            'talk_time_min'               => $_POST['talk_time_min'] ?? null,
+            'talk_time_sec'               => $_POST['talk_time_sec'] ?? null,
+            'visit_type'                  => $_POST['visit_type'] ?? null,
+            'visit_status'                => $_POST['visit_status'] ?? null,
+            'visit_owner_id'              => $_POST['visit_owner_id'] ?? null,
+            'visit_conducted_by_id'       => $_POST['visit_conducted_by_id'] ?? null,
+            'scheduled_visit_at'          => $_POST['scheduled_visit_at'] ?? null,
+            'actual_visit_at'             => $_POST['actual_visit_at'] ?? null,
+            'presentation_offered'        => $_POST['presentation_offered'] ?? null,
+            'presentation_offer_response' => $_POST['presentation_offer_response'] ?? null,
+            'presentation_status'         => $_POST['presentation_status'] ?? null,
+            'presentation_platform'       => $_POST['presentation_platform'] ?? null,
+            'presentation_feedback'       => $_POST['presentation_feedback'] ?? null,
+        ];
+    }
+
     public function getFollowUpHistoryAjax($leadId)
     {
         if (ob_get_length()) ob_clean();
         
-        $sql = "SELECT f.*, p.name as project_name, fl.flat_name, u.full_name as agent_name, l.full_name as lead_name
+        $sql = "SELECT f.*, p.name as project_name, fl.flat_name, u.full_name as agent_name, l.full_name as lead_name,
+                       u_vo.full_name as visit_owner_name, u_vc.full_name as visit_conducted_by_name
                 FROM lead_follow_ups f
                 LEFT JOIN projects p ON f.project_id = p.id
                 LEFT JOIN flats fl ON f.flat_id = fl.id
                 LEFT JOIN users u ON f.created_by = u.id
+                LEFT JOIN users u_vo ON f.visit_owner_id = u_vo.id
+                LEFT JOIN users u_vc ON f.visit_conducted_by_id = u_vc.id
                 LEFT JOIN leads l ON f.lead_id = l.id
                 WHERE f.lead_id = ? AND f.deleted_at IS NULL
                 ORDER BY f.id DESC";
@@ -553,10 +581,31 @@ public function store()
         $stmt->execute();
         $result = $stmt->get_result();
         $followUps = $result->fetch_all(MYSQLI_ASSOC);
-        
+
         header('Content-Type: application/json');
-        
-        $json = json_encode($followUps, JSON_INVALID_UTF8_SUBSTITUTE);
+
+        if (!empty($_GET['with_meta'])) {
+            $metaStmt = $this->db->prepare("
+                SELECT l.id, l.full_name, l.assigned_id, l.project_id, l.lead_type,
+                       u_own.full_name AS assigned_to_name,
+                       p.name AS project_name
+                FROM leads l
+                LEFT JOIN users u_own ON l.assigned_id = u_own.id
+                LEFT JOIN projects p ON l.project_id = p.id
+                WHERE l.id = ? LIMIT 1
+            ");
+            $leadMeta = null;
+            if ($metaStmt) {
+                $metaStmt->bind_param("i", $leadId);
+                $metaStmt->execute();
+                $leadMeta = $metaStmt->get_result()->fetch_assoc();
+                $metaStmt->close();
+            }
+            $json = json_encode(['lead' => $leadMeta, 'history' => $followUps], JSON_INVALID_UTF8_SUBSTITUTE);
+        } else {
+            $json = json_encode($followUps, JSON_INVALID_UTF8_SUBSTITUTE);
+        }
+
         if ($json === false) {
             echo json_encode(['error' => 'JSON encoding failed: ' . json_last_error_msg()]);
         } else {
