@@ -53,13 +53,73 @@ class ClientRefund extends Model
     }
 
     /**
+     * Build team-scope JOIN and WHERE clauses for Cluster Head filtering.
+     * Returns ['empty' => bool, 'joins' => string, 'where' => string].
+     */
+    private function buildTeamScope($teamIds, bool $hasLeadJoin = true): array
+    {
+        if ($teamIds === null) {
+            return ['empty' => false, 'joins' => '', 'where' => ''];
+        }
+
+        $cleanIds = array_values(array_unique(array_filter(array_map('intval', (array)$teamIds), static fn($v) => $v > 0)));
+        if (empty($cleanIds)) {
+            return ['empty' => true, 'joins' => '', 'where' => ''];
+        }
+
+        $inSql     = implode(',', $cleanIds);
+        $leadAlias = $hasLeadJoin ? 'l' : 'l_scope';
+        $joins     = " LEFT JOIN lead_bookings lb_scope ON lb_scope.id = crr.booking_id";
+        if (!$hasLeadJoin) {
+            $joins .= " LEFT JOIN leads l_scope ON l_scope.id = crr.lead_id";
+        }
+        $joins .= " LEFT JOIN users u_sale_scope ON u_sale_scope.id = lb_scope.sales_by_id"
+                . " LEFT JOIN users u_lead_scope ON u_lead_scope.id = {$leadAlias}.assigned_id"
+                . " LEFT JOIN approval_requests ar_scope ON ar_scope.source_table = 'client_refund_requests' AND ar_scope.source_id = crr.id";
+
+        return [
+            'empty' => false,
+            'joins' => $joins,
+            'where' => "COALESCE(u_sale_scope.team_id, u_lead_scope.team_id) IN ({$inSql}) AND (ar_scope.id IS NULL OR (LOWER(COALESCE(ar_scope.approve_role, '')) != 'ced_head' AND COALESCE(ar_scope.meta_data, '') NOT LIKE '%\"stage1_role\":\"ced_head\"%'))",
+        ];
+    }
+
+    /**
      * Get KPI summary statistics and project-wise breakdown
      */
-    public function getSummaryStats($filterUserId = null, $filters = [])
+    public function getSummaryStats($filterUserId = null, $filters = [], $teamIds = null)
     {
+        $defaultStats = [
+            'total_requests'        => 0,
+            'active_count'          => 0,
+            'retention_count'       => 0,
+            'pending_count'         => 0,
+            'approved_count'        => 0,
+            'refunded_count'        => 0,
+            'rejected_count'        => 0,
+            'total_verified_paid'   => 0.0,
+            'total_retention'       => 0.0,
+            'total_refund_amount'   => 0.0,
+            'total_refunded_paid'   => 0.0,
+            'rejected_amount'       => 0.0,
+            'refunded_retention'    => 0.0,
+            'pending_retention'     => 0.0,
+            'pending_refund_amount' => 0.0,
+            'refunded_total_paid'   => 0.0,
+            'project_breakdown'     => [],
+        ];
+
+        $teamScope = $this->buildTeamScope($teamIds, true);
+        if ($teamScope['empty']) {
+            return $defaultStats;
+        }
+
         $where = [];
         if ($filterUserId) {
             $where[] = "crr.requested_by = " . (int)$filterUserId;
+        }
+        if ($teamScope['where'] !== '') {
+            $where[] = $teamScope['where'];
         }
 
         if (!empty($filters['project_id']) && $filters['project_id'] !== 'all') {
@@ -110,6 +170,7 @@ class ClientRefund extends Model
                      LEFT JOIN leads    l ON l.id = crr.lead_id
                      LEFT JOIN projects p ON p.id = crr.project_id
                      LEFT JOIN flats    f ON f.id = crr.flat_id
+                     {$teamScope['joins']}
                      {$whereClause}";
         
         $statsRes = $this->db->query($statsSql);
@@ -150,8 +211,16 @@ class ClientRefund extends Model
         $stats['pending_refund_amount'] = (float)($stats['pending_refund_amount'] ?? 0);
         $stats['refunded_total_paid']   = (float)($stats['refunded_total_paid'] ?? 0);
 
-        // 2. Project breakdown: calculate across user scope (ignoring project filter so pills show all projects)
-        $projWhereSql = $filterUserId ? " WHERE crr.requested_by = " . (int)$filterUserId : "";
+        // 2. Project breakdown: calculate across user/team scope (ignoring project filter so pills show all projects)
+        $projTeamScope = $this->buildTeamScope($teamIds, false);
+        $projWhere = [];
+        if ($filterUserId) {
+            $projWhere[] = "crr.requested_by = " . (int)$filterUserId;
+        }
+        if ($projTeamScope['where'] !== '') {
+            $projWhere[] = $projTeamScope['where'];
+        }
+        $projWhereSql = !empty($projWhere) ? " WHERE " . implode(" AND ", $projWhere) : "";
         $projSql = "SELECT 
                         crr.project_id,
                         COALESCE(p.name, 'Unassigned Project') AS project_name,
@@ -167,6 +236,7 @@ class ClientRefund extends Model
                         COALESCE(SUM(CASE WHEN crr.status = 'refunded' THEN crr.refund_amount ELSE 0 END), 0) AS refunded_paid
                     FROM {$this->table} crr
                     LEFT JOIN projects p ON p.id = crr.project_id
+                    {$projTeamScope['joins']}
                     {$projWhereSql}
                     GROUP BY crr.project_id, p.name
                     ORDER BY total_refunds DESC, p.name ASC";
@@ -181,12 +251,20 @@ class ClientRefund extends Model
     /**
      * Get filtered & paginated refund requests
      */
-    public function getFilteredRefunds($filterUserId = null, $filters = [], $limit = 20, $offset = 0)
+    public function getFilteredRefunds($filterUserId = null, $filters = [], $limit = 20, $offset = 0, $teamIds = null)
     {
+        $teamScope = $this->buildTeamScope($teamIds, true);
+        if ($teamScope['empty']) {
+            return ['data' => [], 'total' => 0];
+        }
+
         $where = [];
 
         if ($filterUserId) {
             $where[] = "crr.requested_by = " . (int)$filterUserId;
+        }
+        if ($teamScope['where'] !== '') {
+            $where[] = $teamScope['where'];
         }
 
         if (!empty($filters['project_id']) && $filters['project_id'] !== 'all') {
@@ -226,6 +304,7 @@ class ClientRefund extends Model
                      LEFT JOIN leads    l ON l.id = crr.lead_id
                      LEFT JOIN projects p ON p.id = crr.project_id
                      LEFT JOIN flats    f ON f.id = crr.flat_id
+                     {$teamScope['joins']}
                      {$whereClause}";
         $countRes = $this->db->query($countSql);
         $total = $countRes ? (int)($countRes->fetch_assoc()['total_count'] ?? 0) : 0;
@@ -249,6 +328,7 @@ class ClientRefund extends Model
                     LEFT JOIN roles    r_req ON r_req.id = u_req.role_id
                     LEFT JOIN users    u_app ON u_app.id = crr.approved_by
                     LEFT JOIN roles    r_app ON r_app.id = u_app.role_id
+                    {$teamScope['joins']}
                     {$whereClause}
                     ORDER BY crr.created_at DESC
                     LIMIT " . (int)$limit . " OFFSET " . (int)$offset;
@@ -277,8 +357,11 @@ class ClientRefund extends Model
                     lb.booking_date,
                     lb.agreement_value,
                     lb.booking_status,
-                    u_req.full_name  AS requested_by_name,
-                    r_req.name       AS requested_by_role,
+                    u_req.full_name         AS requested_by_name,
+                    u_req.role_id           AS requested_by_role_id,
+                    u_req.secondary_role_id AS requested_by_sec_role_id,
+                    u_req.primary_role_id   AS requested_by_pri_role_id,
+                    r_req.name              AS requested_by_role,
                     u_app.full_name  AS approved_by_name,
                     r_app.name       AS approved_by_role
              FROM {$this->table} crr
@@ -362,6 +445,52 @@ class ClientRefund extends Model
         $stmt->bind_param('i', $bookingId);
         $stmt->execute();
         return $stmt->get_result()->fetch_assoc();
+    }
+
+    /**
+     * Check whether a booking's Land Share value is fully paid (due <= 0).
+     * Mirrors AccountClient land_share_due calculation.
+     */
+    public function isLandSharePaid(int $bookingId): bool
+    {
+        if ($bookingId <= 0) {
+            return false;
+        }
+
+        $sql = "SELECT
+                    GREATEST(0, COALESCE(f.land_share_value, 0) - COALESCE(lb.discount_amount, 0)) AS land_share_target,
+                    COALESCE((
+                        SELECT SUM(lp.amount)
+                        FROM lead_payments lp
+                        WHERE lp.booking_id = lb.id
+                          AND lp.is_trashed = 0
+                          AND lp.payment_type IN ('booking_money', 'registration', 'land_share')
+                          AND lp.payment_status IN ('paid', 'partially_paid', 'pending')
+                          AND (lp.verification_status IS NULL OR lp.verification_status != 'rejected')
+                    ), 0) AS land_share_paid
+                FROM lead_bookings lb
+                LEFT JOIN flats f ON f.id = lb.flat_id
+                WHERE lb.id = ?
+                LIMIT 1";
+
+        $stmt = $this->db->prepare($sql);
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param('i', $bookingId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        if (!$row) {
+            return false;
+        }
+
+        $target = (float)($row['land_share_target'] ?? 0);
+        if ($target <= 0) {
+            return false;
+        }
+
+        $paid = (float)($row['land_share_paid'] ?? 0);
+        return max(0, round($target - $paid)) <= 0;
     }
 
     // =========================================================================
@@ -550,12 +679,18 @@ class ClientRefund extends Model
         return ($leaderTeamId && $bookingTeamId && $leaderTeamId === $bookingTeamId);
     }
 
-    /** Check if user is the Sales Manager (Role 38) managing the booking's salesperson team */
+    /** Check if user is the Cluster Head / Sales Manager managing the booking's salesperson team */
     public function isRelatedSalesManager($userId, $userRole, $bookingId)
     {
         $role = (int)$userRole;
         if ($role === 9) return true; // Head of Sales backup
-        if ($role !== 38) return false;
+
+        $smRoleId = function_exists('getSalesManagerRoleId') ? getSalesManagerRoleId($this->db) : 38;
+        $isClusterHeadRole = ($role === 38)
+            || ($smRoleId > 0 && $role === $smRoleId)
+            || ((int)($_SESSION['user']['id'] ?? 0) === (int)$userId && function_exists('isSalesManager') && isSalesManager());
+
+        if (!$isClusterHeadRole) return false;
         $bookingTeamId = $this->getBookingTeamId($bookingId);
         if (!$bookingTeamId) return false;
 

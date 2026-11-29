@@ -1031,12 +1031,12 @@ $isSettled = ($refund['status'] === 'refunded');
                                 <td>Refund request submitted from Sales</td>
                             </tr>
 
-                            <!-- 2. Sales Manager -->
+                            <!-- 2. Cluster Head -->
                             <tr>
-                                <td><strong>2. Sales Manager</strong></td>
+                                <td><strong>2. Cluster Head</strong></td>
                                 <td>
                                     <?= htmlspecialchars($approval['sales_head_name'] ?? 'Sales Team Head') ?>
-                                    <div style="font-size: 7.5px; color: #64748b;"><?= htmlspecialchars($approval['sales_head_role'] ?? 'Sales Manager') ?></div>
+                                    <div style="font-size: 7.5px; color: #64748b;"><?= htmlspecialchars($approval['sales_head_role'] ?? 'Cluster Head') ?></div>
                                 </td>
                                 <td>
                                     <?php $shStatus = strtolower($approval['sales_head_status'] ?? 'pending'); ?>

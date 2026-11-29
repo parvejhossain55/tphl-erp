@@ -55,15 +55,62 @@ class ClientRefundController extends Controller
         return (strpos($roleName, 'ceo') !== false || strpos($roleName, 'dceo') !== false);
     }
 
-    /** Determine current pending approval stage from approval_requests row */
-    private function getCurrentRefundStage($arRow)
+    /**
+     * Determine Stage 1 primary approver role ('ced_head' or 'sales_manager') from creator roles & Land Share status:
+     * - CED (7, 37, 39) -> 'ced_head' (Head of Client Experience, role 39)
+     * - Accounts (6, 30, 36) -> 'ced_head' if Land Share Paid, else 'sales_manager'
+     * - Sales / others -> 'sales_manager'
+     */
+    private function resolvePrimaryApprovalStage(int $bookingId, ?array $roles = null, ?string $roleName = null): string
+    {
+        $roles    = $roles ?? $this->getAllUserRoles();
+        $roleName = strtolower(trim($roleName ?? ($_SESSION['user']['role_name'] ?? '')));
+
+        $isCedUser = count(array_intersect($roles, [7, 37, 39])) > 0
+            || strpos($roleName, 'client experience') !== false
+            || strpos($roleName, 'clients experiment') !== false
+            || strpos($roleName, 'credit recovery') !== false;
+
+        if ($isCedUser) {
+            return 'ced_head';
+        }
+
+        $isAccountsUser = count(array_intersect($roles, [6, 30, 36])) > 0
+            || strpos($roleName, 'account') !== false;
+        if ($isAccountsUser) {
+            return $this->model->isLandSharePaid($bookingId) ? 'ced_head' : 'sales_manager';
+        }
+
+        return 'sales_manager';
+    }
+
+    /** Determine current pending approval stage from approval_requests row (with fallback for pre-update pending requests) */
+    private function getCurrentRefundStage($arRow, ?array $refund = null)
     {
         $salesSt = strtolower($arRow['sales_head_status'] ?? 'pending');
         $qcSt    = strtolower($arRow['qc_status'] ?? 'pending');
         $opSt    = strtolower($arRow['op_head_status'] ?? 'pending');
         $ahSt    = strtolower($arRow['accounts_head_status'] ?? 'pending');
 
-        if ($salesSt !== 'approved') return 'sales_manager';
+        if ($salesSt !== 'approved') {
+            $meta = !empty($arRow['meta_data']) ? json_decode((string)$arRow['meta_data'], true) : null;
+            if (is_array($meta) && !empty($meta['stage1_role'])) {
+                return ($meta['stage1_role'] === 'ced_head') ? 'ced_head' : 'sales_manager';
+            }
+            if (strtolower((string)($arRow['approve_role'] ?? '')) === 'ced_head') {
+                return 'ced_head';
+            }
+            if ($refund && !empty($refund['booking_id'])) {
+                $creatorRoles = array_values(array_unique(array_filter([
+                    (int)($refund['requested_by_role_id'] ?? 0),
+                    (int)($refund['requested_by_sec_role_id'] ?? 0),
+                    (int)($refund['requested_by_pri_role_id'] ?? 0),
+                ])));
+                $creatorRoleName = (string)($refund['requested_by_role'] ?? '');
+                return $this->resolvePrimaryApprovalStage((int)$refund['booking_id'], $creatorRoles, $creatorRoleName);
+            }
+            return 'sales_manager';
+        }
         if ($qcSt !== 'approved')    return 'qc';
         if ($opSt !== 'approved')    return 'op_head';
         if ($ahSt !== 'approved')    return 'accounts_head';
@@ -87,10 +134,18 @@ class ClientRefundController extends Controller
         if ($isSuperAdmin) {
             return true;
         }
+        if ($stage === 'ced_head') {
+            return in_array(39, $roles, true) || strpos($roleName, 'head of client experience') !== false;
+        }
         if ($stage === 'sales_manager') {
             if (in_array(9, $roles, true)) return true; // Head of Sales backup
-            if (in_array(38, $roles, true)) {
-                return $this->model->isRelatedSalesManager($this->userId, 38, (int)$refund['booking_id']);
+            $smRoleId = function_exists('getSalesManagerRoleId') ? getSalesManagerRoleId($this->db) : 38;
+            $isClusterHead = in_array(38, $roles, true)
+                || ($smRoleId > 0 && in_array($smRoleId, $roles, true))
+                || (function_exists('isSalesManager') && isSalesManager());
+            if ($isClusterHead) {
+                $effectiveSmRole = ($smRoleId > 0 && in_array($smRoleId, $roles, true)) ? $smRoleId : 38;
+                return $this->model->isRelatedSalesManager($this->userId, $effectiveSmRole, (int)$refund['booking_id']);
             }
             return false;
         }
@@ -115,10 +170,13 @@ class ClientRefundController extends Controller
         $allUserRoles    = $this->getAllUserRoles();
         $sessionRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
 
-        if (count(array_intersect($allUserRoles, [3, 9, 13, 20, 24, 25, 30, 32, 38])) > 0) {
+        if (count(array_intersect($allUserRoles, [3, 9, 13, 20, 24, 25, 30, 32, 38, 39])) > 0) {
             return true;
         }
-        if (strpos($sessionRoleName, 'operation head') !== false || strpos($sessionRoleName, 'qc') !== false || strpos($sessionRoleName, 'accounts head') !== false) {
+        if (function_exists('isSalesManager') && isSalesManager()) {
+            return true;
+        }
+        if (strpos($sessionRoleName, 'operation head') !== false || strpos($sessionRoleName, 'qc') !== false || strpos($sessionRoleName, 'accounts head') !== false || strpos($sessionRoleName, 'head of client experience') !== false) {
             return true;
         }
         return false;
@@ -151,8 +209,21 @@ class ClientRefundController extends Controller
             exit;
         }
 
+        $allUserRoles    = $this->getAllUserRoles();
+        $globalViewRoles = [1, 3, 6, 7, 9, 10, 13, 20, 24, 25, 30, 32, 33, 35, 36, 37, 39];
+        $hasGlobalAccess = count(array_intersect($allUserRoles, $globalViewRoles)) > 0;
+        $smRoleId        = function_exists('getSalesManagerRoleId') ? getSalesManagerRoleId($this->db) : 38;
+        $isClusterHead   = !$hasGlobalAccess && (
+            in_array(38, $allUserRoles, true)
+            || ($smRoleId > 0 && in_array($smRoleId, $allUserRoles, true))
+            || (function_exists('isSalesManager') && isSalesManager())
+        );
+
         $filterUserId = null;
-        if (!in_array($this->userRole, [1, 3, 6, 7, 9, 10, 13, 20, 24, 25, 30, 32, 33, 35, 36, 37, 38, 39])) {
+        $teamIds      = null;
+        if ($isClusterHead) {
+            $teamIds = $this->model->getManagerTeamIds($this->userId);
+        } elseif (!$hasGlobalAccess) {
             $filterUserId = $this->userId;
         }
 
@@ -176,12 +247,12 @@ class ClientRefundController extends Controller
         // Check if AJAX request
         $isAjax = isset($_GET['ajax']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 
-        $paginated = $this->model->getFilteredRefunds($filterUserId, $filters, $perPage, $offset);
+        $paginated = $this->model->getFilteredRefunds($filterUserId, $filters, $perPage, $offset, $teamIds);
         $refunds = $paginated['data'];
         $totalRecords = $paginated['total'];
         $totalPages = (int)ceil($totalRecords / $perPage);
 
-        $summaryStats = $this->model->getSummaryStats($filterUserId, $filters);
+        $summaryStats = $this->model->getSummaryStats($filterUserId, $filters, $teamIds);
 
         // Fetch active projects for filter dropdown
         $projects = $this->db->query("SELECT id, name FROM projects WHERE deleted_at IS NULL ORDER BY name ASC")->fetch_all(MYSQLI_ASSOC);
@@ -233,7 +304,8 @@ class ClientRefundController extends Controller
 
     public function teamRefunds()
     {
-        if ((int)$this->userRole === 38) {
+        $allRoles = $this->getAllUserRoles();
+        if (in_array(38, $allRoles, true) || (function_exists('isSalesManager') && isSalesManager())) {
             $teamScope = $this->model->getManagerTeamIds($this->userId);
         } else {
             $singleTeam = $this->model->getUserTeamId($this->userId);
@@ -461,15 +533,18 @@ class ClientRefundController extends Controller
             $emiStmt->bind_param("i", $bookingId);
             $emiStmt->execute();
 
-            // Create or update approval request for Management & Role 20
+            // Create or update approval request with Stage 1 routing (ced_head vs sales_manager)
+            $primaryStage = $this->resolvePrimaryApprovalStage($bookingId);
+            $stageMeta    = json_encode(['stage1_role' => $primaryStage]);
+
             $arCheck = $this->db->prepare("SELECT id FROM approval_requests WHERE source_table = 'client_refund_requests' AND source_id = ? LIMIT 1");
             $arCheck->bind_param("i", $refundId);
             $arCheck->execute();
             $existingAr = $arCheck->get_result()->fetch_assoc();
 
             if ($existingAr) {
-                $arUpdate = $this->db->prepare("UPDATE approval_requests SET request_amount = ?, status = 'pending', approve_role = 'sales_manager', sales_head_status = 'pending', sales_head_by = NULL, sales_head_at = NULL, qc_status = 'pending', qc_by = NULL, qc_at = NULL, op_head_status = 'pending', op_head_by = NULL, op_head_at = NULL, accounts_head_status = 'pending', accounts_head_by = NULL, accounts_head_at = NULL, approved_by = NULL, approved_at = NULL WHERE id = ?");
-                $arUpdate->bind_param("di", $refundAmount, $existingAr['id']);
+                $arUpdate = $this->db->prepare("UPDATE approval_requests SET request_amount = ?, status = 'pending', approve_role = ?, meta_data = ?, sales_head_status = 'pending', sales_head_by = NULL, sales_head_at = NULL, qc_status = 'pending', qc_by = NULL, qc_at = NULL, op_head_status = 'pending', op_head_by = NULL, op_head_at = NULL, accounts_head_status = 'pending', accounts_head_by = NULL, accounts_head_at = NULL, approved_by = NULL, approved_at = NULL WHERE id = ?");
+                $arUpdate->bind_param("dssi", $refundAmount, $primaryStage, $stageMeta, $existingAr['id']);
                 $arUpdate->execute();
             } else {
                 $this->approvalModel->create([
@@ -480,15 +555,16 @@ class ClientRefundController extends Controller
                     'source_id'      => $refundId,
                     'requested_days' => 0,
                     'requested_by'   => $this->userId,
-                    'approve_role'   => 'sales_manager',
-                    'meta_data'      => null,
+                    'approve_role'   => $primaryStage,
+                    'meta_data'      => $stageMeta,
                     'request_amount' => $refundAmount,
                 ]);
             }
 
             $this->db->commit();
 
-            setSuccess('Refund request of ৳' . number_format($refundAmount, 2) . ' (Retention: ৳' . number_format($retentionAmount, 2) . ') submitted. Forwarded to Related Cluster Head for primary approval.');
+            $primaryStageLabel = ($primaryStage === 'ced_head') ? 'CED Head' : 'Related Cluster Head';
+            setSuccess('Refund request of ৳' . number_format($refundAmount, 2) . ' (Retention: ৳' . number_format($retentionAmount, 2) . ') submitted. Forwarded to ' . $primaryStageLabel . ' for primary approval.');
             $redirectBack = in_array((int)$this->userRole, [5], true) ? "{$GLOBALS['base_url']}/team-refunds" : "{$GLOBALS['base_url']}/client-refund/{$refundId}";
             header("Location: {$redirectBack}");
         } catch (\Exception $e) {
@@ -597,7 +673,7 @@ class ClientRefundController extends Controller
         // Get company banks and Bangladesh banks for disbursement
         $companyBanks = $this->db->query("SELECT id, bank_name, account_name, account_number FROM company_bank_accounts WHERE status = 'active' ORDER BY is_default DESC, bank_name ASC")->fetch_all(MYSQLI_ASSOC);
         $allBangladeshBanks = function_exists('getBangladeshBanks') ? getBangladeshBanks() : [];
-        $currentStage = $this->getCurrentRefundStage($approvalReq ?? []);
+        $currentStage = $this->getCurrentRefundStage($approvalReq ?? [], $refund);
         $canApproveCurrentStage = ($refund['status'] === 'pending') && $this->canApproveStage($currentStage, $refund);
 
         $this->view('accounts/refunds/show-refund', [
@@ -688,10 +764,11 @@ class ClientRefundController extends Controller
         // Fetch approval_requests record
         $arCheck = $this->db->query("SELECT * FROM approval_requests WHERE source_table = 'client_refund_requests' AND source_id = " . (int)$id . " ORDER BY id DESC LIMIT 1");
         $arRow = $arCheck ? $arCheck->fetch_assoc() : null;
-        $stage = $this->getCurrentRefundStage($arRow ?? []);
+        $stage = $this->getCurrentRefundStage($arRow ?? [], $refund);
 
         if (!$this->canApproveStage($stage, $refund)) {
             $stageNames = [
+                'ced_head'      => 'CED Head (Head of Client Experience)',
                 'sales_manager' => 'Related Cluster Head',
                 'qc'            => 'QC Team',
                 'op_head'       => 'Operation Head',
@@ -704,10 +781,11 @@ class ClientRefundController extends Controller
         $noteEsc = $this->db->real_escape_string(trim($_POST['note'] ?? 'Approved'));
         $arId    = (int)($arRow['id'] ?? 0);
 
-        // Stage 1: Related Sales Manager -> forwards to QC
-        if ($stage === 'sales_manager') {
+        // Stage 1: Primary Approval (CED Head OR Related Cluster Head) -> forwards to QC
+        if ($stage === 'sales_manager' || $stage === 'ced_head') {
             $this->db->query("UPDATE approval_requests SET sales_head_status = 'approved', sales_head_by = {$this->userId}, sales_head_at = NOW(), sales_head_note = '{$noteEsc}', approve_role = 'qc' WHERE source_table = 'client_refund_requests' AND source_id = " . (int)$id);
-            $respond(true, 'Primary approval completed by Cluster Head. Forwarded to QC for verification.');
+            $approverLabel = ($stage === 'ced_head') ? 'CED Head' : 'Cluster Head';
+            $respond(true, "Primary approval completed by {$approverLabel}. Forwarded to QC for verification.");
         }
 
         // Stage 2: QC -> forwards to Operation Head

@@ -1488,7 +1488,7 @@
                                         <th>Unit / Flat</th>
                                         <th>Client</th>
                                         <th>Agreement Val</th>
-                                        <th>Land Share Val</th>
+                                        <th>Cycle Collected</th>
                                         <th>Status</th>
                                     </tr>
                                 </thead>
@@ -1796,7 +1796,7 @@
                                         <th>Client Name</th>
                                         <th>Phone</th>
                                         <th>Agreement Val</th>
-                                        <th>Land Share Val</th>
+                                        <th>Cycle Collected</th>
                                         <th>Status</th>
                                     </tr>
                                 </thead>
@@ -2101,7 +2101,7 @@
                                 <td>${u.unit_label || '-'}</td>
                                 <td>${u.client_name || '-'}<br><small class="text-muted">${u.client_phone || ''}</small></td>
                                 <td class="text-end">Tk ${Number(u.agreement_value || 0).toLocaleString()}</td>
-                                <td class="text-end fw-bold text-success">Tk ${Number(u.land_share_value || 0).toLocaleString()}</td>
+                                <td class="text-end fw-bold text-success">Tk ${Number(u.effective_volume !== undefined ? u.effective_volume : (u.collected_amount || 0)).toLocaleString()}</td>
                                 <td class="text-center"><span class="badge bg-success-transparent text-success">${u.booking_status || 'Booked'}</span></td>
                             </tr>
                         `;
@@ -2127,7 +2127,7 @@
                 var tbody = $('#suTableBody');
                 if (units.length > 0) {
                     tbody.html(units.map(function(u, i) {
-                        var effVal = Number(u.effective_volume || u.land_share_value || u.agreement_value || 0);
+                        var effVal = Number(u.effective_volume !== undefined ? u.effective_volume : (u.collected_amount || 0));
                         totalVol += effVal;
                         return `
                             <tr>
@@ -2213,13 +2213,29 @@
                 var fuTbody = $('#daFuTableBody');
                 if (fuList.length > 0) {
                     fuTbody.html(fuList.map(function(f) {
+                        var detailHtml = '';
+                        if (f.call_outcome) {
+                            var talkLabel = '';
+                            if (f.call_outcome === 'Connected' && f.talk_time_seconds) {
+                                var mins = Math.floor(f.talk_time_seconds / 60);
+                                var secs = f.talk_time_seconds % 60;
+                                talkLabel = ' (' + mins + 'm ' + secs + 's)';
+                            }
+                            detailHtml += '<div class="mt-1"><span class="badge ' + (f.call_outcome === 'Connected' ? 'bg-success-transparent text-success' : 'bg-secondary-transparent text-secondary') + '">' + f.call_outcome + talkLabel + '</span></div>';
+                        }
+                        if (f.visit_code || f.visit_status) {
+                            detailHtml += '<div class="mt-1"><span class="badge bg-info-transparent text-info">' + [f.visit_code, f.visit_type, f.visit_status].filter(Boolean).join(' · ') + '</span></div>';
+                        }
+                        if (f.presentation_status) {
+                            detailHtml += '<div class="mt-1"><span class="badge bg-purple-transparent text-purple">' + f.presentation_status + (f.presentation_platform ? ' (' + f.presentation_platform + ')' : '') + '</span></div>';
+                        }
                         return `
                             <tr>
                                 <td class="text-center fw-semibold text-muted">${f.created_time || '-'}</td>
                                 <td class="fw-bold text-dark">${f.lead_name || '-'}</td>
                                 <td>${f.lead_phone || '-'}</td>
                                 <td><span class="badge bg-primary-transparent text-primary">${f.project_name || '-'}</span></td>
-                                <td>${f.follow_up_type || '-'}</td>
+                                <td>${f.follow_up_type || '-'}${detailHtml}</td>
                                 <td class="text-center">
                                     <span class="badge ${f.is_contacted ? 'bg-success' : 'bg-danger'}">
                                         ${f.is_contacted ? 'Contacted' : 'Not Contacted'}
@@ -2241,12 +2257,16 @@
                 var visitTbody = $('#daVisitTableBody');
                 if (visits.length > 0) {
                     visitTbody.html(visits.map(function(v) {
+                        var visitMeta = [v.visit_code, v.visit_type].filter(Boolean).join(' · ');
                         return `
                             <tr>
                                 <td class="fw-bold text-dark">${v.lead_name || '-'}</td>
                                 <td>${v.lead_phone || '-'}</td>
                                 <td class="fw-semibold text-primary">${v.project_name || '-'}</td>
-                                <td class="text-center"><span class="badge ${v.visit_badge || 'bg-info'}">${v.visit_status || 'Visited'}</span></td>
+                                <td class="text-center">
+                                    <span class="badge ${v.visit_badge || 'bg-info'}">${v.visit_status || 'Visited'}</span>
+                                    ${visitMeta ? '<div class="fs-10 text-muted mt-1">' + visitMeta + '</div>' : ''}
+                                </td>
                                 <td class="text-center">${v.next_follow_up_date || '-'}</td>
                                 <td class="text-wrap">${v.notes || '-'}</td>
                             </tr>
@@ -2271,7 +2291,7 @@
                                 <td class="fw-semibold">${s.client_name || '-'}</td>
                                 <td>${s.client_phone || '-'}</td>
                                 <td class="text-end">Tk ${Number(s.agreement_value || 0).toLocaleString()}</td>
-                                <td class="text-end fw-bold text-success">Tk ${Number(s.land_share_value || 0).toLocaleString()}</td>
+                                <td class="text-end fw-bold text-success">Tk ${Number(s.effective_volume !== undefined ? s.effective_volume : (s.collected_amount || 0)).toLocaleString()}</td>
                                 <td class="text-center"><span class="badge bg-success-transparent text-success">${s.booking_status || 'Booked'}</span></td>
                             </tr>
                         `;

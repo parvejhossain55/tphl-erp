@@ -88,13 +88,19 @@ class FollowUp extends Model
             $interested_location_name = null;
         }
 
+        $act = $this->normalizeActivityFields($data, $follow_up_type, $follow_up_date, $follow_up_time, $status);
+
         // ==============================
         // PREPARE QUERY
         // ==============================
         $stmt = $this->db->prepare("
         INSERT INTO lead_follow_ups 
-        (lead_id, project_id, flat_id, follow_up_date, follow_up_time, follow_up_type, status, discussion_note, next_follow_up_date, next_action, created_by, assigned_with, follow_up_agent_id, lead_status, interested_location_name, next_follow_up_plan_notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (lead_id, project_id, flat_id, follow_up_date, follow_up_time, follow_up_type,
+         call_outcome, talk_time_seconds,
+         visit_code, visit_type, visit_status, visit_owner_id, visit_conducted_by_id, scheduled_visit_at, actual_visit_at,
+         presentation_offered, presentation_offer_response, presentation_status, presentation_platform, presentation_feedback,
+         status, discussion_note, next_follow_up_date, next_action, created_by, assigned_with, follow_up_agent_id, lead_status, interested_location_name, next_follow_up_plan_notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ");
 
         if (!$stmt) {
@@ -103,13 +109,27 @@ class FollowUp extends Model
         }
 
         $stmt->bind_param(
-            "iiisssssssiiisss",
+            "iiissssisssiisssssssssssiiisss",
             $data['lead_id'],
             $data['project_id'],
             $flat_id,
             $follow_up_date,
             $follow_up_time,
             $follow_up_type,
+            $act['call_outcome'],
+            $act['talk_time_seconds'],
+            $act['visit_code'],
+            $act['visit_type'],
+            $act['visit_status'],
+            $act['visit_owner_id'],
+            $act['visit_conducted_by_id'],
+            $act['scheduled_visit_at'],
+            $act['actual_visit_at'],
+            $act['presentation_offered'],
+            $act['presentation_offer_response'],
+            $act['presentation_status'],
+            $act['presentation_platform'],
+            $act['presentation_feedback'],
             $status,
             $data['discussion_note'],
             $next_follow_up_date,
@@ -127,17 +147,28 @@ class FollowUp extends Model
             return false;
         }
 
-        $insertedId = $stmt->insert_id;
+        $insertedId = (int)$stmt->insert_id;
+
+        // Auto-assign readable Visit ID (e.g. V-1042) for Site Visits
+        if ($insertedId > 0 && $this->isSiteVisitType($follow_up_type) && empty($act['visit_code'])) {
+            $genCode = 'V-' . (1000 + $insertedId);
+            $vcUpd = $this->db->prepare("UPDATE lead_follow_ups SET visit_code = ? WHERE id = ?");
+            if ($vcUpd) {
+                $vcUpd->bind_param("si", $genCode, $insertedId);
+                $vcUpd->execute();
+                $vcUpd->close();
+            }
+        }
 
         // ==============================
         // LEAD STATUS AUTO UPDATE
         // ==============================
         $leadAction = null;
-        if (($data['follow_up_type'] ?? '') === 'visit' && ($data['status'] ?? '') === 'completed') {
+        if (($this->isSiteVisitType($follow_up_type) && ($act['visit_status'] === 'Conducted' || $status === 'completed'))) {
             $leadAction = 'visited';
-        } elseif ($data['status'] === 'pending') {
+        } elseif ($status === 'pending') {
             $leadAction = 'follow up';
-        } elseif ($data['status'] === 'canceled') {
+        } elseif ($status === 'canceled') {
             $leadAction = 'cancel';
         }
 
@@ -213,6 +244,13 @@ class FollowUp extends Model
             $interested_location_name = null;
         }
 
+        $norm_follow_up_date = !empty($data['follow_up_date']) ? normalizeDateYear($data['follow_up_date']) : null;
+        $norm_next_follow_up_date = !empty($data['next_follow_up_date']) ? normalizeDateYear($data['next_follow_up_date']) : null;
+        $follow_up_time = !empty($data['follow_up_time']) ? $data['follow_up_time'] : null;
+
+        $existingRow = !empty($data['id']) ? $this->getById((int)$data['id']) : null;
+        $act = $this->normalizeActivityFields($data, $follow_up_type, $norm_follow_up_date, $follow_up_time, $status, $existingRow);
+
         $stmt = $this->db->prepare("
         UPDATE lead_follow_ups SET
             lead_id = ?,
@@ -221,6 +259,20 @@ class FollowUp extends Model
             follow_up_date = ?,
             follow_up_time = ?,
             follow_up_type = ?,
+            call_outcome = ?,
+            talk_time_seconds = ?,
+            visit_code = ?,
+            visit_type = ?,
+            visit_status = ?,
+            visit_owner_id = ?,
+            visit_conducted_by_id = ?,
+            scheduled_visit_at = ?,
+            actual_visit_at = ?,
+            presentation_offered = ?,
+            presentation_offer_response = ?,
+            presentation_status = ?,
+            presentation_platform = ?,
+            presentation_feedback = ?,
             status = ?,
             discussion_note = ?,
             next_follow_up_date = ?,
@@ -236,18 +288,29 @@ class FollowUp extends Model
             setError($this->db->error);
             return false;
         }
-        $norm_follow_up_date = !empty($data['follow_up_date']) ? normalizeDateYear($data['follow_up_date']) : null;
-        $norm_next_follow_up_date = !empty($data['next_follow_up_date']) ? normalizeDateYear($data['next_follow_up_date']) : null;
-        $follow_up_time = !empty($data['follow_up_time']) ? $data['follow_up_time'] : null;
 
         $stmt->bind_param(
-            "iiisssssssisssi",
+            "iiissssisssiisssssssssssissii",
             $data['lead_id'],
             $projectId,
             $flatId,   // NULL or valid flats.id
             $norm_follow_up_date,
             $follow_up_time,
             $follow_up_type,
+            $act['call_outcome'],
+            $act['talk_time_seconds'],
+            $act['visit_code'],
+            $act['visit_type'],
+            $act['visit_status'],
+            $act['visit_owner_id'],
+            $act['visit_conducted_by_id'],
+            $act['scheduled_visit_at'],
+            $act['actual_visit_at'],
+            $act['presentation_offered'],
+            $act['presentation_offer_response'],
+            $act['presentation_status'],
+            $act['presentation_platform'],
+            $act['presentation_feedback'],
             $status,
             $data['discussion_note'],
             $norm_next_follow_up_date,
@@ -261,6 +324,123 @@ class FollowUp extends Model
 
         return $stmt->execute();
     }
+
+    private function isCallType(?string $type): bool
+    {
+        return in_array(strtolower(trim((string)$type)), ['call', 'inbound call', 'phone call', 'wa call', 'imo call', 'messenger call'], true);
+    }
+
+    private function isSiteVisitType(?string $type): bool
+    {
+        return in_array(strtolower(trim((string)$type)), ['site visit', 'visit', 'face to face'], true);
+    }
+
+    private function isOnlinePresentationType(?string $type): bool
+    {
+        return strtolower(trim((string)$type)) === 'online presentation';
+    }
+
+    /**
+     * Normalize Call, Site Visit, and Online Presentation fields uniformly for create/update.
+     */
+    private function normalizeActivityFields(array $data, ?string $type, ?string $fuDate, ?string $fuTime, string $status, ?array $existing = null): array
+    {
+        $res = [
+            'call_outcome' => null,
+            'talk_time_seconds' => null,
+            'visit_code' => null,
+            'visit_type' => null,
+            'visit_status' => null,
+            'visit_owner_id' => null,
+            'visit_conducted_by_id' => null,
+            'scheduled_visit_at' => null,
+            'actual_visit_at' => null,
+            'presentation_offered' => null,
+            'presentation_offer_response' => null,
+            'presentation_status' => null,
+            'presentation_platform' => null,
+            'presentation_feedback' => null,
+        ];
+
+        if ($this->isCallType($type)) {
+            $allowedOutcomes = ['Connected', 'No Response', 'Busy', 'Wrong Number'];
+            $outcome = trim((string)($data['call_outcome'] ?? ''));
+            $res['call_outcome'] = in_array($outcome, $allowedOutcomes, true) ? $outcome : null;
+
+            if ($res['call_outcome'] === 'Connected') {
+                $secs = null;
+                if (isset($data['talk_time_seconds']) && $data['talk_time_seconds'] !== '' && is_numeric($data['talk_time_seconds'])) {
+                    $secs = max(0, (int)$data['talk_time_seconds']);
+                } elseif (isset($data['talk_time_min']) || isset($data['talk_time_sec'])) {
+                    $m = max(0, (int)($data['talk_time_min'] ?? 0));
+                    $s = max(0, min(59, (int)($data['talk_time_sec'] ?? 0)));
+                    $secs = ($m * 60) + $s;
+                }
+                $res['talk_time_seconds'] = $secs;
+            }
+        } elseif ($this->isSiteVisitType($type)) {
+            $vType = trim((string)($data['visit_type'] ?? 'Self Visit'));
+            $res['visit_type'] = in_array($vType, ['Self Visit', 'Collaboration Visit'], true) ? $vType : 'Self Visit';
+
+            $vStatus = trim((string)($data['visit_status'] ?? ''));
+            if (!in_array($vStatus, ['Scheduled', 'Conducted', 'Cancelled', 'No-show'], true)) {
+                $vStatus = ($status === 'completed') ? 'Conducted' : (($status === 'canceled') ? 'Cancelled' : 'Scheduled');
+            }
+            $res['visit_status'] = $vStatus;
+
+            $ownerId = !empty($data['visit_owner_id']) ? (int)$data['visit_owner_id'] : (!empty($data['created_by']) ? (int)$data['created_by'] : (!empty($existing['visit_owner_id']) ? (int)$existing['visit_owner_id'] : null));
+            $conductedId = !empty($data['visit_conducted_by_id']) ? (int)$data['visit_conducted_by_id'] : $ownerId;
+            if ($res['visit_type'] === 'Self Visit') {
+                $conductedId = $ownerId;
+            }
+            $res['visit_owner_id'] = $ownerId;
+            $res['visit_conducted_by_id'] = $conductedId;
+
+            if (!empty($existing['visit_code'])) {
+                $res['visit_code'] = $existing['visit_code'];
+            } elseif (!empty($data['id'])) {
+                $res['visit_code'] = 'V-' . (1000 + (int)$data['id']);
+            }
+
+            $schedRaw = trim((string)($data['scheduled_visit_at'] ?? ''));
+            if ($schedRaw !== '') {
+                $ts = strtotime($schedRaw);
+                $res['scheduled_visit_at'] = $ts ? date('Y-m-d H:i:s', $ts) : null;
+            } elseif (!empty($fuDate)) {
+                $res['scheduled_visit_at'] = $fuDate . ' ' . (!empty($fuTime) ? $fuTime : '00:00:00');
+            }
+
+            if ($res['visit_status'] === 'Conducted') {
+                $actRaw = trim((string)($data['actual_visit_at'] ?? ''));
+                if ($actRaw !== '') {
+                    $ts = strtotime($actRaw);
+                    $res['actual_visit_at'] = $ts ? date('Y-m-d H:i:s', $ts) : date('Y-m-d H:i:s');
+                } elseif (!empty($existing['actual_visit_at'])) {
+                    $res['actual_visit_at'] = $existing['actual_visit_at'];
+                } else {
+                    $res['actual_visit_at'] = !empty($fuDate) ? ($fuDate . ' ' . (!empty($fuTime) ? $fuTime : date('H:i:s'))) : date('Y-m-d H:i:s');
+                }
+            }
+        } elseif ($this->isOnlinePresentationType($type)) {
+            $off = trim((string)($data['presentation_offered'] ?? ''));
+            $res['presentation_offered'] = in_array($off, ['Yes', 'No'], true) ? $off : null;
+
+            $resp = trim((string)($data['presentation_offer_response'] ?? ''));
+            $res['presentation_offer_response'] = in_array($resp, ['Interested', 'Not Interested', 'No Response'], true) ? $resp : null;
+
+            $pStat = trim((string)($data['presentation_status'] ?? ''));
+            $res['presentation_status'] = in_array($pStat, ['Scheduled', 'Conducted', 'Declined'], true) ? $pStat : null;
+
+            $plat = trim((string)($data['presentation_platform'] ?? ''));
+            $res['presentation_platform'] = in_array($plat, ['Google Meet', 'WhatsApp Screen Sharing'], true) ? $plat : null;
+
+            $fb = trim((string)($data['presentation_feedback'] ?? ''));
+            $res['presentation_feedback'] = in_array($fb, ['Interested', 'Need Time', 'Not Interested', 'Not Applicable'], true) ? $fb : null;
+        }
+
+        return $res;
+    }
+
     public function getByLead($lead_id)
     {
         $stmt = $this->db->prepare("

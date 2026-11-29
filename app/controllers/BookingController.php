@@ -391,16 +391,28 @@ class BookingController extends Controller
         $leadId = (int)($_POST['lead_id'] ?? 0);
         $flatId = ($_POST['flat_id'] ?? '') === '' ? null : (int)$_POST['flat_id'];
 
+        if ($leadId <= 0 && $id > 0) {
+            $existingBooking = $this->bookingModel->getById($id);
+            if ($existingBooking && !empty($existingBooking['lead_id'])) {
+                $leadId = (int)$existingBooking['lead_id'];
+            }
+        }
+
+        $rawRedirect = trim($_POST['redirect_url'] ?? '');
+        $redirectTarget = (!empty($rawRedirect) && str_starts_with($rawRedirect, '/') && !str_starts_with($rawRedirect, '//'))
+            ? $rawRedirect
+            : ($leadId > 0 ? "{$GLOBALS['base_url']}/booking-leads/{$leadId}" : ($_SERVER['HTTP_REFERER'] ?? "{$GLOBALS['base_url']}/onboard-leads"));
+
         if (!$id) {
             setError("Invalid Booking ID!");
-            header("Location: {$GLOBALS['base_url']}/booking-leads/{$leadId}");
+            header("Location: {$redirectTarget}");
             exit;
         }
 
         $isManagementOrSalesHead = in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 9, 20, 33]);
         if (!$isManagementOrSalesHead && $this->bookingModel->hasVerifiedPayment($id)) {
             setError("Cannot edit booking because payments have already been verified by Accounts!");
-            header("Location: {$GLOBALS['base_url']}/booking-leads/{$leadId}");
+            header("Location: {$redirectTarget}");
             exit;
         }
 

@@ -1142,9 +1142,12 @@ class Lead extends Model
         l.*,
         u.full_name AS agent_name,
         u_assigned_by.full_name AS team_assigner_name,
+        u_assigned_by_team.name AS team_assigner_team_name,
         COALESCE(u_assigned_by.full_name, u_by.full_name, 'System') AS assigned_by_name,
         u_by.full_name AS creator_name,
+        u_by_team.name AS creator_team_name,
         u_appr.full_name AS approved_by_name,
+        u_appr_team.name AS approved_by_team_name,
         t.name AS team_name,
         COALESCE(p.name, lp.name) AS project_name,
         lpc.name AS project_category_name,
@@ -1160,8 +1163,11 @@ class Lead extends Model
     FROM leads AS l
     LEFT JOIN users AS u ON l.assigned_id = u.id
     LEFT JOIN users AS u_assigned_by ON l.assigned_by = u_assigned_by.id
+    LEFT JOIN teams AS u_assigned_by_team ON u_assigned_by.team_id = u_assigned_by_team.id
     LEFT JOIN users AS u_by ON l.created_by = u_by.id
+    LEFT JOIN teams AS u_by_team ON u_by.team_id = u_by_team.id
     LEFT JOIN users AS u_appr ON l.approved_by = u_appr.id
+    LEFT JOIN teams AS u_appr_team ON u_appr.team_id = u_appr_team.id
     LEFT JOIN teams AS t ON l.team_id = t.id
     LEFT JOIN employees AS emp ON emp.user_id = l.assigned_id
     LEFT JOIN (
@@ -1827,8 +1833,13 @@ class Lead extends Model
         SELECT 
             l.*,
             COALESCE(u_assigned_by.full_name, u_by.full_name, 'System') AS assigned_by_name,
+            u_assigned_by.full_name AS team_assigner_name,
+            u_assigned_by_team.name AS team_assigner_team_name,
             u_by.full_name AS creator_name,
+            u_by_team.name AS creator_team_name,
             u_appr.full_name AS approved_by_name,
+            u_appr_team.name AS approved_by_team_name,
+            t_curr.name AS team_name,
             p.name AS project_name,
             lpc.name AS project_category_name,
             lf.status AS last_follow_up_status,
@@ -1839,8 +1850,12 @@ class Lead extends Model
             u_transfer.full_name AS transfer_from_name
         FROM leads AS l
         LEFT JOIN users AS u_assigned_by ON l.assigned_by = u_assigned_by.id
+        LEFT JOIN teams AS u_assigned_by_team ON u_assigned_by.team_id = u_assigned_by_team.id
         LEFT JOIN users AS u_by ON l.created_by = u_by.id
+        LEFT JOIN teams AS u_by_team ON u_by.team_id = u_by_team.id
         LEFT JOIN users AS u_appr ON l.approved_by = u_appr.id
+        LEFT JOIN teams AS u_appr_team ON u_appr.team_id = u_appr_team.id
+        LEFT JOIN teams AS t_curr ON l.team_id = t_curr.id
         LEFT JOIN projects AS p ON l.project_id = p.id
         LEFT JOIN project_categories AS lpc ON l.project_category_id = lpc.id
         LEFT JOIN (
@@ -1953,8 +1968,13 @@ class Lead extends Model
     {
         $sql = "SELECT leads.*, 
         COALESCE(u_assigned_by.full_name, u_by.full_name, 'System') AS assigned_by_name,
+        u_assigned_by.full_name AS team_assigner_name,
+        u_assigned_by_team.name AS team_assigner_team_name,
         u_by.full_name AS creator_name,
+        u_by_team.name AS creator_team_name,
         u_appr.full_name AS approved_by_name,
+        u_appr_team.name AS approved_by_team_name,
+        t_curr.name AS team_name,
         lf.next_action,
         lf.follow_up_type,
         lf.status AS last_follow_up_status,
@@ -1968,8 +1988,12 @@ class Lead extends Model
         u_transfer.full_name AS transfer_from_name
     FROM leads
     LEFT JOIN users AS u_assigned_by ON leads.assigned_by = u_assigned_by.id
+    LEFT JOIN teams AS u_assigned_by_team ON u_assigned_by.team_id = u_assigned_by_team.id
     LEFT JOIN users AS u_by ON leads.created_by = u_by.id
+    LEFT JOIN teams AS u_by_team ON u_by.team_id = u_by_team.id
     LEFT JOIN users AS u_appr ON leads.approved_by = u_appr.id
+    LEFT JOIN teams AS u_appr_team ON u_appr.team_id = u_appr_team.id
+    LEFT JOIN teams AS t_curr ON leads.team_id = t_curr.id
     LEFT JOIN (
         SELECT t1.*
         FROM lead_follow_ups t1
@@ -4450,6 +4474,22 @@ class Lead extends Model
         );
 
         if ($stmt->execute()) {
+            $newLeadId = (int)$this->db->insert_id;
+            if ($newLeadId > 0 && !empty($assigned_id)) {
+                $histChk = @$this->db->query("SHOW TABLES LIKE 'lead_assignment_history'");
+                if ($histChk && $histChk->num_rows > 0) {
+                    $hBy = $created_by ?: $assigned_id;
+                    $hAction = (!empty($created_by) && (int)$created_by === (int)$assigned_id) ? 'self_assigned' : 'created_assigned';
+                    $hNote = (!empty($created_by) && (int)$created_by === (int)$assigned_id) ? 'Self Added & Assigned' : 'Assigned on Lead Creation';
+                    $hNow = date('Y-m-d H:i:s');
+                    $hStmt = $this->db->prepare("INSERT INTO lead_assignment_history (lead_id, from_user_id, to_user_id, from_team_id, to_team_id, assigned_by, assigned_at, action_type, notes) VALUES (?, NULL, ?, NULL, ?, ?, ?, ?, ?)");
+                    if ($hStmt) {
+                        $hStmt->bind_param("iiiisss", $newLeadId, $assigned_id, $team_id, $hBy, $hNow, $hAction, $hNote);
+                        @$hStmt->execute();
+                        $hStmt->close();
+                    }
+                }
+            }
             setSuccess("Lead created successfully!");
             return true;
         } else {
@@ -6451,6 +6491,350 @@ class Lead extends Model
             return max(0, $affected);
         }
         return 0;
+    }
+
+    /**
+     * Fetch complete chronological timeline history for a lead:
+     * creation/ingestion, automation approval/distribution, assignment history,
+     * follow-ups, bookings, and delete requests.
+     */
+    public function getLeadTimelineHistory(int $leadId): ?array
+    {
+        $sql = "SELECT l.*,
+                       u_by.full_name AS creator_name,
+                       u_by_team.name AS creator_team_name,
+                       u_appr.full_name AS approved_by_name,
+                       u_appr_team.name AS approved_by_team_name,
+                       u_assigned_by.full_name AS team_assigner_name,
+                       u_assigned_by_team.name AS team_assigner_team_name,
+                       u_curr.full_name AS current_owner_name,
+                       u_curr_team.name AS current_owner_team_name,
+                       t_curr.name AS current_team_name,
+                       p.name AS project_name
+                FROM leads l
+                LEFT JOIN users u_by ON l.created_by = u_by.id
+                LEFT JOIN teams u_by_team ON u_by.team_id = u_by_team.id
+                LEFT JOIN users u_appr ON l.approved_by = u_appr.id
+                LEFT JOIN teams u_appr_team ON u_appr.team_id = u_appr_team.id
+                LEFT JOIN users u_assigned_by ON l.assigned_by = u_assigned_by.id
+                LEFT JOIN teams u_assigned_by_team ON u_assigned_by.team_id = u_assigned_by_team.id
+                LEFT JOIN users u_curr ON l.assigned_id = u_curr.id
+                LEFT JOIN teams u_curr_team ON u_curr.team_id = u_curr_team.id
+                LEFT JOIN teams t_curr ON l.team_id = t_curr.id
+                LEFT JOIN projects p ON l.project_id = p.id
+                WHERE l.id = ? AND l.deleted_at IS NULL
+                LIMIT 1";
+        $stmt = $this->db->prepare($sql);
+        if (!$stmt) {
+            return null;
+        }
+        $stmt->bind_param("i", $leadId);
+        $stmt->execute();
+        $lead = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$lead) {
+            return null;
+        }
+
+        $events = [];
+        $isAuto = !empty($lead['is_automated']) && (int)$lead['is_automated'] === 1;
+        $isSelfAdded = !empty($lead['created_by'])
+            && !empty($lead['assigned_id'])
+            && (int)$lead['created_by'] === (int)$lead['assigned_id']
+            && empty($lead['assigned_by']);
+
+        // 1. Lead Creation / Ingestion Event
+        if (!empty($lead['created_at']) && $lead['created_at'] !== '0000-00-00 00:00:00') {
+            $sourceDesc = [];
+            if (!empty($lead['platform'])) {
+                $sourceDesc[] = 'Platform: ' . $lead['platform'];
+            }
+            if (!empty($lead['campaign_name'])) {
+                $sourceDesc[] = 'Campaign: ' . $lead['campaign_name'];
+            }
+            if (!empty($lead['project_name'])) {
+                $sourceDesc[] = 'Project: ' . $lead['project_name'];
+            }
+            if (!empty($lead['uploaded_from'])) {
+                $sourceDesc[] = 'Source: ' . $lead['uploaded_from'];
+            }
+
+            if ($isAuto) {
+                $events[] = [
+                    'timestamp'   => $lead['created_at'],
+                    'type'        => 'created',
+                    'badge_color' => 'info',
+                    'icon'        => 'bi-robot',
+                    'title'       => 'Automated Lead Captured',
+                    'actor_name'  => 'System (Auto)',
+                    'actor_team'  => '',
+                    'contribution'=> $sourceDesc ? implode(' · ', $sourceDesc) : 'Captured automatically by Lead Automation',
+                ];
+            } else {
+                $creatorName = $lead['creator_name'] ?: 'System';
+                $creatorTeam = $lead['creator_team_name'] ?: '';
+                $contrib = $isSelfAdded
+                    ? 'Self Added — Created lead and kept under own assignment'
+                    : 'Manually created lead in the system';
+                if ($sourceDesc) {
+                    $contrib .= ' (' . implode(' · ', $sourceDesc) . ')';
+                }
+                $events[] = [
+                    'timestamp'   => $lead['created_at'],
+                    'type'        => 'created',
+                    'badge_color' => 'primary',
+                    'icon'        => 'bi-plus-circle-fill',
+                    'title'       => $isSelfAdded ? 'Lead Created (Self Added)' : 'Lead Created',
+                    'actor_name'  => $creatorName,
+                    'actor_team'  => $creatorTeam,
+                    'contribution'=> $contrib,
+                ];
+            }
+        }
+
+        // 2. Automation Approval / Distribution Event
+        if (!empty($lead['approved_at']) && $lead['approved_at'] !== '0000-00-00 00:00:00') {
+            $apprName = $lead['approved_by_name'] ?: 'System';
+            $apprTeam = $lead['approved_by_team_name'] ?: '';
+            $targetTeam = $lead['current_team_name'] ?: '';
+            $events[] = [
+                'timestamp'   => $lead['approved_at'],
+                'type'        => 'distributed',
+                'badge_color' => 'success',
+                'icon'        => 'bi-send-check-fill',
+                'title'       => 'Approved & Distributed to Team',
+                'actor_name'  => $apprName,
+                'actor_team'  => $apprTeam,
+                'contribution'=> $targetTeam
+                    ? 'Distributed to Team: ' . $targetTeam
+                    : 'Approved for sales distribution',
+            ];
+        }
+
+        // 3. Assignment & Re-assignment History
+        $hasHistoryRows = false;
+        $chkHist = @$this->db->query("SHOW TABLES LIKE 'lead_assignment_history'");
+        if ($chkHist && $chkHist->num_rows > 0) {
+            $hSql = "SELECT h.*,
+                            u_by.full_name AS assigned_by_name,
+                            t_by.name AS assigned_by_team_name,
+                            u_to.full_name AS to_user_name,
+                            t_to.name AS to_user_team_name,
+                            u_from.full_name AS from_user_name,
+                            t_from.name AS from_user_team_name,
+                            t_to_rec.name AS to_team_name,
+                            t_from_rec.name AS from_team_name
+                     FROM lead_assignment_history h
+                     LEFT JOIN users u_by ON h.assigned_by = u_by.id
+                     LEFT JOIN teams t_by ON u_by.team_id = t_by.id
+                     LEFT JOIN users u_to ON h.to_user_id = u_to.id
+                     LEFT JOIN teams t_to ON u_to.team_id = t_to.id
+                     LEFT JOIN users u_from ON h.from_user_id = u_from.id
+                     LEFT JOIN teams t_from ON u_from.team_id = t_from.id
+                     LEFT JOIN teams t_to_rec ON h.to_team_id = t_to_rec.id
+                     LEFT JOIN teams t_from_rec ON h.from_team_id = t_from_rec.id
+                     WHERE h.lead_id = ?
+                     ORDER BY h.assigned_at ASC, h.id ASC";
+            $hStmt = $this->db->prepare($hSql);
+            if ($hStmt) {
+                $hStmt->bind_param("i", $leadId);
+                $hStmt->execute();
+                $hRes = $hStmt->get_result();
+                while ($hRow = $hRes->fetch_assoc()) {
+                    $hasHistoryRows = true;
+                    $toUser = $hRow['to_user_name'] ?: 'Unassigned';
+                    $toTeam = $hRow['to_team_name'] ?: ($hRow['to_user_team_name'] ?: '');
+                    $fromUser = $hRow['from_user_name'] ?: '';
+                    $fromTeam = $hRow['from_team_name'] ?: ($hRow['from_user_team_name'] ?: '');
+                    $actionType = strtolower((string)($hRow['action_type'] ?? 'assigned'));
+
+                    $desc = 'Assigned to ' . $toUser . ($toTeam ? ' (' . $toTeam . ')' : '');
+                    if ($fromUser !== '') {
+                        $desc .= ' · Previous: ' . $fromUser . ($fromTeam ? ' (' . $fromTeam . ')' : '');
+                    }
+                    if (!empty($hRow['notes'])) {
+                        $desc .= ' · Note: ' . $hRow['notes'];
+                    }
+
+                    $events[] = [
+                        'timestamp'   => $hRow['assigned_at'] ?: $hRow['created_at'],
+                        'type'        => 'assigned',
+                        'badge_color' => ($actionType === 'reassigned' || $fromUser !== '') ? 'warning' : 'primary',
+                        'icon'        => ($actionType === 'reassigned' || $fromUser !== '') ? 'bi-arrow-left-right' : 'bi-person-check-fill',
+                        'title'       => ($actionType === 'reassigned' || $fromUser !== '') ? 'Lead Re-assigned' : 'Lead Assigned',
+                        'actor_name'  => $hRow['assigned_by_name'] ?: 'System',
+                        'actor_team'  => $hRow['assigned_by_team_name'] ?: '',
+                        'contribution'=> $desc,
+                    ];
+                }
+                $hStmt->close();
+            }
+        }
+
+        // Fallback if no lead_assignment_history rows exist yet for older leads
+        if (!$hasHistoryRows && !empty($lead['assigned_id'])) {
+            $ownerName = $lead['current_owner_name'] ?: 'Executive';
+            $ownerTeam = $lead['current_team_name'] ?: ($lead['current_owner_team_name'] ?: '');
+            $assignerName = !empty($lead['team_assigner_name'])
+                ? $lead['team_assigner_name']
+                : ($isSelfAdded ? ($lead['creator_name'] ?: $ownerName) : 'System');
+            $assignerTeam = !empty($lead['team_assigner_name'])
+                ? ($lead['team_assigner_team_name'] ?: '')
+                : ($isSelfAdded ? ($lead['creator_team_name'] ?: $ownerTeam) : '');
+            $ts = (!empty($lead['assigned_at']) && $lead['assigned_at'] !== '0000-00-00 00:00:00')
+                ? $lead['assigned_at']
+                : $lead['created_at'];
+
+            if (!$isSelfAdded || (!empty($lead['assigned_at']) && $lead['assigned_at'] !== $lead['created_at'])) {
+                $events[] = [
+                    'timestamp'   => $ts,
+                    'type'        => 'assigned',
+                    'badge_color' => 'primary',
+                    'icon'        => 'bi-person-check-fill',
+                    'title'       => $isSelfAdded ? 'Self Assigned' : 'Lead Assigned',
+                    'actor_name'  => $assignerName,
+                    'actor_team'  => $assignerTeam,
+                    'contribution'=> 'Assigned to ' . $ownerName . ($ownerTeam ? ' (' . $ownerTeam . ')' : ''),
+                ];
+            }
+        }
+
+        // 4. Follow-Up Contributions
+        $fuSql = "SELECT fu.*, u.full_name AS actor_name, t.name AS actor_team
+                  FROM lead_follow_ups fu
+                  LEFT JOIN users u ON fu.created_by = u.id
+                  LEFT JOIN teams t ON u.team_id = t.id
+                  WHERE fu.lead_id = ? AND fu.deleted_at IS NULL
+                  ORDER BY fu.created_at ASC, fu.id ASC";
+        $fuStmt = $this->db->prepare($fuSql);
+        if ($fuStmt) {
+            $fuStmt->bind_param("i", $leadId);
+            $fuStmt->execute();
+            $fuRes = $fuStmt->get_result();
+            while ($fu = $fuRes->fetch_assoc()) {
+                $parts = [];
+                if (!empty($fu['lead_status'])) {
+                    $parts[] = 'Status: ' . $fu['lead_status'];
+                }
+                if (!empty($fu['call_status'])) {
+                    $parts[] = 'Call: ' . ucwords(str_replace('_', ' ', $fu['call_status']));
+                }
+                if (!empty($fu['next_follow_up_date']) && $fu['next_follow_up_date'] !== '0000-00-00') {
+                    $parts[] = 'Next: ' . date('d M, Y', strtotime($fu['next_follow_up_date']));
+                }
+                if (!empty($fu['discussion_note'])) {
+                    $parts[] = 'Note: ' . $fu['discussion_note'];
+                }
+                $events[] = [
+                    'timestamp'   => $fu['created_at'],
+                    'type'        => 'followup',
+                    'badge_color' => 'secondary',
+                    'icon'        => 'bi-telephone-outbound-fill',
+                    'title'       => 'Follow-Up' . (!empty($fu['follow_up_type']) ? ' (' . $fu['follow_up_type'] . ')' : ''),
+                    'actor_name'  => $fu['actor_name'] ?: 'Unknown',
+                    'actor_team'  => $fu['actor_team'] ?: '',
+                    'contribution'=> $parts ? implode(' · ', $parts) : 'Logged a follow-up',
+                ];
+            }
+            $fuStmt->close();
+        }
+
+        // 5. Bookings
+        $bkSql = "SELECT lb.*, u.full_name AS actor_name, t.name AS actor_team, p.name AS project_name
+                  FROM lead_bookings lb
+                  LEFT JOIN users u ON lb.sales_by_id = u.id
+                  LEFT JOIN teams t ON u.team_id = t.id
+                  LEFT JOIN projects p ON lb.project_id = p.id
+                  WHERE lb.lead_id = ? AND lb.deleted_at IS NULL
+                  ORDER BY lb.created_at ASC, lb.id ASC";
+        $bkStmt = $this->db->prepare($bkSql);
+        if ($bkStmt) {
+            $bkStmt->bind_param("i", $leadId);
+            $bkStmt->execute();
+            $bkRes = $bkStmt->get_result();
+            while ($bk = $bkRes->fetch_assoc()) {
+                $parts = [];
+                if (!empty($bk['project_name'])) {
+                    $parts[] = 'Project: ' . $bk['project_name'];
+                }
+                if (!empty($bk['booking_status'])) {
+                    $parts[] = 'Status: ' . ucfirst($bk['booking_status']);
+                }
+                if (!empty($bk['booking_date']) && $bk['booking_date'] !== '0000-00-00') {
+                    $parts[] = 'Date: ' . date('d M, Y', strtotime($bk['booking_date']));
+                }
+                $events[] = [
+                    'timestamp'   => $bk['created_at'] ?: $bk['booking_date'],
+                    'type'        => 'booking',
+                    'badge_color' => 'success',
+                    'icon'        => 'bi-building-check',
+                    'title'       => 'Booking Created',
+                    'actor_name'  => $bk['actor_name'] ?: 'Unknown',
+                    'actor_team'  => $bk['actor_team'] ?: '',
+                    'contribution'=> $parts ? implode(' · ', $parts) : 'Booking recorded',
+                ];
+            }
+            $bkStmt->close();
+        }
+
+        // 6. Delete Requests
+        $chkDel = @$this->db->query("SHOW TABLES LIKE 'lead_delete_requests'");
+        if ($chkDel && $chkDel->num_rows > 0) {
+            $drSql = "SELECT ldr.*, u.full_name AS actor_name, t.name AS actor_team
+                      FROM lead_delete_requests ldr
+                      LEFT JOIN users u ON ldr.requested_by = u.id
+                      LEFT JOIN teams t ON u.team_id = t.id
+                      WHERE ldr.lead_id = ?
+                      ORDER BY ldr.created_at ASC, ldr.id ASC";
+            $drStmt = $this->db->prepare($drSql);
+            if ($drStmt) {
+                $drStmt->bind_param("i", $leadId);
+                $drStmt->execute();
+                $drRes = $drStmt->get_result();
+                while ($dr = $drRes->fetch_assoc()) {
+                    $events[] = [
+                        'timestamp'   => $dr['created_at'],
+                        'type'        => 'delete_request',
+                        'badge_color' => 'danger',
+                        'icon'        => 'bi-trash3-fill',
+                        'title'       => 'Delete Request (' . ucfirst((string)($dr['status'] ?? 'pending')) . ')',
+                        'actor_name'  => $dr['actor_name'] ?: 'Unknown',
+                        'actor_team'  => $dr['actor_team'] ?: '',
+                        'contribution'=> !empty($dr['reason']) ? 'Reason: ' . $dr['reason'] : 'Requested lead deletion',
+                    ];
+                }
+                $drStmt->close();
+            }
+        }
+
+        // Sort all events chronologically (oldest -> newest)
+        usort($events, function ($a, $b) {
+            $tA = !empty($a['timestamp']) ? strtotime((string)$a['timestamp']) : 0;
+            $tB = !empty($b['timestamp']) ? strtotime((string)$b['timestamp']) : 0;
+            return $tA <=> $tB;
+        });
+
+        // Format timestamps for display
+        foreach ($events as &$ev) {
+            $ts = !empty($ev['timestamp']) ? strtotime((string)$ev['timestamp']) : 0;
+            $ev['formatted_time'] = $ts > 0 ? date('d M, Y, h:i A', $ts) : '—';
+        }
+        unset($ev);
+
+        return [
+            'lead' => [
+                'id'                 => (int)$lead['id'],
+                'full_name'          => $lead['full_name'] ?? 'Lead #' . $leadId,
+                'phone'              => $lead['phone_number'] ?? $lead['phone'] ?? '',
+                'project_name'       => $lead['project_name'] ?? '',
+                'current_owner_name' => $lead['current_owner_name'] ?? '',
+                'current_team_name'  => $lead['current_team_name'] ?? ($lead['current_owner_team_name'] ?? ''),
+                'is_self_added'      => $isSelfAdded,
+                'is_automated'       => $isAuto,
+            ],
+            'events' => $events,
+        ];
     }
 }
 

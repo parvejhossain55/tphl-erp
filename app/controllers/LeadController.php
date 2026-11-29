@@ -674,8 +674,12 @@ class LeadController extends Controller
                         ? date('d M, Y, h:i A', strtotime($lead['assigned_at']))
                         : ((!empty($lead['updated_at']) && $lead['updated_at'] !== '0000-00-00 00:00:00') ? date('d M, Y, h:i A', strtotime($lead['updated_at'])) : (!empty($lead['created_at']) ? date('d M, Y, h:i A', strtotime($lead['created_at'])) : '')),
                     'first_assigner_name'         => $mFirstAssigner,
+                    'first_assigner_team_name'    => $mIsAuto ? '' : (!empty($lead['approved_by_name']) ? ($lead['approved_by_team_name'] ?? '') : ($lead['creator_team_name'] ?? '')),
                     'first_assigned_at_formatted' => $mFirstAssignedFormatted,
                     'team_assigner_name'          => $mTeamAssigner,
+                    'team_assigner_team_name'     => $lead['team_assigner_team_name'] ?? '',
+                    'creator_team_name'           => $lead['creator_team_name'] ?? '',
+                    'approved_by_team_name'       => $lead['approved_by_team_name'] ?? '',
                     'team_assigned_at_formatted'  => $mTeamAssignedAtFormatted,
                     'has_agent'                   => $mHasAgent ? 1 : 0,
                     'created_by'                  => $lead['created_by'] ?? null,
@@ -968,14 +972,18 @@ class LeadController extends Controller
 
             // ── 2-Tier Assignment Tracking: First Assigner & Team Assigner ──
             // Tier 1: First Distribution / Ingestion
+            $firstAssignerTeam = '';
             if (!empty($lead['is_automated']) && (int)$lead['is_automated'] === 1) {
                 $firstAssignerName = 'System';
             } elseif (!empty($lead['approved_by_name'])) {
                 $firstAssignerName = $lead['approved_by_name'];
+                $firstAssignerTeam = $lead['approved_by_team_name'] ?? '';
             } elseif (!empty($lead['creator_name'])) {
                 $firstAssignerName = $lead['creator_name'];
+                $firstAssignerTeam = $lead['creator_team_name'] ?? '';
             } else {
                 $firstAssignerName = !empty($lead['assigned_by_name']) ? $lead['assigned_by_name'] : 'System';
+                $firstAssignerTeam = $lead['team_assigner_team_name'] ?? '';
             }
 
             $firstAssignedRaw = (!empty($lead['approved_at']) && $lead['approved_at'] !== '0000-00-00 00:00:00' && $lead['approved_at'] !== '0000-00-00')
@@ -992,6 +1000,7 @@ class LeadController extends Controller
                     : (!empty($lead['is_automated']) && (int)$lead['is_automated'] === 1 ? 'Pending Team Distribution' : 'No Team'));
 
             $teamAssignerName = !empty($lead['team_assigner_name']) ? $lead['team_assigner_name'] : '';
+            $teamAssignerTeam = !empty($lead['team_assigner_team_name']) ? $lead['team_assigner_team_name'] : '';
 
             $teamAssignedAtRaw = (!empty($lead['assigned_at']) && $lead['assigned_at'] !== '0000-00-00 00:00:00' && $lead['assigned_at'] !== '0000-00-00')
                 ? $lead['assigned_at']
@@ -1002,16 +1011,23 @@ class LeadController extends Controller
             $autoBadge = $isAutoLead
                 ? '<span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-1.5 py-0.5" style="font-size: 9px;" title="Automated Lead"><i class="fa-solid fa-robot me-1"></i>Auto</span>'
                 : '';
+            $firstTeamBadge = !empty($firstAssignerTeam)
+                ? ' <span class="text-muted fw-normal">(' . htmlspecialchars($firstAssignerTeam) . ')</span>'
+                : '';
 
-            $assignedByHtml = '<div class="d-flex flex-column gap-1" style="min-width: 145px; font-size: 11px;">';
+            $assignedByHtml = '<div class="d-flex flex-column gap-1" style="min-width: 160px; font-size: 11px;">';
             // Block 1: 1st Assigned / Distributed By
             $assignedByHtml .= '<div>';
             $assignedByHtml .= '  <div class="d-flex align-items-center gap-1 flex-wrap">';
-            $assignedByHtml .= '    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-2 py-0.5" style="font-size: 10px;" title="First Distributed By">';
-            $assignedByHtml .= '      <i class="bi bi-box-arrow-in-right me-1 text-primary"></i>1st: <strong class="text-dark">' . htmlspecialchars($firstAssignerName) . '</strong>';
+            $assignedByHtml .= '    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-2 py-0.5 text-wrap text-start" style="font-size: 10px;" title="First Distributed / Created By">';
+            $assignedByHtml .= '      <i class="bi bi-box-arrow-in-right me-1 text-primary"></i>1st: <strong class="text-dark">' . htmlspecialchars($firstAssignerName) . '</strong>' . $firstTeamBadge;
             $assignedByHtml .= '    </span>';
             $assignedByHtml .= '    ' . $autoBadge;
             $assignedByHtml .= '  </div>';
+            if ($isAutoLead && !empty($lead['approved_by_name'])) {
+                $apprTeamStr = !empty($lead['approved_by_team_name']) ? ' (' . htmlspecialchars($lead['approved_by_team_name']) . ')' : '';
+                $assignedByHtml .= '  <div class="text-muted ps-1" style="font-size: 10px; margin-top: 2px;" title="Approved & Distributed By"><i class="bi bi-send-check me-1 text-success"></i>Dist: <strong class="text-dark">' . htmlspecialchars($lead['approved_by_name']) . '</strong>' . $apprTeamStr . '</div>';
+            }
             if (!empty($firstAssignedFormatted)) {
                 $assignedByHtml .= '  <div class="text-muted ps-1" style="font-size: 10px; margin-top: 2px;" title="1st Assigned Date & Time"><i class="bi bi-clock-history me-1"></i>' . $firstAssignedFormatted . '</div>';
             }
@@ -1022,9 +1038,11 @@ class LeadController extends Controller
             if ($hasAgent) {
                 $assignedByHtml .= '  <div class="text-primary fw-medium ps-1" title="Team"><i class="bi bi-people-fill me-1"></i>Team: <strong class="text-dark">' . htmlspecialchars($teamName) . '</strong></div>';
                 if (!empty($teamAssignerName)) {
-                    $assignedByHtml .= '  <div class="text-muted ps-1" style="font-size: 10px; margin-top: 2px;" title="Assigned by Team Leader"><i class="bi bi-person-check me-1"></i>By: <strong class="text-dark">' . htmlspecialchars($teamAssignerName) . '</strong></div>';
-                } elseif (!empty($lead['creator_name']) && !empty($lead['assigned_id']) && $lead['created_by'] == $lead['assigned_id']) {
-                    $assignedByHtml .= '  <div class="text-muted ps-1" style="font-size: 10px; margin-top: 2px;" title="Self Assigned"><i class="bi bi-person-check me-1"></i>By: <span class="badge bg-light text-secondary border px-1 py-0.5" style="font-size:9px;">Self Added</span></div>';
+                    $assignerTeamLabel = !empty($teamAssignerTeam) ? $teamAssignerTeam : $teamName;
+                    $assignedByHtml .= '  <div class="text-muted ps-1" style="font-size: 10px; margin-top: 2px;" title="Assigned By"><i class="bi bi-person-check me-1"></i>By: <strong class="text-dark">' . htmlspecialchars($teamAssignerName) . '</strong> <span class="text-secondary">(' . htmlspecialchars($assignerTeamLabel) . ')</span></div>';
+                } elseif (!empty($lead['creator_name']) && !empty($lead['assigned_id']) && (int)$lead['created_by'] === (int)$lead['assigned_id']) {
+                    $selfTeamLabel = !empty($lead['creator_team_name']) ? $lead['creator_team_name'] : $teamName;
+                    $assignedByHtml .= '  <div class="text-muted ps-1" style="font-size: 10px; margin-top: 2px;" title="Self Added & Kept"><i class="bi bi-person-check me-1"></i>By: <span class="badge bg-info-subtle text-dark border border-info-subtle px-1.5 py-0.5" style="font-size:9px;">Self Added</span> <strong class="text-dark">' . htmlspecialchars($lead['creator_name']) . '</strong> <span class="text-secondary">(' . htmlspecialchars($selfTeamLabel) . ')</span></div>';
                 }
                 if (!empty($teamAssignedAtFormatted)) {
                     $assignedByHtml .= '  <div class="text-muted ps-1" style="font-size: 10px; margin-top: 2px;" title="Team Assigned Date & Time"><i class="bi bi-calendar-check me-1"></i>' . $teamAssignedAtFormatted . '</div>';
@@ -1078,7 +1096,8 @@ class LeadController extends Controller
                         <button class="action-dot-btn btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown"><i class="bi bi-three-dots-vertical"></i></button>
                         <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3">
                             <li><a class="dropdown__item" href="' . $base_url . '/edit-lead/' . $lead['id'] . '"><i class="bi bi-pencil-square me-2 text-primary"></i> Edit</a></li>
-                            <li><a class="dropdown__item" href="' . $base_url . '/view-lead/' . $lead['id'] . '"><i class="bi bi-eye me-2 text-success"></i> View</a></li>'
+                            <li><a class="dropdown__item" href="' . $base_url . '/view-lead/' . $lead['id'] . '"><i class="bi bi-eye me-2 text-success"></i> View</a></li>
+                            <li><a class="dropdown__item viewLeadHistoryBtn" href="javascript:void(0);" data-lead-id="' . $lead['id'] . '"><i class="bi bi-clock-history me-2 text-info"></i> Lead History</a></li>'
                             . $deleteOptionHtml . '
                         </ul>
                     </div>
@@ -1107,6 +1126,111 @@ class LeadController extends Controller
             "recordsFiltered" => $filteredRecords,
             "data" => $data
         ]);
+        exit;
+    }
+
+    /**
+     * AJAX: Return complete chronological Lead History (creation, distribution,
+     * assignment/re-assignment, follow-ups, bookings, delete requests) with strict role/team scope checks.
+     */
+    public function getLeadHistoryAjax($id)
+    {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        header('Content-Type: application/json; charset=utf-8');
+
+        $userId = (int)($_SESSION['user']['id'] ?? 0);
+        if ($userId <= 0) {
+            http_response_code(401);
+            echo json_encode(['success' => false, 'message' => 'Unauthorized']);
+            exit;
+        }
+
+        $leadId = (int)$id;
+        if ($leadId <= 0) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Invalid lead ID']);
+            exit;
+        }
+
+        // Permission check: verify user is allowed to view this lead's history
+        $userRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
+        $userSecRoleId = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
+        $userTeamId = (int)($_SESSION['user']['team_id'] ?? 0);
+        $isGlobal = in_array($userRoleId, [1, 3, 9, 20, 32, 33, 34, 35, 38], true)
+            || in_array($userSecRoleId, [1, 3, 9, 20, 32, 33, 34, 35, 38], true);
+
+        if (!$isGlobal) {
+            $chkStmt = $this->db->prepare("
+                SELECT l.assigned_id, l.created_by, l.team_id, u.team_id AS owner_team_id
+                FROM leads l
+                LEFT JOIN users u ON l.assigned_id = u.id
+                WHERE l.id = ? AND l.deleted_at IS NULL
+                LIMIT 1
+            ");
+            if (!$chkStmt) {
+                http_response_code(500);
+                echo json_encode(['success' => false, 'message' => 'Database error']);
+                exit;
+            }
+            $chkStmt->bind_param("i", $leadId);
+            $chkStmt->execute();
+            $leadScope = $chkStmt->get_result()->fetch_assoc();
+            $chkStmt->close();
+
+            if (!$leadScope) {
+                http_response_code(404);
+                echo json_encode(['success' => false, 'message' => 'Lead not found']);
+                exit;
+            }
+
+            $allowed = false;
+            $leadTid = (int)($leadScope['team_id'] ?? 0);
+            $ownerTid = (int)($leadScope['owner_team_id'] ?? 0);
+            $assignedId = (int)($leadScope['assigned_id'] ?? 0);
+            $createdBy = (int)($leadScope['created_by'] ?? 0);
+
+            if ($assignedId === $userId || $createdBy === $userId) {
+                $allowed = true;
+            } elseif (function_exists('isSalesManager') && isSalesManager()) {
+                $managedTeamIds = getManagedTeamIds($this->db, $userId);
+                if (($leadTid > 0 && in_array($leadTid, $managedTeamIds, true))
+                    || ($ownerTid > 0 && in_array($ownerTid, $managedTeamIds, true))) {
+                    $allowed = true;
+                }
+            } elseif ($userRoleId === 5 || $userSecRoleId === 5 || (function_exists('isTeamLeader') && isTeamLeader()) || (function_exists('isSalesCoLeader') && isSalesCoLeader())) {
+                if ($userTeamId > 0 && ($leadTid === $userTeamId || $ownerTid === $userTeamId)) {
+                    $allowed = true;
+                }
+            }
+
+            if (!$allowed) {
+                // Also allow if user closed a booking on this lead
+                $bkChk = $this->db->prepare("SELECT 1 FROM lead_bookings WHERE lead_id = ? AND sales_by_id = ? AND deleted_at IS NULL LIMIT 1");
+                if ($bkChk) {
+                    $bkChk->bind_param("ii", $leadId, $userId);
+                    $bkChk->execute();
+                    $allowed = (bool)$bkChk->get_result()->fetch_row();
+                    $bkChk->close();
+                }
+            }
+
+            if (!$allowed) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'message' => 'You do not have permission to view this lead history.']);
+                exit;
+            }
+        }
+
+        $timeline = $this->leadModel->getLeadTimelineHistory($leadId);
+        if (!$timeline) {
+            http_response_code(404);
+            echo json_encode(['success' => false, 'message' => 'Lead not found']);
+            exit;
+        }
+
+        echo json_encode(['success' => true, 'data' => $timeline]);
         exit;
     }
 
