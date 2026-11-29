@@ -544,6 +544,41 @@ class Lead extends Model
         }
     }
 
+    /**
+     * Exclude leads belonging to Role 33/35 teams from other sales users,
+     * while allowing Cluster Heads (sales_manager_teams) and members of those
+     * specific teams to still see their own/managed teams.
+     */
+    private function buildRole3335TeamExclusionSql(): string
+    {
+        $loggedInRole = (int)($_SESSION['user']['role_id'] ?? 0);
+        if (in_array($loggedInRole, [1, 3, 9, 32, 33, 34, 35], true)) {
+            return '';
+        }
+
+        $allowedTeamIds = [];
+        $ownTeamId = (int)($_SESSION['user']['team_id'] ?? 0);
+        if ($ownTeamId > 0) {
+            $allowedTeamIds[] = $ownTeamId;
+        }
+        if (function_exists('isSalesManager') && isSalesManager() && function_exists('getManagedTeamIds')) {
+            foreach (getManagedTeamIds($this->db, (int)($_SESSION['user']['id'] ?? 0)) as $tid) {
+                $tid = (int)$tid;
+                if ($tid > 0) {
+                    $allowedTeamIds[] = $tid;
+                }
+            }
+        }
+        $allowedTeamIds = array_values(array_unique($allowedTeamIds));
+        $excludeAllowedSql = !empty($allowedTeamIds)
+            ? ' AND e.team_id NOT IN (' . implode(',', $allowedTeamIds) . ')'
+            : '';
+
+        return " AND (l.team_id IS NULL OR l.team_id = 0 OR l.team_id NOT IN (
+                SELECT e.team_id FROM employees e JOIN users u ON u.id = e.user_id WHERE u.role_id IN (33, 35) AND e.team_id IS NOT NULL AND e.team_id > 0{$excludeAllowedSql}
+            ))";
+    }
+
     public function countAllWithFilter($year = null, $month = null, $lastAction = null, $roleId = null, $teamId = null, $assigned = null, $assigned_user = null, $date = null, $search = null, $from_date = null, $to_date = null, $filter_card = null, $projectId = null, $projectCategoryId = null, $country = null, $assignedHours = null, $date_type = 'created_at')
     {
         $sql = "SELECT COUNT(l.id) AS total_count FROM leads AS l 
@@ -557,11 +592,7 @@ class Lead extends Model
 
         // Hide leads that belong to Role 33 and 35's teams from other sales users (like Role 5 and 9)
         $loggedInRole = $_SESSION['user']['role_id'] ?? 0;
-        if (!in_array((int)$loggedInRole, [1, 3, 9, 32, 33, 34, 35])) {
-            $sql .= " AND (l.team_id IS NULL OR l.team_id = 0 OR l.team_id NOT IN (
-                SELECT e.team_id FROM employees e JOIN users u ON u.id = e.user_id WHERE u.role_id IN (33, 35) AND e.team_id IS NOT NULL AND e.team_id > 0
-            ))";
-        }
+        $sql .= $this->buildRole3335TeamExclusionSql();
 
         // Hide undistributed automated leads from sales users until approved (distribute = 1)
         // Existing CRM leads, manual leads, etc. (is_automated = 0 or NULL) are ALWAYS visible to sales!
@@ -1207,11 +1238,7 @@ class Lead extends Model
 
         // Hide leads that belong to Role 33 and 35's teams from other sales users (like Role 5 and 9)
         $loggedInRole = $_SESSION['user']['role_id'] ?? 0;
-        if (!in_array((int)$loggedInRole, [1, 3, 9, 32, 33, 34, 35])) {
-            $sql .= " AND (l.team_id IS NULL OR l.team_id = 0 OR l.team_id NOT IN (
-                SELECT e.team_id FROM employees e JOIN users u ON u.id = e.user_id WHERE u.role_id IN (33, 35) AND e.team_id IS NOT NULL AND e.team_id > 0
-            ))";
-        }
+        $sql .= $this->buildRole3335TeamExclusionSql();
 
         // Hide undistributed automated leads from sales users until approved (distribute = 1)
         // Existing CRM leads, manual leads, etc. (is_automated = 0 or NULL) are ALWAYS visible to sales!
@@ -3440,12 +3467,7 @@ class Lead extends Model
         }
 
         // Hide leads that belong to Role 33 and 35's teams from other sales users (like Role 5 and 9)
-        $roleIsolation = "";
-        if (!in_array((int)$loggedInRole, [1, 3, 9, 32, 33, 34, 35])) {
-            $roleIsolation = " AND (l.team_id IS NULL OR l.team_id = 0 OR l.team_id NOT IN (
-                SELECT e.team_id FROM employees e JOIN users u ON u.id = e.user_id WHERE u.role_id IN (33, 35) AND e.team_id IS NOT NULL AND e.team_id > 0
-            ))";
-        }
+        $roleIsolation = $this->buildRole3335TeamExclusionSql();
 
         // Dynamic table column checks
         $hasAssignedAt       = $this->hasTableColumn('leads', 'assigned_at');
