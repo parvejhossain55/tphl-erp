@@ -3406,9 +3406,18 @@ class ApprovalRequest extends Model
                 $rfQcSt    = strtolower($row['qc_status'] ?? 'pending');
                 $rfOpSt    = strtolower($row['op_head_status'] ?? 'pending');
                 if ($rfSalesSt !== 'approved') {
-                    $row['approve_role'] = 'sales_manager';
-                    $pendingStageLabel   = 'Pending Sales Manager';
-                    $pendingForText      = 'Related Sales Manager';
+                    $rfMeta = !empty($row['meta_data']) ? json_decode((string)$row['meta_data'], true) : null;
+                    $isCedPrimary = (is_array($rfMeta) && ($rfMeta['stage1_role'] ?? '') === 'ced_head')
+                        || strtolower((string)($row['approve_role'] ?? '')) === 'ced_head';
+                    if ($isCedPrimary) {
+                        $row['approve_role'] = 'ced_head';
+                        $pendingStageLabel   = 'Pending CED Head';
+                        $pendingForText      = 'Head of Client Experience';
+                    } else {
+                        $row['approve_role'] = 'sales_manager';
+                        $pendingStageLabel   = 'Pending Cluster Head';
+                        $pendingForText      = 'Related Cluster Head';
+                    }
                 } elseif ($rfQcSt !== 'approved') {
                     $row['approve_role'] = 'qc';
                     $pendingStageLabel   = 'Pending QC & Audit';
@@ -3429,9 +3438,12 @@ class ApprovalRequest extends Model
             } elseif ($appRole === 'dept_head') {
                 $pendingStageLabel = 'Pending Dept Head';
                 $pendingForText = 'Department Head / Reporting Boss';
+            } elseif ($appRole === 'ced_head') {
+                $pendingStageLabel = 'Pending CED Head';
+                $pendingForText = 'Head of Client Experience';
             } elseif ($appRole === 'sales_manager') {
-                $pendingStageLabel = 'Pending Sales Manager';
-                $pendingForText = 'Related Sales Manager';
+                $pendingStageLabel = 'Pending Cluster Head';
+                $pendingForText = 'Related Cluster Head';
             } elseif ($appRole === 'sales_head') {
                 $pendingStageLabel = 'Pending Sales Head';
                 $pendingForText = 'Head of Sales';

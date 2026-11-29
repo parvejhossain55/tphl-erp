@@ -8,6 +8,7 @@ $isTeamLeader = $isTeamLeader ?? false;
 $isSalesExec  = $isSalesExec ?? false;
 
 $stageLabels = [
+    'ced_head'      => '1. CED Head',
     'sales_manager' => '1. Cluster Head',
     'qc'            => '2. QC Review',
     'op_head'       => '3. Operation Head',
