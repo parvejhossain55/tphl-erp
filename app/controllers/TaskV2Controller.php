@@ -2508,10 +2508,15 @@ class TaskV2Controller extends Controller
             $realEstateProjectsList = $resProj->fetch_all(MYSQLI_ASSOC);
         }
 
+        [$userDeptHeadMap, $deptHeadUserIds] = $this->buildUserDeptHeadMap();
+        $isCurrentUserDeptHead = !empty($deptHeadUserIds[$userId]);
+
         // Render view
         $this->view("tasks/team-performance-v2", [
             "current_route"          => "team-performance-v2",
             "userId"                 => $userId,
+            "userDeptHeadMap"        => $userDeptHeadMap,
+            "isCurrentUserDeptHead"  => $isCurrentUserDeptHead,
             "isDeptHead"             => $isDeptHead,
             "isManagementRole"       => $isManagementRole,
             "roleTier"               => $roleTier,
@@ -3541,11 +3546,16 @@ class TaskV2Controller extends Controller
             $realEstateProjectsList = $resProj->fetch_all(MYSQLI_ASSOC);
         }
 
+        [$userDeptHeadMap, $deptHeadUserIds] = $this->buildUserDeptHeadMap();
+        $isCurrentUserDeptHead = !empty($deptHeadUserIds[$userId]);
+
         // Render the executive view
         $this->view("tasks/management-task-overview-v2", [
             "current_route"          => "management-task-overview-v2",
             "page_title"             => "Management Overview",
             "userId"                 => $userId,
+            "userDeptHeadMap"        => $userDeptHeadMap,
+            "isCurrentUserDeptHead"  => $isCurrentUserDeptHead,
             "usersList"              => $usersList,
             "realEstateProjectsList" => $realEstateProjectsList,
             "period"                 => $period,
@@ -3989,6 +3999,68 @@ class TaskV2Controller extends Controller
             'managedTeamIds' => [],
             'leaderTeamIds' => $leaderTeamIds
         ];
+    }
+
+    /**
+     * Build a map of active user_id => their department's Dept Head user_id (or null if user is Dept Head).
+     * Returns [userDeptHeadMap, deptHeadUserIdsSet].
+     */
+    private function buildUserDeptHeadMap(): array
+    {
+        $deptHeadByDept = [];
+        $deptHeadUserIds = [];
+        $userDept = [];
+        $userReportingBoss = [];
+
+        $res = $this->db->query("
+            SELECT
+                u.id AS uid,
+                COALESCE(e.department_id, 0) AS department_id,
+                COALESCE(e.is_dept_head, 0) AS is_dept_head,
+                COALESCE(e.reporting_user_id, 0) AS reporting_user_id
+            FROM users u
+            LEFT JOIN employees e ON (e.user_id = u.id OR e.id = u.employee_id)
+            WHERE (e.employee_status IS NULL OR (e.deleted_at IS NULL AND LOWER(TRIM(e.employee_status)) NOT IN ('resigned', 'inactive', 'terminated')))
+              AND (e.employee_type IS NULL OR LOWER(TRIM(e.employee_type)) NOT IN ('resigned', 'inactive', 'terminated'))
+        ");
+        if ($res) {
+            while ($r = $res->fetch_assoc()) {
+                $uid = (int)$r['uid'];
+                $deptId = (int)$r['department_id'];
+                $isHead = ((int)$r['is_dept_head'] === 1);
+                $repBoss = (int)$r['reporting_user_id'];
+                if ($uid <= 0) {
+                    continue;
+                }
+                if ($isHead) {
+                    $deptHeadUserIds[$uid] = true;
+                    if ($deptId > 0 && !isset($deptHeadByDept[$deptId])) {
+                        $deptHeadByDept[$deptId] = $uid;
+                    }
+                }
+                if (!isset($userDept[$uid]) && $deptId > 0) {
+                    $userDept[$uid] = $deptId;
+                }
+                if (!isset($userReportingBoss[$uid]) && $repBoss > 0 && $repBoss !== $uid) {
+                    $userReportingBoss[$uid] = $repBoss;
+                }
+            }
+        }
+
+        $allUids = array_unique(array_merge(array_keys($userDept), array_keys($userReportingBoss), array_keys($deptHeadUserIds)));
+        $map = [];
+        foreach ($allUids as $uid) {
+            if (!empty($deptHeadUserIds[$uid])) {
+                $map[$uid] = null;
+            } else {
+                $deptId = $userDept[$uid] ?? 0;
+                $map[$uid] = ($deptId > 0 && !empty($deptHeadByDept[$deptId]))
+                    ? $deptHeadByDept[$deptId]
+                    : ($userReportingBoss[$uid] ?? null);
+            }
+        }
+
+        return [$map, $deptHeadUserIds];
     }
 }
 

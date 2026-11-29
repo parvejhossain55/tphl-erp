@@ -2726,8 +2726,11 @@ $todayDateFormatted = date('j F');
                                     $statusClass = 'expired';
                                     $statusLabel = 'Expired';
                                 }
-                                $rowRevCount = preg_match_all('/\d+/', (string)($t['mentioned_user_ids'] ?? ''), $mRev);
-                                if (!$isCompleted && !empty($t['is_submitted_for_review']) && $rowRevCount > 0) {
+                                $rowApprStatus = (string)($t['approval_status'] ?? 'none');
+                                if (!$isCompleted && $rowApprStatus === 'pending_approval') {
+                                    $statusClass = 'in-review';
+                                    $statusLabel = 'Pending approval';
+                                } elseif (!$isCompleted && $rowApprStatus === 'in_review') {
                                     $statusClass = 'in-review';
                                     $statusLabel = 'In review';
                                 }
@@ -3109,27 +3112,36 @@ $todayDateFormatted = date('j F');
                 </div>
             </div>
 
-            <!-- Assigned to & CC -->
-            <div class="mw-form-row mw-form-group" id="rowAssignedToCc">
-                <div class="mw-form-col" id="colAssignedTo">
-                    <label class="mw-form-label">Assigned to</label>
-                    <?php $mwMulti('assigned_to_id', 'Select Assigned to...', true, (int)$userId, 'taskAssignedToSelect'); ?>
+            <!-- Assigned to -->
+            <div class="mw-form-group" id="colAssignedTo">
+                <label class="mw-form-label">Assigned to</label>
+                <?php $mwMulti('assigned_to_id', 'Select Assigned to...', true, (int)$userId, 'taskAssignedToSelect'); ?>
+            </div>
+
+            <!-- Row 4: Approver & Reviewer -->
+            <div id="sectionReviewFields" class="mw-form-row mw-form-group">
+                <div class="mw-form-col">
+                    <label class="mw-form-label">Approver <?= empty($isCurrentUserDeptHead) ? '<span class="req">*</span>' : '<span style="font-weight:400;color:#65776F;">(Optional for Dept Head)</span>' ?></label>
+                    <?php
+                    $defaultApproverId = $userDeptHeadMap[(int)$userId] ?? null;
+                    $mwMulti('approver_id', 'Select Approver (Dept Head)...', true, $defaultApproverId, 'taskApproverSelect');
+                    ?>
+                </div>
+                <div class="mw-form-col">
+                    <label class="mw-form-label">Reviewer / SQA</label>
+                    <?php $mwMulti('reviewer_id', 'Select Reviewer / SQA...', true, null, 'taskReviewerSelect'); ?>
+                </div>
+            </div>
+
+            <!-- Row 5: Collaborators & CC -->
+            <div class="mw-form-row mw-form-group" id="rowCollabCc">
+                <div class="mw-form-col">
+                    <label class="mw-form-label">Collaborators</label>
+                    <?php $mwMulti('collaborator_ids[]', 'Select Collaborators...'); ?>
                 </div>
                 <div class="mw-form-col" id="colTaskCc">
                     <label class="mw-form-label">CC</label>
                     <?php $mwMulti('cc_ids[]', 'Select CC...'); ?>
-                </div>
-            </div>
-
-            <!-- Row 4: Reviewer & Collaborators -->
-            <div id="sectionReviewFields" class="mw-form-row mw-form-group">
-                <div class="mw-form-col">
-                    <label class="mw-form-label">Reviewer</label>
-                    <?php $mwMulti('reviewer_id', 'Select Reviewer...', true, null, 'taskReviewerSelect'); ?>
-                </div>
-                <div class="mw-form-col">
-                    <label class="mw-form-label">Collaborators</label>
-                    <?php $mwMulti('collaborator_ids[]', 'Select Collaborators...'); ?>
                 </div>
             </div>
 
@@ -4277,6 +4289,15 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (boxAssignedTo._refresh) boxAssignedTo._refresh();
                 }
 
+                // Approver (single select radio)
+                const boxApprover = document.getElementById('taskApproverSelect');
+                if (boxApprover) {
+                    boxApprover.querySelectorAll('input[type=radio]').forEach(r => {
+                        r.checked = (t.approver_id && parseInt(r.value, 10) === parseInt(t.approver_id, 10));
+                    });
+                    if (boxApprover._refresh) boxApprover._refresh();
+                }
+
                 // Reviewer (single select radio)
                 const boxReviewer = document.getElementById('taskReviewerSelect');
                 if (boxReviewer) {
@@ -4361,7 +4382,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function renderTaskDetail(t) {
         currentDetailTaskId = t.id;
-        const isReviewerView = Boolean(t.is_reviewer && (t.is_completed || t.status === 'completed' || t.status_class === 'in_review'));
+        const isReviewerView = Boolean(!t.is_completed && (t.can_approve || t.can_submit_for_approval));
         const remindBtnHtml = (t.is_owner && !t.is_completed)
             ? `<button type="button" class="mw-td-remind-btn" id="btnSendTaskReminder" title="Send email reminder to Assignee, Collaborators, Reviewer & CC">
                 <i class="fa-regular fa-bell"></i> Remind
@@ -4514,22 +4535,58 @@ document.addEventListener('DOMContentLoaded', function () {
                    </div>`
                 : '';
 
+            // Build Activity & Comments HTML for Reviewer / Approver tabs
+            const renderRevActItem = (act) => {
+                const isSystem = (act.type === 'system');
+                const initial = tdInitials(act.user_name || 'U');
+                const attachChip = (act.attachment_url && act.attachment_name)
+                    ? `<div><a href="${tdEsc(act.attachment_url)}" target="_blank" rel="noopener noreferrer" class="mw-act-attach-chip"><i class="fa-solid fa-paperclip"></i><span>${tdEsc(act.attachment_name)}</span></a></div>`
+                    : '';
+                const avatarHtml = act.user_photo
+                    ? `<img src="${tdEsc(act.user_photo)}" alt="${tdEsc(act.user_name)}" class="mw-act-avatar" style="object-fit:cover;" onerror="this.outerHTML='<span class=\\'mw-act-avatar\\'>${tdEsc(initial)}</span>'">`
+                    : `<span class="mw-act-avatar">${tdEsc(initial)}</span>`;
+                const bodyContent = isSystem
+                    ? `<div class="mw-act-comment" style="color:#65776F; font-style:italic;">${tdEsc(act.activity)}</div>`
+                    : `<div class="mw-act-comment">${tdEsc(act.activity)}</div>`;
+                return `
+                    <div class="mw-activity-item">
+                        ${avatarHtml}
+                        <div style="flex:1;">
+                            <div class="mw-act-head">${tdEsc(act.user_name)} <span class="mw-act-time">· ${tdEsc(act.created_at)}</span></div>
+                            ${bodyContent}
+                            ${attachChip}
+                        </div>
+                    </div>`;
+            };
+            const revActivities = Array.isArray(t.activities) ? t.activities : [];
+            const revActivitiesHtml = revActivities.length > 0
+                ? `<div class="mw-activity-timeline" style="margin-bottom:12px;">${revActivities.map(renderRevActItem).join('')}</div>`
+                : '<div class="mw-td-empty mb-2">No activity yet.</div>';
+            const revComments = revActivities.filter(a => a.type === 'comment');
+            const revCommentsHtml = revComments.length > 0
+                ? `<div class="mw-activity-timeline" style="margin-bottom:12px;">${revComments.map(renderRevActItem).join('')}</div>`
+                : '<div class="mw-td-empty mb-2">No comments yet.</div>';
+            const revTabsHtml = ['Overview', `Activity (${revActivities.length})`, `Comments (${revComments.length})`].map((n, i) =>
+                `<button type="button" class="mw-td-tab ${i === 0 ? 'active' : ''}" data-pane="${i}">${n}</button>`).join('');
+
             tdBody.innerHTML = `
                 <div class="mw-td-top">
                     <span>${tdEsc(t.code)} · ${tdEsc(t.project)}</span>
                     <button type="button" class="mw-td-close" id="mwTdClose" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <h2 class="mw-td-title" style="font-size:25px; line-height:30px; margin:14px 0 12px;">${tdEsc(t.title)}</h2>
-                <div class="mw-td-pills" style="margin-bottom:18px; align-items:center;">
-                    <span class="mw-td-pill in-review">In review</span>
+                <div class="mw-td-pills" style="margin-bottom:14px; align-items:center;">
+                    <span class="mw-td-pill in-review">${t.can_approve ? 'Pending approval' : 'In review'}</span>
                     ${t.due_badge ? `<span class="mw-td-pill ${t.overdue ? 'overdue' : ''}">${tdEsc(t.due_badge)}</span>` : ''}
                     ${remindBtnHtml ? `<span style="margin-left:auto;">${remindBtnHtml}</span>` : ''}
                 </div>
+                <div class="mw-td-tabs">${revTabsHtml}</div>
 
-                <!-- Your review is needed banner -->
+                <div data-td-pane="0">
+                <!-- Your review / approval is needed banner -->
                 <div class="mw-rev-banner">
-                    <div class="mw-rev-banner-title">Your review is needed</div>
-                    <div class="mw-rev-banner-sub">${tdEsc(ownerName)} submitted this task ${tdEsc(t.submission_time ? 'on ' + t.submission_time : 'for your review')}.</div>
+                    <div class="mw-rev-banner-title">${t.can_approve ? 'Your approval is needed' : 'Your review is needed'}</div>
+                    <div class="mw-rev-banner-sub">${tdEsc(ownerName)} submitted this task ${tdEsc(t.submission_time ? 'on ' + t.submission_time : (t.can_approve ? 'for your approval' : 'for your review'))}.</div>
                 </div>
 
                 <!-- 4-col Meta Grid -->
@@ -4542,7 +4599,13 @@ document.addEventListener('DOMContentLoaded', function () {
                         </div>
                     </div>
                     <div>
-                        <div class="mw-td-label">Reviewer</div>
+                        <div class="mw-td-label">Approver</div>
+                        <div class="mw-td-val">
+                            ${t.approver_user ? `${tdAvatarHtml(t.approver_user.name, t.approver_user.photo)}<span>${tdEsc(t.approver_user.name)}</span>` : '<span class="mw-td-empty">—</span>'}
+                        </div>
+                    </div>
+                    <div>
+                        <div class="mw-td-label">Reviewer / SQA</div>
                         <div class="mw-td-val">
                             <span class="mw-td-avatar">${tdEsc(reviewerInitial)}</span>
                             <span>${reviewerDisplay}</span>
@@ -4579,20 +4642,74 @@ document.addEventListener('DOMContentLoaded', function () {
                         <span class="mw-rev-note-label">Review note</span>
                         <span class="mw-rev-note-req">Required when requesting changes</span>
                     </div>
-                    <textarea id="mwReviewFeedbackInput" class="mw-rev-textarea" placeholder="Add feedback"></textarea>
-                    <div style="margin-top:10px; display:flex; justify-content:flex-start;">
+                    <textarea id="mwReviewFeedbackInput" class="mw-rev-textarea" placeholder="Add review note or feedback..."></textarea>
+                    <div style="margin-top:10px; display:flex; justify-content:flex-start; gap:8px;">
+                        ${t.can_request_changes ? `
                         <button type="button" class="mw-td-btn" id="btnRevRequestChanges">
-                            Request changes
-                        </button>
+                            <i class="fa-solid fa-rotate-left me-1"></i> Request changes
+                        </button>` : ''}
                     </div>
                 </div>` : ''}
+                </div>
+
+                <div data-td-pane="1" style="display:none;">
+                    <div class="mw-td-sec" style="border-bottom:none;">
+                        <h4>Activity</h4>
+                        ${revActivitiesHtml}
+                    </div>
+                </div>
+
+                <div data-td-pane="2" style="display:none;">
+                    <div class="mw-td-sec" style="border-bottom:none;">
+                        <h4>Comments</h4>
+                        ${revCommentsHtml}
+                        <div class="mw-figma-comment-box" style="margin-top:10px;">
+                            <input type="text" id="mwRevCommentInput" class="mw-figma-comment-input" placeholder="Write a comment..." autocomplete="off">
+                            <div class="mw-figma-comment-actions">
+                                <button type="button" class="mw-figma-icon-btn" id="mwRevBtnPostComment" title="Post comment" style="color:#087F5B;">
+                                    <i class="fa-solid fa-paper-plane"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             `;
 
             tdBody.querySelector('#mwTdClose').addEventListener('click', closeTaskDetail);
+            tdBody.querySelectorAll('.mw-td-tab').forEach(b => b.addEventListener('click', () => {
+                tdBody.querySelectorAll('.mw-td-tab').forEach(x => x.classList.toggle('active', x === b));
+                tdBody.querySelectorAll('[data-td-pane]').forEach(p => p.style.display = p.dataset.tdPane === b.dataset.pane ? '' : 'none');
+            }));
+            const revCommentInput = tdBody.querySelector('#mwRevCommentInput');
+            const revCommentBtn = tdBody.querySelector('#mwRevBtnPostComment');
+            const postRevComment = () => {
+                const txt = revCommentInput ? revCommentInput.value.trim() : '';
+                if (!txt) return;
+                if (revCommentBtn) revCommentBtn.disabled = true;
+                const fd = new FormData();
+                fd.append('comment', txt);
+                fetch(`${baseUrl}/my-work/add-comment/${t.id}`, {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    body: fd
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        openTaskDetail(t.id, 2);
+                    } else {
+                        showMwToast(data.message || 'Failed to post comment.', 'error');
+                    }
+                })
+                .catch(() => showMwToast('Network error while posting comment.', 'error'))
+                .finally(() => { if (revCommentBtn) revCommentBtn.disabled = false; });
+            };
+            if (revCommentBtn) revCommentBtn.addEventListener('click', postRevComment);
+            if (revCommentInput) revCommentInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); postRevComment(); } });
             bindRemindBtn();
             bindExtensionActions();
 
-            // Configure footer for Reviewer
+            // Configure footer for Approver / Reviewer
             const footActions = document.querySelector('.mw-td-foot-actions');
             const revNoteWrap = document.getElementById('mwReviewNoteWrap');
             if (revNoteWrap) revNoteWrap.style.display = 'none';
@@ -4608,13 +4725,54 @@ document.addEventListener('DOMContentLoaded', function () {
                     document.getElementById('btnRevBackToTasks').addEventListener('click', closeTaskDetail);
                 } else {
                     footActions.innerHTML = `
+                        ${t.can_approve ? `
                         <button type="button" class="mw-td-btn green" id="btnRevApproveComplete">
                             <i class="fa-solid fa-check me-1"></i> Approve & complete
-                        </button>
+                        </button>` : ''}
+                        ${t.can_submit_for_approval ? `
+                        <button type="button" class="mw-td-btn green" id="btnRevSubmitApproval">
+                            <i class="fa-solid fa-paper-plane me-1"></i> Submit for approval
+                        </button>` : ''}
                         <button type="button" class="mw-td-btn" id="btnRevBackToTasks">Back to tasks</button>
                     `;
 
                     document.getElementById('btnRevBackToTasks').addEventListener('click', closeTaskDetail);
+
+                    const btnSubmitApproval = document.getElementById('btnRevSubmitApproval');
+                    if (btnSubmitApproval) {
+                        btnSubmitApproval.addEventListener('click', function() {
+                            const feedbackEl = document.getElementById('mwReviewFeedbackInput');
+                            const note = feedbackEl ? feedbackEl.value.trim() : '';
+
+                            this.disabled = true;
+                            this.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Submitting...';
+
+                            const fd = new FormData();
+                            fd.append('review_action', 'submit_for_approval');
+                            if (note) fd.append('review_note', note);
+
+                            fetch(`${baseUrl}/my-work/reviewer-action/${t.id}`, {
+                                method: 'POST',
+                                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                                body: fd
+                            })
+                            .then(r => r.json())
+                            .then(data => {
+                                if (data.status === 'success') {
+                                    showMwToast(data.message || 'Submitted to Approver for approval.', 'success');
+                                    closeTaskDetail();
+                                    fetchWorkspaceData();
+                                } else {
+                                    showMwToast(data.message || 'Failed to submit for approval.', 'error');
+                                }
+                            })
+                            .catch(() => showMwToast('Network error occurred.', 'error'))
+                            .finally(() => {
+                                this.disabled = false;
+                                this.innerHTML = '<i class="fa-solid fa-paper-plane me-1"></i> Submit for approval';
+                            });
+                        });
+                    }
 
                     const btnReqChanges = document.getElementById('btnRevRequestChanges');
                     if (btnReqChanges) {
@@ -4642,7 +4800,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             .then(r => r.json())
                             .then(data => {
                                 if (data.status === 'success') {
-                                    showMwToast('Feedback sent. Task returned to in progress.', 'success');
+                                    showMwToast('Review note added. Task returned to in progress.', 'success');
                                     closeTaskDetail();
                                     fetchWorkspaceData();
                                 } else {
@@ -4654,51 +4812,56 @@ document.addEventListener('DOMContentLoaded', function () {
                             })
                             .finally(() => {
                                 this.disabled = false;
-                                this.innerHTML = 'Request changes';
+                                this.innerHTML = '<i class="fa-solid fa-rotate-left me-1"></i> Request changes';
                             });
                         });
                     }
 
-                    document.getElementById('btnRevApproveComplete').addEventListener('click', function() {
-                        const feedbackEl = document.getElementById('mwReviewFeedbackInput');
-                        const note = feedbackEl ? feedbackEl.value.trim() : '';
+                    const btnApproveEl = document.getElementById('btnRevApproveComplete');
+                    if (btnApproveEl) {
+                        btnApproveEl.addEventListener('click', function() {
+                            const feedbackEl = document.getElementById('mwReviewFeedbackInput');
+                            const note = feedbackEl ? feedbackEl.value.trim() : '';
 
-                        this.disabled = true;
-                        this.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Completing...';
+                            this.disabled = true;
+                            this.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Completing...';
 
-                        const fd = new FormData();
-                        fd.append('review_action', 'approve');
-                        if (note) fd.append('review_note', note);
+                            const fd = new FormData();
+                            fd.append('review_action', 'approve');
+                            if (note) fd.append('review_note', note);
 
-                        fetch(`${baseUrl}/my-work/reviewer-action/${t.id}`, {
-                            method: 'POST',
-                            headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                            body: fd
-                        })
-                        .then(r => r.json())
-                        .then(data => {
-                            if (data.status === 'success') {
-                                showMwToast('Task approved and marked as completed!', 'success');
-                                closeTaskDetail();
-                                fetchWorkspaceData();
-                            } else {
-                                showMwToast(data.message || 'Failed to approve task.', 'error');
-                            }
-                        })
-                        .catch(() => {
-                            showMwToast('Network error occurred.', 'error');
-                        })
-                        .finally(() => {
-                            this.disabled = false;
-                            this.innerHTML = '<i class="fa-solid fa-check me-1"></i> Approve & complete';
+                            fetch(`${baseUrl}/my-work/reviewer-action/${t.id}`, {
+                                method: 'POST',
+                                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                                body: fd
+                            })
+                            .then(r => r.json())
+                            .then(data => {
+                                if (data.status === 'success') {
+                                    showMwToast('Task approved and marked as completed!', 'success');
+                                    openTaskDetail(t.id);
+                                    fetchWorkspaceData();
+                                } else {
+                                    showMwToast(data.message || 'Failed to approve task.', 'error');
+                                }
+                            })
+                            .catch(() => {
+                                showMwToast('Network error occurred.', 'error');
+                            })
+                            .finally(() => {
+                                this.disabled = false;
+                                this.innerHTML = '<i class="fa-solid fa-check me-1"></i> Approve & complete';
+                            });
                         });
-                    });
+                    }
                 }
             }
 
             tdNote.innerText = t.is_review_approved
                 ? `This task has been approved and completed.`
-                : `Approve completes the task. Request changes returns it to In progress with your feedback. ${ownerName} remains the task owner.`;
+                : (t.can_approve
+                    ? `Approve completes the task. Request changes returns it to In progress with your review note. ${ownerName} remains the task owner.`
+                    : `Submit for approval forwards this task to the Approver (Department Head). Request changes returns it to In progress with your review note.`);
             return;
         }
 
@@ -4952,7 +5115,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 ${blocked}
                 <div class="mw-td-grid">
                     <div><div class="mw-td-label">Owner</div><div class="mw-td-val">${tdAvatarHtml(t.owner, t.owner_user ? t.owner_user.photo : null)}${tdEsc(t.owner)}</div></div>
-                    <div><div class="mw-td-label">Reviewer</div><div>${tdPeople(t.reviewers)}</div></div>
+                    <div><div class="mw-td-label">Approver</div><div>${t.approver_user ? `<span class="mw-td-val">${tdAvatarHtml(t.approver_user.name, t.approver_user.photo)}${tdEsc(t.approver_user.name)}</span>` : '<span class="mw-td-empty">—</span>'}</div></div>
+                    <div><div class="mw-td-label">Reviewer / SQA</div><div>${tdPeople(t.reviewers)}</div></div>
                     <div><div class="mw-td-label">Deadline</div><div class="mw-td-val ${t.overdue ? 'late' : ''}">${tdEsc(t.deadline || 'No deadline')}</div></div>
                     <div><div class="mw-td-label">Collaborators</div><div>${tdPeople(t.collaborators)}</div></div>
                     <div><div class="mw-td-label">Assigned to</div><div class="mw-td-val">${tdAvatarHtml(t.assigned_to, t.assigned_user ? t.assigned_user.photo : null)}${tdEsc(t.assigned_to)}</div></div>
@@ -4996,20 +5160,23 @@ document.addEventListener('DOMContentLoaded', function () {
         if (footActions) {
             const extBtnDisabled = (!t.can_request_extension || t.is_completed) ? 'disabled' : '';
             const hasReviewers = (Array.isArray(t.reviewers) && t.reviewers.length > 0);
+            const hasApprover = Boolean(t.approver_id);
             const isPending = (t.status === 'pending');
             
             let actionBtnHtml = '';
             if (t.is_completed) {
                 actionBtnHtml = `<button type="button" class="mw-td-btn" disabled style="background:#EDF2EF;color:#087F5B;border-color:#EDF2EF;"><i class="fa-solid fa-check-double me-1"></i> Completed</button>`;
-            } else if (t.status_class === 'in_review') {
+            } else if (t.approval_status === 'pending_approval') {
+                actionBtnHtml = `<button type="button" class="mw-td-btn" disabled style="background:#F4EFFA;color:#7757AB;border-color:#F4EFFA;font-weight:700;"><i class="fa-solid fa-hourglass-half me-1"></i> Pending approval</button>`;
+            } else if (t.approval_status === 'in_review' || t.status_class === 'in_review') {
                 actionBtnHtml = `<button type="button" class="mw-td-btn" disabled style="background:#F4EFFA;color:#7757AB;border-color:#F4EFFA;font-weight:700;"><i class="fa-solid fa-hourglass-half me-1"></i> Submitted for review</button>`;
             } else if (isPending && t.can_check) {
                 actionBtnHtml = `<button type="button" class="mw-td-btn primary" id="btnDrawerStartTask" style="background:#087F5B;color:#fff;border-color:#087F5B;"><i class="fa-solid fa-play me-1"></i> Start working</button>`;
             } else if (t.can_complete) {
-                const btnLabel = hasReviewers ? 'Submit for review' : 'Complete Task';
+                const btnLabel = hasReviewers ? 'Submit for review' : (hasApprover ? 'Submit for approval' : 'Complete Task');
                 actionBtnHtml = `<button type="button" class="mw-td-btn primary" id="btnDrawerCompleteTask" style="background:#087F5B;color:#fff;border-color:#087F5B;"><i class="fa-solid fa-check me-1"></i> ${btnLabel}</button>`;
             } else {
-                const disabledLabel = hasReviewers ? 'Awaiting Review' : 'Complete Task';
+                const disabledLabel = hasReviewers ? 'Awaiting Review' : (hasApprover ? 'Awaiting Approval' : 'Complete Task');
                 actionBtnHtml = `<button type="button" class="mw-td-btn" disabled style="background:#EDF2EF;color:#8A9992;border-color:#EDF2EF;"><i class="fa-solid fa-check me-1"></i> ${disabledLabel}</button>`;
             }
 
@@ -5924,6 +6091,18 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    const defaultCreatorApproverId = <?= json_encode($userDeptHeadMap[(int)$userId] ?? null) ?>;
+    const isCurrentUserDeptHead = <?= !empty($isCurrentUserDeptHead) ? 'true' : 'false' ?>;
+
+    function resetDefaultCreatorApprover() {
+        const boxApprover = document.getElementById('taskApproverSelect');
+        if (!boxApprover) return;
+        boxApprover.querySelectorAll('input[type=radio]').forEach(r => {
+            r.checked = (defaultCreatorApproverId !== null && parseInt(r.value, 10) === parseInt(defaultCreatorApproverId, 10));
+        });
+        if (boxApprover._refresh) boxApprover._refresh();
+    }
+
     if (taskOwnerSelect) taskOwnerSelect.addEventListener('change', updateNoticeBox);
     if (taskReviewerSelect) taskReviewerSelect.addEventListener('change', updateNoticeBox);
     updateNoticeBox();
@@ -6080,6 +6259,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
             const ownerVal = mwPicked('taskAssignedToSelect').value || '<?= (int)$userId ?>';
+            const approverVal = mwPicked('taskApproverSelect').value;
+            if (!approverVal && !isCurrentUserDeptHead) {
+                showMwToast('Approver is required. Only Department Heads can leave Approver blank.', 'error');
+                return;
+            }
             const reviewerVal = mwPicked('taskReviewerSelect').value;
             if (reviewerVal && ownerVal && reviewerVal === ownerVal &&
                 !confirm('Assignee and Reviewer are the same person. Continue?')) {

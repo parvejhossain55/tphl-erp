@@ -50,16 +50,9 @@ class MyWorkController extends Controller
             $tab = 'all';
         }
 
-        // Subquery condition: Task has been officially submitted for review by the assignee
-        $submittedForReviewSql = "EXISTS (
-            SELECT 1 FROM task_activities a_sub 
-            WHERE a_sub.task_id = t.id 
-              AND a_sub.activity LIKE '%submitted for review%'
-              AND a_sub.id > COALESCE(
-                  (SELECT MAX(a_req.id) FROM task_activities a_req WHERE a_req.task_id = t.id AND (a_req.activity LIKE 'Requested changes%' OR a_req.activity LIKE 'Unchecked acceptance%')),
-                  0
-              )
-        )";
+        // Explicit indexed approval_status conditions (no brittle activity text matching)
+        $submittedForReviewSql = "t.approval_status IN ('in_review', 'pending_approval')";
+        $submittedForApprovalSql = "t.approval_status = 'pending_approval'";
 
         // Search & Filters
         $search = trim($_GET['search'] ?? '');
@@ -91,10 +84,11 @@ class MyWorkController extends Controller
         $mentionSql = "FIND_IN_SET(?, REPLACE(REPLACE(REPLACE(t.mentioned_user_ids,'[',''),']',''),' ',''))";
         $ccSql = "FIND_IN_SET(?, REPLACE(REPLACE(REPLACE(t.cc_user_ids,'[',''),']',''),' ',''))";
         $collabSql = "FIND_IN_SET(?, REPLACE(REPLACE(REPLACE(t.collaborator_user_ids,'[',''),']',''),' ',''))";
+        $approverOrMentionSql = "(t.approver_id = ? OR {$mentionSql})";
         // "Assigned to me" = I am the owner or a collaborator
         $assignedToMeSql = "(t.user_id = ? OR {$collabSql})";
-        $allScopeSql = "(t.user_id = ? OR t.assigned_by = ? OR {$collabSql} OR {$mentionSql} OR {$ccSql})";
-        $allScopeParams = array_fill(0, 5, $userId);
+        $allScopeSql = "(t.user_id = ? OR t.assigned_by = ? OR t.approver_id = ? OR {$collabSql} OR {$mentionSql} OR {$ccSql})";
+        $allScopeParams = array_fill(0, 6, $userId);
         if ($tab === 'all') {
             $scopeSql = $allScopeSql;
             $scopeParams = $allScopeParams;
@@ -108,8 +102,8 @@ class MyWorkController extends Controller
             $scopeSql = $ccSql;
             $scopeParams = [$userId];
         } elseif ($tab === 'reviewer') {
-            $scopeSql = $mentionSql;
-            $scopeParams = [$userId];
+            $scopeSql = $approverOrMentionSql;
+            $scopeParams = [$userId, $userId];
         } elseif ($tab === 'realestate_project') {
             $scopeSql = "((t.project_id IS NOT NULL AND t.project_id > 0) OR (t.todo_project_id IS NOT NULL AND t.todo_project_id > 0)) AND {$allScopeSql}";
             $scopeParams = $allScopeParams;
@@ -142,7 +136,7 @@ class MyWorkController extends Controller
                 COALESCE(SUM(CASE WHEN {$assignedToMeSql} THEN 1 ELSE 0 END), 0) AS cnt_assigned_to_me,
                 COALESCE(SUM(CASE WHEN t.assigned_by = ? THEN 1 ELSE 0 END), 0) AS cnt_assigned_by_me,
                 COALESCE(SUM(CASE WHEN {$ccSql} THEN 1 ELSE 0 END), 0) AS cnt_following,
-                COALESCE(SUM(CASE WHEN {$mentionSql} THEN 1 ELSE 0 END), 0) AS cnt_reviewer,
+                COALESCE(SUM(CASE WHEN {$approverOrMentionSql} THEN 1 ELSE 0 END), 0) AS cnt_reviewer,
                 COALESCE(SUM(CASE WHEN ((t.project_id IS NOT NULL AND t.project_id > 0) OR (t.todo_project_id IS NOT NULL AND t.todo_project_id > 0)) THEN 1 ELSE 0 END), 0) AS cnt_realestate_project,
                 COALESCE(SUM(CASE WHEN (t.user_id = ? AND t.assigned_by = ?) THEN 1 ELSE 0 END), 0) AS cnt_self_initiated,
                 COALESCE(SUM(CASE WHEN (t.is_recurring = 1 AND (t.user_id = ? OR t.assigned_by = ?)) THEN 1 ELSE 0 END), 0) AS cnt_recurring
@@ -150,8 +144,8 @@ class MyWorkController extends Controller
             WHERE {$allScopeSql}
         ");
         if ($stmtTabCounts) {
-            $tabCountParams = array_fill(0, 14, $userId);
-            $stmtTabCounts->bind_param(str_repeat('i', 14), ...$tabCountParams);
+            $tabCountParams = array_fill(0, 16, $userId);
+            $stmtTabCounts->bind_param(str_repeat('i', 16), ...$tabCountParams);
             $stmtTabCounts->execute();
             $tcRow = $stmtTabCounts->get_result()->fetch_assoc();
             if ($tcRow) {
@@ -192,7 +186,7 @@ class MyWorkController extends Controller
             'overdue'   => "t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) < CURDATE()",
             'due_today' => "t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) = CURDATE()",
             'next7'     => "t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) > CURDATE() AND DATE(t.deadline) <= DATE_ADD(CURDATE(), INTERVAL 7 DAY)",
-            'review'    => "t.status != 'completed' AND t.mentioned_user_ids IS NOT NULL AND t.mentioned_user_ids != '' AND t.mentioned_user_ids != '[]' AND {$submittedForReviewSql}",
+            'review'    => "t.status != 'completed' AND ((t.approver_id IS NOT NULL AND t.approver_id > 0) OR (t.mentioned_user_ids IS NOT NULL AND t.mentioned_user_ids != '' AND t.mentioned_user_ids != '[]')) AND {$submittedForReviewSql}",
         ];
         $countMetric = function (string $cond) use ($scopeSql, $scopeParams, $scopeTypes): int {
             $st = $this->db->prepare("SELECT COUNT(*) FROM tasks t WHERE {$scopeSql} AND {$cond}");
@@ -223,14 +217,14 @@ class MyWorkController extends Controller
             $statusFilter = ($openTasksCount > 0 || $completedTasksCount === 0) ? 'open' : 'completed';
         }
 
-        // Count tasks reviewed and completed where the current user is a reviewer
+        // Count tasks reviewed/approved and completed where the current user is an approver or reviewer
         $stmtMyReviewed = $this->db->prepare("
             SELECT COUNT(DISTINCT t.id)
             FROM tasks t
             WHERE t.status = 'completed'
-              AND FIND_IN_SET(?, REPLACE(REPLACE(REPLACE(t.mentioned_user_ids, '[', ''), ']', ''), ' ', ''))
+              AND (t.approver_id = ? OR FIND_IN_SET(?, REPLACE(REPLACE(REPLACE(t.mentioned_user_ids, '[', ''), ']', ''), ' ', '')))
         ");
-        $stmtMyReviewed->bind_param("i", $userId);
+        $stmtMyReviewed->bind_param("ii", $userId, $userId);
         $stmtMyReviewed->execute();
         $myReviewedCompletedCount = (int) ($stmtMyReviewed->get_result()->fetch_row()[0] ?? 0);
 
@@ -403,19 +397,19 @@ class MyWorkController extends Controller
             exit;
         }
 
-        // 7. Focus Panel: Needs Review (Tasks where the logged-in user is a Reviewer and task is completed, latest completed first)
+        // 7. Focus Panel: Needs Review / Approval (Approver sees pending_approval; Reviewer/SQA sees in_review)
         $reviewWhereSql = "
-            WHERE FIND_IN_SET(?, REPLACE(REPLACE(REPLACE(t.mentioned_user_ids, '[', ''), ']', ''), ' ', ''))
-              AND (
-                  (t.status = 'completed' AND NOT EXISTS (
-                      SELECT 1 FROM task_activities a 
-                      WHERE a.task_id = t.id AND a.activity LIKE 'Approved task as completed%'
-                  ))
-                  OR (t.status != 'completed' AND {$submittedForReviewSql})
-              )
+            WHERE (
+                (t.approver_id = ? AND t.status != 'completed' AND t.approval_status = 'pending_approval')
+                OR (
+                    FIND_IN_SET(?, REPLACE(REPLACE(REPLACE(t.mentioned_user_ids, '[', ''), ']', ''), ' ', ''))
+                    AND t.status != 'completed'
+                    AND t.approval_status = 'in_review'
+                )
+            )
         ";
         $stmtReviewCount = $this->db->prepare("SELECT COUNT(*) AS cnt FROM tasks t {$reviewWhereSql}");
-        $stmtReviewCount->bind_param("i", $userId);
+        $stmtReviewCount->bind_param("ii", $userId, $userId);
         $stmtReviewCount->execute();
         $reviewTasksCount = (int)($stmtReviewCount->get_result()->fetch_assoc()['cnt'] ?? 0);
 
@@ -432,7 +426,7 @@ class MyWorkController extends Controller
             ORDER BY COALESCE(t.updated_at, t.created_at) DESC
             LIMIT 1
         ");
-        $stmtReviewList->bind_param("i", $userId);
+        $stmtReviewList->bind_param("ii", $userId, $userId);
         $stmtReviewList->execute();
         $reviewTasks = $stmtReviewList->get_result()->fetch_all(MYSQLI_ASSOC);
 
@@ -587,12 +581,17 @@ class MyWorkController extends Controller
             ? $this->buildPreviousTaskSheetPayload($prevSheetModel, $prevSheetEmpIds, $_GET)
             : null;
 
+        [$userDeptHeadMap, $deptHeadUserIds] = $this->buildUserDeptHeadMap();
+        $isCurrentUserDeptHead = !empty($deptHeadUserIds[$userId]);
+
         // Full Page View
         $this->view("my-work/index", [
             "current_route"          => "my-work-dashboard",
             "page_title"             => "My Work - Personal Workspace",
             "user"                   => $user,
             "userId"                 => $userId,
+            "userDeptHeadMap"        => $userDeptHeadMap,
+            "isCurrentUserDeptHead"  => $isCurrentUserDeptHead,
             "tab"                    => $tab,
             "search"                 => $search,
             "priorityFilter"         => $priorityFilter,
@@ -990,9 +989,11 @@ class MyWorkController extends Controller
                 $statusClass = 'expired';
                 $statusLabel = 'Expired';
             }
-            $rowReviewers = $ids($t['mentioned_user_ids'] ?? '');
-            $isSubmittedForReview = !empty($t['is_submitted_for_review']);
-            if (!$isCompleted && $isSubmittedForReview && count($rowReviewers) > 0) {
+            $approvalStatus = (string)($t['approval_status'] ?? 'none');
+            if (!$isCompleted && $approvalStatus === 'pending_approval') {
+                $statusClass = 'in-review';
+                $statusLabel = 'Pending approval';
+            } elseif (!$isCompleted && $approvalStatus === 'in_review') {
                 $statusClass = 'in-review';
                 $statusLabel = 'In review';
             }
@@ -1199,7 +1200,10 @@ class MyWorkController extends Controller
         $rowNum = 2;
         foreach ($tasks as $t) {
             $statusLabel = ucwords(str_replace('_', ' ', (string)($t['status'] ?? 'pending')));
-            if ($t['status'] !== 'completed' && !empty($t['is_submitted_for_review']) && !empty($parseIds($t['mentioned_user_ids'] ?? ''))) {
+            $expApprStatus = (string)($t['approval_status'] ?? 'none');
+            if ($t['status'] !== 'completed' && $expApprStatus === 'pending_approval') {
+                $statusLabel = 'Pending Approval';
+            } elseif ($t['status'] !== 'completed' && $expApprStatus === 'in_review') {
                 $statusLabel = 'In Review';
             }
 
@@ -1471,6 +1475,21 @@ class MyWorkController extends Controller
         [$isRecurring, $recurrenceType, $recurrenceEnd, $recurrenceCustomDatesJson] = $this->parseRecurrencePayload($isAjax);
 
         $reviewerId = !empty($_POST['reviewer_id']) ? (int)$_POST['reviewer_id'] : null;
+        $approverId = !empty($_POST['approver_id']) ? (int)$_POST['approver_id'] : null;
+
+        // Only Department Heads may leave Approver blank
+        if (empty($approverId) && !$this->isUserDeptHead($userId)) {
+            $msg = 'Approver is required. Only Department Heads can leave Approver blank.';
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                echo json_encode(['status' => 'error', 'message' => $msg]);
+                exit;
+            }
+            if (function_exists('setError')) setError($msg);
+            header("Location: " . ($GLOBALS['base_url'] ?? '') . "/my-work-dashboard");
+            exit;
+        }
+
         $toIdList = fn($v) => array_values(array_unique(array_filter(array_map('intval', (array)$v))));
         $ccIds = $toIdList($_POST['cc_ids'] ?? []);
         $collaboratorIds = $toIdList($_POST['collaborator_ids'] ?? []);
@@ -1521,13 +1540,13 @@ class MyWorkController extends Controller
                 title, expected_output, user_id, assigned_by, todo_project_id,
                 description, checklist_data, start_date, deadline, priority,
                 working_hour, status, progress, employee_accept, mentioned_user_ids,
-                cc_user_ids, attachment_image, project_id,
+                approver_id, cc_user_ids, attachment_image, project_id,
                 is_recurring, recurrence_type, recurrence_end_date, recurrence_custom_dates, collaborator_user_ids, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
         ");
 
         $stmt->bind_param(
-            "ssiiisssssdsiisssiissss",
+            "ssiiisssssdsiisissiissss",
             $title,
             $expectedOutput,
             $ownerId,
@@ -1543,6 +1562,7 @@ class MyWorkController extends Controller
             $initialProgress,
             $initialAccept,
             $mentionedJson,
+            $approverId,
             $ccJson,
             $attachmentImage,
             $projectId,
@@ -1594,6 +1614,17 @@ class MyWorkController extends Controller
                     $userId,
                     'task_mentioned',
                     "{$actorName} added you as a reviewer on task T-{$newTaskId}: {$title}",
+                    $newTaskId,
+                    '/my-work-dashboard'
+                );
+            }
+            if (!empty($approverId) && $approverId !== $ownerId && $approverId !== $userId) {
+                Notification::dispatch(
+                    $this->db,
+                    $approverId,
+                    $userId,
+                    'task_mentioned',
+                    "{$actorName} assigned you as approver on task T-{$newTaskId}: {$title}",
                     $newTaskId,
                     '/my-work-dashboard'
                 );
@@ -1663,10 +1694,13 @@ class MyWorkController extends Controller
         $reviewerIds = $t ? $ids($t['mentioned_user_ids'] ?? '') : [];
         $ccIds = $t ? $ids($t['cc_user_ids'] ?? '') : [];
         $collabIds = $t ? $ids($t['collaborator_user_ids'] ?? '') : [];
+        $approverId = $t && !empty($t['approver_id']) ? (int)$t['approver_id'] : 0;
 
         $related = $t && (
             (int)$t['user_id'] === $userId || (int)$t['assigned_by'] === $userId ||
-            in_array($userId, $reviewerIds, true) || in_array($userId, $ccIds, true) || in_array($userId, $collabIds, true)
+            $approverId === $userId ||
+            in_array($userId, $reviewerIds, true) || in_array($userId, $ccIds, true) || in_array($userId, $collabIds, true) ||
+            $this->isApproverForTask($t, $userId)
         );
         if (!$related) {
             echo json_encode(['status' => 'error', 'message' => 'Task not found.']);
@@ -1678,7 +1712,7 @@ class MyWorkController extends Controller
         $peopleMap = [];
         $ownerId = (int)$t['assigned_by'];
         $assigneeId = (int)$t['user_id'];
-        $allIds = array_values(array_unique(array_filter(array_merge([$ownerId, $assigneeId], $reviewerIds, $ccIds, $collabIds))));
+        $allIds = array_values(array_unique(array_filter(array_merge([$ownerId, $assigneeId, $approverId], $reviewerIds, $ccIds, $collabIds))));
         if ($allIds) {
             $in = implode(',', $allIds); // ints only
             $res = $this->db->query("
@@ -1714,30 +1748,15 @@ class MyWorkController extends Controller
         $statusLabel = ['pending' => 'To do', 'in_progress' => 'In progress', 'completed' => 'Completed', 'expired' => 'Expired'][$t['status']] ?? 'To do';
         $statusClass = $t['status'];
 
-        // Check if task was submitted for review
-        $isSubmittedForReview = false;
-        if (!$isCompleted && count($reviewerIds) > 0) {
-            $stSub = $this->db->prepare("
-                SELECT 1 FROM task_activities a_sub
-                WHERE a_sub.task_id = ? 
-                  AND a_sub.activity LIKE '%submitted for review%'
-                  AND a_sub.id > COALESCE(
-                      (SELECT MAX(a_req.id) FROM task_activities a_req WHERE a_req.task_id = ? AND (a_req.activity LIKE 'Requested changes%' OR a_req.activity LIKE 'Unchecked acceptance%')),
-                      0
-                  )
-                LIMIT 1
-            ");
-            if ($stSub) {
-                $stSub->bind_param("ii", $id, $id);
-                $stSub->execute();
-                if ($stSub->get_result()->num_rows > 0) {
-                    $isSubmittedForReview = true;
-                }
-                $stSub->close();
-            }
-        }
+        // Explicit approval_status state machine (replaces brittle activity LIKE matching)
+        $approvalStatus = (string)($t['approval_status'] ?? 'none');
+        $isSubmittedForApproval = (!$isCompleted && $approvalStatus === 'pending_approval');
+        $isSubmittedForReview = (!$isCompleted && ($approvalStatus === 'in_review' || $approvalStatus === 'pending_approval'));
 
-        if (!$isCompleted && $isSubmittedForReview && count($reviewerIds) > 0) {
+        if ($isSubmittedForApproval) {
+            $statusLabel = 'Pending approval';
+            $statusClass = 'in_review';
+        } elseif (!$isCompleted && $approvalStatus === 'in_review') {
             $statusLabel = 'In review';
             $statusClass = 'in_review';
         }
@@ -1891,8 +1910,12 @@ class MyWorkController extends Controller
         $isOwner = ((int)$t['assigned_by'] === $userId);
         $isReviewer = in_array($userId, $reviewerIds, true);
         $isCc = in_array($userId, $ccIds, true);
-        $isAdmin = in_array($roleId, [1, 3, 33], true);
-        $canGiveFeedback = ($isCompleted && (int)$t['user_id'] !== $userId && ($isOwner || $isReviewer || $isCc || $isAdmin));
+        $isApprover = $this->isApproverForTask($t, $userId);
+        $canApprove = (!$isCompleted && !$isReviewApproved && $isApprover && $approvalStatus === 'pending_approval');
+        $canSubmitForApproval = (!$isCompleted && $isReviewer && $approvalStatus === 'in_review');
+        $canRequestChanges = (!$isCompleted && ($canApprove || $canSubmitForApproval));
+        $canAddReviewNote = ($isApprover || $isReviewer);
+        $canGiveFeedback = ($isCompleted && (int)$t['user_id'] !== $userId && $isApprover);
 
         echo json_encode([
             'status' => 'success',
@@ -1902,13 +1925,23 @@ class MyWorkController extends Controller
                 'project' => $t['project_name'] ?: 'General',
                 'title' => $t['title'],
                 'status' => $t['status'],
+                'approval_status' => $approvalStatus,
                 'is_completed' => $isCompleted,
                 'is_review_approved' => $isReviewApproved,
+                'is_submitted_for_review' => $isSubmittedForReview,
+                'is_submitted_for_approval' => $isSubmittedForApproval,
                 'is_owner' => $isOwner,
                 'is_self_task' => ((int)$t['assigned_by'] === (int)$t['user_id']),
                 'satisfaction_rating' => !empty($t['satisfaction_rating']) ? (int)$t['satisfaction_rating'] : null,
                 'is_reviewer' => $isReviewer,
+                'is_approver' => $isApprover,
                 'is_cc' => $isCc,
+                'approver_id' => $approverId ?: null,
+                'approver_user' => $approverId ? $personObj($approverId, '—') : null,
+                'can_approve' => $canApprove,
+                'can_submit_for_approval' => $canSubmitForApproval,
+                'can_request_changes' => $canRequestChanges,
+                'can_add_review_note' => $canAddReviewNote,
                 'can_give_feedback' => $canGiveFeedback,
                 'can_complete' => (!$isCompleted && $canCheckChecklist),
                 'can_request_extension' => (!$isCompleted && (int)$t['assigned_by'] !== $userId && ((int)$t['user_id'] === $userId || in_array($userId, $collabIds, true))),
@@ -2026,6 +2059,7 @@ class MyWorkController extends Controller
                 'expected_output' => $t['expected_output'] ?? '',
                 'descriptions' => $descItems,
                 'reviewer_id' => !empty($reviewerIds[0]) ? (int)$reviewerIds[0] : null,
+                'approver_id' => !empty($t['approver_id']) ? (int)$t['approver_id'] : null,
                 'cc_ids' => $ccIds,
                 'collaborator_ids' => $collabIds,
                 'start_date' => $startDate,
@@ -2113,6 +2147,21 @@ class MyWorkController extends Controller
         [$isRecurring, $recurrenceType, $recurrenceEnd, $recurrenceCustomDatesJson] = $this->parseRecurrencePayload($isAjax);
 
         $reviewerId = !empty($_POST['reviewer_id']) ? (int)$_POST['reviewer_id'] : null;
+        $approverId = !empty($_POST['approver_id']) ? (int)$_POST['approver_id'] : null;
+
+        // Only Department Heads may leave Approver blank
+        if (empty($approverId) && !$this->isUserDeptHead($userId)) {
+            $msg = 'Approver is required. Only Department Heads can leave Approver blank.';
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                echo json_encode(['status' => 'error', 'message' => $msg]);
+                exit;
+            }
+            if (function_exists('setError')) setError($msg);
+            header("Location: " . ($GLOBALS['base_url'] ?? '') . "/my-work-dashboard");
+            exit;
+        }
+
         $toIdList = fn($v) => array_values(array_unique(array_filter(array_map('intval', (array)$v))));
         $ccIds = $toIdList($_POST['cc_ids'] ?? []);
         $collaboratorIds = $toIdList($_POST['collaborator_ids'] ?? []);
@@ -2176,6 +2225,7 @@ class MyWorkController extends Controller
                 priority = ?,
                 working_hour = ?,
                 mentioned_user_ids = ?,
+                approver_id = ?,
                 cc_user_ids = ?,
                 attachment_image = ?,
                 project_id = ?,
@@ -2189,7 +2239,7 @@ class MyWorkController extends Controller
         ");
 
         $stmt->bind_param(
-            "ssisssssdsssiissssi",
+            "ssisssssdsissiissssi",
             $title,
             $expectedOutput,
             $assignedToId,
@@ -2200,6 +2250,7 @@ class MyWorkController extends Controller
             $priority,
             $workingHour,
             $mentionedJson,
+            $approverId,
             $ccJson,
             $attachmentImage,
             $projectId,
@@ -2378,13 +2429,15 @@ class MyWorkController extends Controller
             }
         }
 
+        $approverId = !empty($task['approver_id']) ? (int)$task['approver_id'] : 0;
         $hasReviewers = count($reviewerIds) > 0;
+        $hasApprover = ($approverId > 0);
 
         if ($hasReviewers) {
-            // Task has reviewer -> Submit for review: progress 85%, status remains in_progress, record completed_at for on-time tracking
+            // Stage 1: Task has Reviewer / SQA -> Submit for review (progress 85%, approval_status = in_review)
             $newProgress = 85;
             $newStatus = 'in_progress';
-            $stmtUp = $this->db->prepare("UPDATE tasks SET progress = ?, status = ?, employee_accept = 1, completed_at = COALESCE(completed_at, NOW()), updated_at = NOW() WHERE id = ?");
+            $stmtUp = $this->db->prepare("UPDATE tasks SET progress = ?, status = ?, approval_status = 'in_review', employee_accept = 1, completed_at = COALESCE(completed_at, NOW()), updated_at = NOW() WHERE id = ?");
             $stmtUp->bind_param("isi", $newProgress, $newStatus, $id);
             $success = $stmtUp->execute();
             $stmtUp->close();
@@ -2392,7 +2445,6 @@ class MyWorkController extends Controller
             if ($success) {
                 $this->logTaskActivity($id, $userId, 'system', "Completed task and submitted for review.");
 
-                // Notify reviewers
                 $actorName = $_SESSION['user']['full_name'] ?? 'Assignee';
                 $notifMsg = "{$actorName} completed task T-{$id} and submitted it for your review.";
                 Notification::dispatch($this->db, $reviewerIds, $userId, 'status_changed', $notifMsg, $id, '/my-work-dashboard');
@@ -2411,10 +2463,46 @@ class MyWorkController extends Controller
                 header("Location: " . ($GLOBALS['base_url'] ?? '') . "/my-work-dashboard");
                 exit;
             }
+        } elseif ($hasApprover) {
+            // No Reviewer / SQA, has Approver -> Submit directly for approval (progress 90%, approval_status = pending_approval)
+            $newProgress = 90;
+            $newStatus = 'in_progress';
+            $stmtUp = $this->db->prepare("UPDATE tasks SET progress = ?, status = ?, approval_status = 'pending_approval', employee_accept = 1, completed_at = COALESCE(completed_at, NOW()), updated_at = NOW() WHERE id = ?");
+            $stmtUp->bind_param("isi", $newProgress, $newStatus, $id);
+            $success = $stmtUp->execute();
+            $stmtUp->close();
+
+            if ($success) {
+                $this->logTaskActivity($id, $userId, 'system', "Completed task and submitted for approval.");
+
+                $actorName = $_SESSION['user']['full_name'] ?? 'Assignee';
+                $notifMsg = "{$actorName} completed task T-{$id} and submitted it for your approval.";
+                Notification::dispatch($this->db, $approverId, $userId, 'status_changed', $notifMsg, $id, '/my-work-dashboard');
+
+                if ($isAjax) {
+                    header('Content-Type: application/json');
+                    echo json_encode([
+                        'status' => 'success',
+                        'message' => 'Task submitted for approval successfully.',
+                        'task_id' => $id,
+                        'is_in_review' => true
+                    ]);
+                    exit;
+                }
+                if (function_exists('setSuccess')) setSuccess("Task submitted for approval successfully.");
+                header("Location: " . ($GLOBALS['base_url'] ?? '') . "/my-work-dashboard");
+                exit;
+            }
         } else {
-            // No reviewer -> mark as completed directly (100% progress)
+            // No reviewer or approver -> mark as completed directly (100% progress)
             $taskModel = new Task($this->db);
             if ($taskModel->updateProgress($id, 100, $task['remarks'] ?? null)) {
+                $stAp = $this->db->prepare("UPDATE tasks SET approval_status = 'approved' WHERE id = ?");
+                if ($stAp) {
+                    $stAp->bind_param("i", $id);
+                    $stAp->execute();
+                    $stAp->close();
+                }
                 $this->logTaskActivity($id, $userId, 'system', "Marked task as completed.");
                 // Recurring occurrences are generated daily by public/cron_generate_recurring_tasks.php
 
@@ -2558,21 +2646,41 @@ class MyWorkController extends Controller
         $reviewerIds = $ids($task['mentioned_user_ids'] ?? '');
 
         $isReviewer = in_array($userId, $reviewerIds, true);
-        if (!$isReviewer) {
-            echo json_encode(['status' => 'error', 'message' => "Only an assigned reviewer can review this task."]);
+        $isApprover = $this->isApproverForTask($task, $userId);
+        if (!$isApprover && !$isReviewer) {
+            echo json_encode(['status' => 'error', 'message' => "Only the task approver or an assigned reviewer can perform this action."]);
             exit;
         }
 
         $action = trim($_POST['review_action'] ?? '');
         $note = trim($_POST['review_note'] ?? '');
+        $currentApprovalStatus = (string)($task['approval_status'] ?? 'none');
 
         if ($action === 'approve') {
+            if (!$isApprover) {
+                echo json_encode(['status' => 'error', 'message' => 'Only the task approver (Department Head) can approve this task.']);
+                exit;
+            }
+            if ($task['status'] === 'completed' || $currentApprovalStatus === 'approved') {
+                echo json_encode(['status' => 'error', 'message' => 'This task has already been approved and completed.']);
+                exit;
+            }
+            if ($currentApprovalStatus !== 'pending_approval') {
+                echo json_encode(['status' => 'error', 'message' => 'This task is not currently pending your approval.']);
+                exit;
+            }
             // Mark task as fully approved / completed
             $taskModel = new Task($this->db);
-            $remarks = !empty($task['remarks']) ? $task['remarks'] : 'Approved by reviewer.';
+            $remarks = !empty($task['remarks']) ? $task['remarks'] : 'Approved by approver.';
             if ($taskModel->updateProgress($id, 100, $remarks)) {
+                $stAp = $this->db->prepare("UPDATE tasks SET approval_status = 'approved', updated_at = NOW() WHERE id = ?");
+                if ($stAp) {
+                    $stAp->bind_param("i", $id);
+                    $stAp->execute();
+                    $stAp->close();
+                }
                 $this->logTaskActivity($id, $userId, 'system', "Approved task as completed (Done).");
-                $reviewerName = $_SESSION['user']['full_name'] ?? 'Reviewer';
+                $reviewerName = $_SESSION['user']['full_name'] ?? 'Approver';
                 Notification::dispatch(
                     $this->db,
                     [(int)($task['user_id'] ?? 0), (int)($task['assigned_by'] ?? 0)],
@@ -2593,7 +2701,109 @@ class MyWorkController extends Controller
                 echo json_encode(['status' => 'error', 'message' => 'Failed to approve task.']);
                 exit;
             }
+        } elseif ($action === 'submit_for_approval') {
+            if (!$isReviewer) {
+                echo json_encode(['status' => 'error', 'message' => 'Only an assigned reviewer / SQA can submit this task for approval.']);
+                exit;
+            }
+            if ($currentApprovalStatus !== 'in_review') {
+                echo json_encode(['status' => 'error', 'message' => 'This task has already been submitted for approval or is not in review.']);
+                exit;
+            }
+            $reviewerName = $_SESSION['user']['full_name'] ?? 'Reviewer';
+            $newRemarks = $task['remarks'] ?? null;
+            if ($note !== '') {
+                $datedNote = "[" . date('d M Y, h:i A') . "] Review Note (" . $reviewerName . "): " . $note;
+                $newRemarks = !empty($newRemarks) ? $newRemarks . "\n\n" . $datedNote : $datedNote;
+            }
+
+            // Resolve Approver (for legacy tasks with approver_id IS NULL, backfill from creator's or assignee's Dept Head)
+            $approverId = !empty($task['approver_id']) ? (int)$task['approver_id'] : 0;
+            if ($approverId <= 0) {
+                [$dhMap] = $this->buildUserDeptHeadMap();
+                $creatorId = (int)($task['assigned_by'] ?? 0);
+                $assigneeId = (int)($task['user_id'] ?? 0);
+                $approverId = (int)($dhMap[$creatorId] ?? $dhMap[$assigneeId] ?? 0);
+            }
+            $approverIdParam = $approverId > 0 ? $approverId : null;
+
+            $stmt = $this->db->prepare("UPDATE tasks SET status = 'in_progress', progress = 90, approval_status = 'pending_approval', approver_id = COALESCE(approver_id, ?), remarks = ?, updated_at = NOW() WHERE id = ?");
+            $stmt->bind_param("isi", $approverIdParam, $newRemarks, $id);
+            if ($stmt->execute()) {
+                $stmt->close();
+                $actMsg = "Reviewer / SQA submitted for approval." . ($note !== '' ? " Note: \"{$note}\"" : "");
+                $this->logTaskActivity($id, $userId, 'system', $actMsg);
+
+                // Notify Approver
+                if ($approverId > 0) {
+                    Notification::dispatch(
+                        $this->db,
+                        $approverId,
+                        $userId,
+                        'status_changed',
+                        "{$reviewerName} reviewed task T-{$id} and submitted it for your approval: " . ($task['title'] ?? ''),
+                        $id,
+                        '/my-work-dashboard'
+                    );
+                }
+                echo json_encode([
+                    'status' => 'success',
+                    'message' => 'Task submitted to Approver for final approval.',
+                    'task_id' => $id
+                ]);
+                exit;
+            } else {
+                $err = $stmt->error;
+                $stmt->close();
+                echo json_encode(['status' => 'error', 'message' => 'Failed to submit for approval: ' . $err]);
+                exit;
+            }
+        } elseif ($action === 'add_note') {
+            if ($note === '') {
+                echo json_encode(['status' => 'error', 'message' => 'Please write a review note before submitting.']);
+                exit;
+            }
+            $reviewerName = $_SESSION['user']['full_name'] ?? 'Reviewer';
+            $datedNote = "[" . date('d M Y, h:i A') . "] Review Note (" . $reviewerName . "): " . $note;
+            $newRemarks = !empty($task['remarks']) ? $task['remarks'] . "\n\n" . $datedNote : $datedNote;
+
+            $stmt = $this->db->prepare("UPDATE tasks SET remarks = ?, updated_at = NOW() WHERE id = ?");
+            $stmt->bind_param("si", $newRemarks, $id);
+            if ($stmt->execute()) {
+                $stmt->close();
+                $this->logTaskActivity($id, $userId, 'comment', "Review note: \"{$note}\"");
+                $recipients = array_values(array_unique(array_filter([
+                    (int)($task['user_id'] ?? 0),
+                    (int)($task['assigned_by'] ?? 0),
+                    (int)($task['approver_id'] ?? 0),
+                ])));
+                Notification::dispatch(
+                    $this->db,
+                    $recipients,
+                    $userId,
+                    'status_changed',
+                    "{$reviewerName} added a review note on task T-{$id}: " . mb_strimwidth($note, 0, 80, '...'),
+                    $id,
+                    '/my-work-dashboard'
+                );
+                echo json_encode([
+                    'status' => 'success',
+                    'message' => 'Review note added successfully.',
+                    'task_id' => $id
+                ]);
+                exit;
+            } else {
+                $err = $stmt->error;
+                $stmt->close();
+                echo json_encode(['status' => 'error', 'message' => 'Failed to add review note: ' . $err]);
+                exit;
+            }
         } elseif ($action === 'request_changes') {
+            $canReqNow = ($isReviewer && $currentApprovalStatus === 'in_review') || ($isApprover && $currentApprovalStatus === 'pending_approval');
+            if (!$canReqNow) {
+                echo json_encode(['status' => 'error', 'message' => 'You cannot request changes on this task in its current stage.']);
+                exit;
+            }
             if ($note === '') {
                 echo json_encode(['status' => 'error', 'message' => 'Please write a review note explaining the needed improvements.']);
                 exit;
@@ -2602,8 +2812,8 @@ class MyWorkController extends Controller
             $datedNote = "[" . date('d M Y, h:i A') . "] Reviewer Note (" . $reviewerName . "): " . $note;
             $newRemarks = !empty($task['remarks']) ? $task['remarks'] . "\n\n" . $datedNote : $datedNote;
 
-            // Revert status to in_progress and progress to 60%, clear completed_at since task was sent back
-            $stmt = $this->db->prepare("UPDATE tasks SET status = 'in_progress', progress = 60, remarks = ?, completed_at = NULL, updated_at = NOW() WHERE id = ?");
+            // Revert status to in_progress, approval_status to changes_requested, progress to 60%, clear completed_at
+            $stmt = $this->db->prepare("UPDATE tasks SET status = 'in_progress', approval_status = 'changes_requested', progress = 60, remarks = ?, completed_at = NULL, updated_at = NOW() WHERE id = ?");
             $stmt->bind_param("si", $newRemarks, $id);
             if ($stmt->execute()) {
                 $stmt->close();
@@ -2735,7 +2945,8 @@ class MyWorkController extends Controller
 
         $jsonChecklist = json_encode($checklist, JSON_UNESCAPED_UNICODE);
         $clearCompletedSql = ($task['status'] === 'completed' && !$allDone) ? ", completed_at = NULL" : "";
-        $stmt = $this->db->prepare("UPDATE tasks SET checklist_data = ?, progress = ?, status = ?{$clearCompletedSql}, updated_at = NOW() WHERE id = ?");
+        $resetApprovalSql = (!$completed) ? ", approval_status = 'none'" : "";
+        $stmt = $this->db->prepare("UPDATE tasks SET checklist_data = ?, progress = ?, status = ?{$clearCompletedSql}{$resetApprovalSql}, updated_at = NOW() WHERE id = ?");
         $stmt->bind_param("sisi", $jsonChecklist, $progress, $newStatus, $id);
         if ($stmt->execute()) {
             $stmt->close();
@@ -3271,7 +3482,7 @@ class MyWorkController extends Controller
             exit;
         }
 
-        $st = $this->db->prepare("SELECT id, title, assigned_by, user_id, status, mentioned_user_ids, cc_user_ids, satisfaction_rating FROM tasks WHERE id = ?");
+        $st = $this->db->prepare("SELECT id, title, assigned_by, user_id, status, mentioned_user_ids, approver_id, cc_user_ids, satisfaction_rating FROM tasks WHERE id = ?");
         $st->bind_param("i", $id);
         $st->execute();
         $task = $st->get_result()->fetch_assoc();
@@ -3286,25 +3497,15 @@ class MyWorkController extends Controller
             exit;
         }
 
-        // Prevent assignee from rating their own task (self-assigned tasks can still be rated by reviewers/CC/admin)
+        // Prevent assignee from rating their own task
         if ((int)$task['user_id'] === $userId) {
             echo json_encode(['status' => 'error', 'message' => 'You cannot submit feedback or rating on your own task.']);
             exit;
         }
 
-        $ids = fn($v) => array_map('intval', preg_match_all('/\d+/', (string)$v, $m) ? $m[0] : []);
-        $reviewerIds = $ids($task['mentioned_user_ids'] ?? '');
-        $ccIds = $ids($task['cc_user_ids'] ?? '');
-
-        // Task Owner (assigned_by), Reviewer, CC member, or Admin can give feedback
-        $canGiveFeedback = (
-            (int)$task['assigned_by'] === $userId ||
-            in_array($userId, $reviewerIds, true) ||
-            in_array($userId, $ccIds, true) ||
-            in_array($roleId, [1, 3, 33], true)
-        );
-        if (!$canGiveFeedback) {
-            echo json_encode(['status' => 'error', 'message' => 'Only the task owner, reviewers, or CC members can submit feedback and rating.']);
+        // Only Task Approver (Department Head) can submit feedback and rating
+        if (!$this->isApproverForTask($task, $userId)) {
+            echo json_encode(['status' => 'error', 'message' => 'Only the task approver (Department Head) can submit feedback and rating.']);
             exit;
         }
 
@@ -3735,5 +3936,110 @@ class MyWorkController extends Controller
         }
         $stmt->close();
         return $newId;
+    }
+
+    /**
+     * Build a map of active user_id => their department's Dept Head user_id (or null if user is Dept Head).
+     * Returns [userDeptHeadMap, deptHeadUserIdsSet].
+     */
+    private function buildUserDeptHeadMap(): array
+    {
+        $deptHeadByDept = [];
+        $deptHeadUserIds = [];
+        $userDept = [];
+        $userReportingBoss = [];
+
+        $res = $this->db->query("
+            SELECT
+                u.id AS uid,
+                COALESCE(e.department_id, 0) AS department_id,
+                COALESCE(e.is_dept_head, 0) AS is_dept_head,
+                COALESCE(e.reporting_user_id, 0) AS reporting_user_id
+            FROM users u
+            LEFT JOIN employees e ON (e.user_id = u.id OR e.id = u.employee_id)
+            WHERE (e.employee_status IS NULL OR (e.deleted_at IS NULL AND LOWER(TRIM(e.employee_status)) NOT IN ('resigned', 'inactive', 'terminated')))
+              AND (e.employee_type IS NULL OR LOWER(TRIM(e.employee_type)) NOT IN ('resigned', 'inactive', 'terminated'))
+        ");
+        if ($res) {
+            while ($r = $res->fetch_assoc()) {
+                $uid = (int)$r['uid'];
+                $deptId = (int)$r['department_id'];
+                $isHead = ((int)$r['is_dept_head'] === 1);
+                $repBoss = (int)$r['reporting_user_id'];
+                if ($uid <= 0) {
+                    continue;
+                }
+                if ($isHead) {
+                    $deptHeadUserIds[$uid] = true;
+                    if ($deptId > 0 && !isset($deptHeadByDept[$deptId])) {
+                        $deptHeadByDept[$deptId] = $uid;
+                    }
+                }
+                if (!isset($userDept[$uid]) && $deptId > 0) {
+                    $userDept[$uid] = $deptId;
+                }
+                if (!isset($userReportingBoss[$uid]) && $repBoss > 0 && $repBoss !== $uid) {
+                    $userReportingBoss[$uid] = $repBoss;
+                }
+            }
+        }
+
+        $allUids = array_unique(array_merge(array_keys($userDept), array_keys($userReportingBoss), array_keys($deptHeadUserIds)));
+        $map = [];
+        foreach ($allUids as $uid) {
+            if (!empty($deptHeadUserIds[$uid])) {
+                $map[$uid] = null; // Dept Head's own tasks default to blank
+            } else {
+                $deptId = $userDept[$uid] ?? 0;
+                $map[$uid] = ($deptId > 0 && !empty($deptHeadByDept[$deptId]))
+                    ? $deptHeadByDept[$deptId]
+                    : ($userReportingBoss[$uid] ?? null);
+            }
+        }
+
+        return [$map, $deptHeadUserIds];
+    }
+
+    private function isUserDeptHead(int $userId): bool
+    {
+        if ($userId <= 0) {
+            return false;
+        }
+        $st = $this->db->prepare("
+            SELECT 1
+            FROM employees e
+            LEFT JOIN users u ON (e.user_id = u.id OR e.id = u.employee_id)
+            WHERE u.id = ? AND e.is_dept_head = 1 AND e.deleted_at IS NULL
+            LIMIT 1
+        ");
+        if (!$st) {
+            return false;
+        }
+        $st->bind_param("i", $userId);
+        $st->execute();
+        $found = $st->get_result()->num_rows > 0;
+        $st->close();
+        return $found;
+    }
+
+    /**
+     * Check if $userId is the task's Approver (or for legacy tasks with approver_id IS NULL, the assignee's Dept Head).
+     */
+    private function isApproverForTask(array $task, int $userId): bool
+    {
+        if ($userId <= 0) {
+            return false;
+        }
+        $approverId = !empty($task['approver_id']) ? (int)$task['approver_id'] : 0;
+        if ($approverId > 0) {
+            return $approverId === $userId;
+        }
+        // Legacy fallback: tasks created before approver_id existed -> assignee's Department Head
+        $assigneeId = !empty($task['user_id']) ? (int)$task['user_id'] : 0;
+        if ($assigneeId <= 0 || $assigneeId === $userId) {
+            return false;
+        }
+        [$map] = $this->buildUserDeptHeadMap();
+        return !empty($map[$assigneeId]) && (int)$map[$assigneeId] === $userId;
     }
 }
