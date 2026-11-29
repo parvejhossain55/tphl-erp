@@ -56,15 +56,16 @@ class ClientRefundController extends Controller
     }
 
     /**
-     * Determine Stage 1 primary approver role ('ced_head' or 'sales_manager'):
+     * Determine Stage 1 primary approver role ('ced_head' or 'sales_manager') from creator roles & Land Share status:
      * - CED (7, 37, 39) -> 'ced_head' (Head of Client Experience, role 39)
      * - Accounts (6, 30, 36) -> 'ced_head' if Land Share Paid, else 'sales_manager'
      * - Sales / others -> 'sales_manager'
      */
-    private function resolvePrimaryApprovalStage(int $bookingId): string
+    private function resolvePrimaryApprovalStage(int $bookingId, ?array $roles = null, ?string $roleName = null): string
     {
-        $roles     = $this->getAllUserRoles();
-        $roleName  = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+        $roles    = $roles ?? $this->getAllUserRoles();
+        $roleName = strtolower(trim($roleName ?? ($_SESSION['user']['role_name'] ?? '')));
+
         $isCedUser = count(array_intersect($roles, [7, 37, 39])) > 0
             || strpos($roleName, 'client experience') !== false
             || strpos($roleName, 'clients experiment') !== false
@@ -83,8 +84,8 @@ class ClientRefundController extends Controller
         return 'sales_manager';
     }
 
-    /** Determine current pending approval stage from approval_requests row */
-    private function getCurrentRefundStage($arRow)
+    /** Determine current pending approval stage from approval_requests row (with fallback for pre-update pending requests) */
+    private function getCurrentRefundStage($arRow, ?array $refund = null)
     {
         $salesSt = strtolower($arRow['sales_head_status'] ?? 'pending');
         $qcSt    = strtolower($arRow['qc_status'] ?? 'pending');
@@ -93,11 +94,20 @@ class ClientRefundController extends Controller
 
         if ($salesSt !== 'approved') {
             $meta = !empty($arRow['meta_data']) ? json_decode((string)$arRow['meta_data'], true) : null;
-            if (is_array($meta) && ($meta['stage1_role'] ?? '') === 'ced_head') {
-                return 'ced_head';
+            if (is_array($meta) && !empty($meta['stage1_role'])) {
+                return ($meta['stage1_role'] === 'ced_head') ? 'ced_head' : 'sales_manager';
             }
             if (strtolower((string)($arRow['approve_role'] ?? '')) === 'ced_head') {
                 return 'ced_head';
+            }
+            if ($refund && !empty($refund['booking_id'])) {
+                $creatorRoles = array_values(array_unique(array_filter([
+                    (int)($refund['requested_by_role_id'] ?? 0),
+                    (int)($refund['requested_by_sec_role_id'] ?? 0),
+                    (int)($refund['requested_by_pri_role_id'] ?? 0),
+                ])));
+                $creatorRoleName = (string)($refund['requested_by_role'] ?? '');
+                return $this->resolvePrimaryApprovalStage((int)$refund['booking_id'], $creatorRoles, $creatorRoleName);
             }
             return 'sales_manager';
         }
@@ -663,7 +673,7 @@ class ClientRefundController extends Controller
         // Get company banks and Bangladesh banks for disbursement
         $companyBanks = $this->db->query("SELECT id, bank_name, account_name, account_number FROM company_bank_accounts WHERE status = 'active' ORDER BY is_default DESC, bank_name ASC")->fetch_all(MYSQLI_ASSOC);
         $allBangladeshBanks = function_exists('getBangladeshBanks') ? getBangladeshBanks() : [];
-        $currentStage = $this->getCurrentRefundStage($approvalReq ?? []);
+        $currentStage = $this->getCurrentRefundStage($approvalReq ?? [], $refund);
         $canApproveCurrentStage = ($refund['status'] === 'pending') && $this->canApproveStage($currentStage, $refund);
 
         $this->view('accounts/refunds/show-refund', [
@@ -754,7 +764,7 @@ class ClientRefundController extends Controller
         // Fetch approval_requests record
         $arCheck = $this->db->query("SELECT * FROM approval_requests WHERE source_table = 'client_refund_requests' AND source_id = " . (int)$id . " ORDER BY id DESC LIMIT 1");
         $arRow = $arCheck ? $arCheck->fetch_assoc() : null;
-        $stage = $this->getCurrentRefundStage($arRow ?? []);
+        $stage = $this->getCurrentRefundStage($arRow ?? [], $refund);
 
         if (!$this->canApproveStage($stage, $refund)) {
             $stageNames = [
