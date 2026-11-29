@@ -357,8 +357,11 @@ class ClientRefund extends Model
                     lb.booking_date,
                     lb.agreement_value,
                     lb.booking_status,
-                    u_req.full_name  AS requested_by_name,
-                    r_req.name       AS requested_by_role,
+                    u_req.full_name         AS requested_by_name,
+                    u_req.role_id           AS requested_by_role_id,
+                    u_req.secondary_role_id AS requested_by_sec_role_id,
+                    u_req.primary_role_id   AS requested_by_pri_role_id,
+                    r_req.name              AS requested_by_role,
                     u_app.full_name  AS approved_by_name,
                     r_app.name       AS approved_by_role
              FROM {$this->table} crr
