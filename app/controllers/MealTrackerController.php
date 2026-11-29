@@ -731,23 +731,71 @@ class MealTrackerController extends Controller
 
         $_SESSION['user']['is_meal_deduction'] = $newStatus;
 
-        // When disabling, set today and future dates to 0 (no meal) while preserving all prior tracked meals
+        // When disabling, lock today (creating record if needed) and future dates to 0 (no meal) while preserving all prior tracked meals
         if ($newStatus === 0) {
             $today = date('Y-m-d');
+            $branchId = (int)($emp['office_branch_id'] ?? 1);
+            $activeProj = $this->mealProjectModel->getOrCreateCycleForDate($today);
+            if ($activeProj && !empty($activeProj['id'])) {
+                $activeProjId = (int)$activeProj['id'];
+                $lockStmt = $this->db->prepare("
+                    INSERT INTO meal_records (meal_project_id, office_branch_id, employee_id, meal_date, is_consumed, is_manual, updated_at)
+                    VALUES (?, ?, ?, ?, 0, 1, NOW())
+                    ON DUPLICATE KEY UPDATE
+                        is_consumed = 0,
+                        is_manual = 1,
+                        office_branch_id = VALUES(office_branch_id),
+                        updated_at = NOW()
+                ");
+                if ($lockStmt) {
+                    $lockStmt->bind_param("iiis", $activeProjId, $branchId, $empId, $today);
+                    $lockStmt->execute();
+                    $lockStmt->close();
+                }
+            }
             $this->db->query("
                 UPDATE meal_records 
-                SET is_consumed = 0, updated_at = NOW() 
+                SET is_consumed = 0, is_manual = 1, updated_at = NOW() 
                 WHERE employee_id = {$empId} AND meal_date >= '{$today}'
             ");
         }
 
-        // When enabling, automatically sync attendance for active meal project if one exists
+        // When enabling, lock any missing past days in the current cycle to 0 so they aren't retroactively counted, then sync today
         if ($newStatus === 1) {
             $today = date('Y-m-d');
-            $pRes = $this->db->query("SELECT id FROM meal_projects WHERE '$today' BETWEEN from_date AND to_date ORDER BY id DESC LIMIT 1");
-            if ($pRes && $pRow = $pRes->fetch_assoc()) {
-                $activeProjId = (int)$pRow['id'];
-                $branchId = (int)($emp['office_branch_id'] ?? 1);
+            $branchId = (int)($emp['office_branch_id'] ?? 1);
+            $activeProj = $this->mealProjectModel->getOrCreateCycleForDate($today);
+            if ($activeProj && !empty($activeProj['id'])) {
+                $activeProjId = (int)$activeProj['id'];
+                $fromDate = $activeProj['from_date'];
+                $yesterday = date('Y-m-d', strtotime('-1 day'));
+
+                if (!empty($fromDate) && $yesterday >= $fromDate) {
+                    $lockPastStmt = $this->db->prepare("
+                        INSERT IGNORE INTO meal_records (meal_project_id, office_branch_id, employee_id, meal_date, is_consumed, is_manual, updated_at)
+                        VALUES (?, ?, ?, ?, 0, 1, NOW())
+                    ");
+                    if ($lockPastStmt) {
+                        $pStart = new DateTime($fromDate);
+                        $pEnd = new DateTime($yesterday);
+                        $pEnd->modify('+1 day');
+                        $pPeriod = new DatePeriod($pStart, new DateInterval('P1D'), $pEnd);
+                        foreach ($pPeriod as $pDt) {
+                            $pastDate = $pDt->format('Y-m-d');
+                            $lockPastStmt->bind_param("iiis", $activeProjId, $branchId, $empId, $pastDate);
+                            $lockPastStmt->execute();
+                        }
+                        $lockPastStmt->close();
+                    }
+                }
+
+                // Allow today's record to be synced with attendance if it was locked earlier today
+                $this->db->query("
+                    UPDATE meal_records 
+                    SET is_manual = 0, updated_at = NOW() 
+                    WHERE meal_project_id = {$activeProjId} AND employee_id = {$empId} AND meal_date = '{$today}'
+                ");
+
                 $this->mealRecordModel->syncAttendanceWithMealRecords($activeProjId, $branchId);
             }
         }
@@ -915,10 +963,21 @@ class MealTrackerController extends Controller
         $totalScheduled = 0;
         $latestUpdated = null;
 
-        $standardRate = (float)($activeProject['standard_meal_amount'] ?? 120.00);
-        $percentage = (float)($employee['per_meal_percentage'] ?? 100.00);
-        $employeeRate = round(($standardRate * $percentage) / 100, 2);
-        $subsidyRate = max(0, $standardRate - $employeeRate);
+        $standardRate = ((float)($activeProject['standard_meal_amount'] ?? 0) > 0)
+            ? (float)$activeProject['standard_meal_amount']
+            : 120.00;
+        $percentage = (isset($employee['per_meal_percentage']) && $employee['per_meal_percentage'] !== '' && (float)$employee['per_meal_percentage'] >= 0)
+            ? (float)$employee['per_meal_percentage']
+            : 100.00;
+        if ($percentage == 100.00 && !empty($employee['per_meal_amount']) && (float)$employee['per_meal_amount'] > 0 && (float)$employee['per_meal_amount'] != $standardRate) {
+            $employeeRate = (float)$employee['per_meal_amount'];
+            $payablePct = $standardRate > 0 ? round(($employeeRate / $standardRate) * 100, 1) : 100.0;
+        } else {
+            $employeeRate = max(0, round(($standardRate * $percentage) / 100, 2));
+            $payablePct = $percentage;
+        }
+        $subsidyRate = max(0, round($standardRate - $employeeRate, 2));
+        $subsidyPct = max(0, round(100 - $payablePct, 1));
 
         if ($activeProject && !empty($activeProject['from_date']) && !empty($activeProject['to_date'])) {
             $from = new DateTime($activeProject['from_date']);
@@ -930,74 +989,111 @@ class MealTrackerController extends Controller
                 $dates[] = $dt->format('Y-m-d');
             }
 
+            // Auto-sync today's attendance only if enrolled and today (within active cycle) has not been synced yet
+            if ($isEnrolled && $today >= $activeProject['from_date'] && $today <= $activeProject['to_date']) {
+                if (!$this->mealRecordModel->hasRecordsForDate($activeProject['id'], $today)) {
+                    $bId = (int)($employee['office_branch_id'] ?? 1);
+                    $this->mealRecordModel->syncAttendanceWithMealRecords($activeProject['id'], $bId);
+                }
+            }
+
             // Fetch records, opt-outs, and attendances
             $records = $this->mealRecordModel->getEmployeeDetailedRecords($empId, $activeProject['id']);
             $optOuts = $this->mealRecordModel->getEmployeeOptOutsInRange($empId, $activeProject['from_date'], $activeProject['to_date']);
             $attendances = $this->mealRecordModel->getEmployeeAttendancesInRange($empId, $activeProject['from_date'], $activeProject['to_date']);
 
-            // If attendances are not in local DB, fetch from Tipsoi API to show Attendance Context
-            try {
-                $apiServicePath = dirname(__DIR__) . '/services/ExternalApiService.php';
-                if (file_exists($apiServicePath)) {
-                    require_once $apiServicePath;
-                    $apiService = new ExternalApiService($this->db);
-                    $fromTime = strtotime($activeProject['from_date'] . ' 00:00:00') * 1000;
-                    $toTime   = strtotime($activeProject['to_date'] . ' 23:59:59') * 1000;
-                    $tipsoiLogs = $apiService->getAttendanceLogs($fromTime, $toTime);
-                    if (!empty($tipsoiLogs)) {
-                        $empCode = strtolower(trim($employee['employee_id'] ?? ''));
-                        $empName = strtolower(trim($employee['full_name'] ?? ''));
-                        foreach ($tipsoiLogs as $tLog) {
-                            $tCode = strtolower(trim($tLog['employeeOfficeId'] ?? $tLog['employeeId'] ?? ''));
-                            $tName = strtolower(trim($tLog['employeeName'] ?? ''));
-                            if (($empCode !== '' && $tCode === $empCode) || ($empName !== '' && $tName === $empName)) {
-                                if (!empty($tLog['attendance'])) {
-                                    foreach ($tLog['attendance'] as $ts => $dayAtt) {
-                                        $rawD = $dayAtt['date'] ?? '';
-                                        $dStr = null;
-                                        if (preg_match('/^(\d{2})\.(\d{2})\.(\d{4})/', $rawD, $m)) {
-                                            $dStr = "{$m[3]}-{$m[2]}-{$m[1]}";
-                                        } else if (is_numeric($ts)) {
-                                            $sec = $ts > 9999999999 ? (int)($ts / 1000) : (int)$ts;
-                                            $dtObj = new DateTime("@$sec");
-                                            $dtObj->setTimezone(new DateTimeZone('Asia/Dhaka'));
-                                            $dStr = $dtObj->format('Y-m-d');
-                                        }
-                                        if ($dStr && !isset($attendances[$dStr])) {
-                                            $isPres = !empty($dayAtt['isPresent']) || (!empty($dayAtt['firstLoggedTime']) && trim($dayAtt['firstLoggedTime']) !== '-');
-                                            $isOff = !empty($dayAtt['isOffday']) || !empty($dayAtt['isHoliday']);
-                                            $isLate = !empty($dayAtt['isLate']);
-                                            $statusTxt = $isOff ? 'Off Day' : ($isLate ? 'Late' : ($isPres ? 'Present' : 'Absent'));
-                                            $punchIn = ($dayAtt['firstLoggedTime'] && trim($dayAtt['firstLoggedTime']) !== '-') ? $dayAtt['firstLoggedTime'] : null;
-                                            $punchOut = ($dayAtt['lastLoggedTime'] && trim($dayAtt['lastLoggedTime']) !== '-') ? $dayAtt['lastLoggedTime'] : null;
-
-                                            $attendances[$dStr] = [
-                                                'attendance_date' => $dStr,
-                                                'today_status' => $statusTxt,
-                                                'punch_in_time' => $punchIn,
-                                                'punch_out_time' => $punchOut
-                                            ];
-                                        }
-                                    }
-                                }
-                                break;
+            // Also check local synced `attendances` table before calling external Tipsoi API
+            $localAttCheck = $this->db->query("SHOW TABLES LIKE 'attendances'");
+            if ($localAttCheck && $localAttCheck->num_rows > 0) {
+                $empCode = trim((string)($employee['employee_id'] ?? ''));
+                $localAttStmt = $this->db->prepare("
+                    SELECT attendance_date, is_present, is_late, first_logged_time, last_logged_time
+                    FROM attendances
+                    WHERE attendance_date BETWEEN ? AND ?
+                      AND (employee_id = ? OR (? <> '' AND LOWER(TRIM(office_id)) = LOWER(TRIM(?))))
+                ");
+                if ($localAttStmt) {
+                    $localAttStmt->bind_param("ssiss", $activeProject['from_date'], $activeProject['to_date'], $empId, $empCode, $empCode);
+                    $localAttStmt->execute();
+                    $localAttRes = $localAttStmt->get_result();
+                    if ($localAttRes) {
+                        while ($lar = $localAttRes->fetch_assoc()) {
+                            $dStr = $lar['attendance_date'] ?? '';
+                            if ($dStr && !isset($attendances[$dStr])) {
+                                $firstLog = trim((string)($lar['first_logged_time'] ?? '-'));
+                                $lastLog = trim((string)($lar['last_logged_time'] ?? '-'));
+                                $isPres = ((int)($lar['is_present'] ?? 0) === 1)
+                                    || ((int)($lar['is_late'] ?? 0) === 1)
+                                    || ($firstLog !== '' && $firstLog !== '-');
+                                $statusTxt = ((int)($lar['is_late'] ?? 0) === 1) ? 'Late' : ($isPres ? 'Present' : 'Absent');
+                                $attendances[$dStr] = [
+                                    'attendance_date' => $dStr,
+                                    'today_status' => $statusTxt,
+                                    'punch_in_time' => ($firstLog !== '' && $firstLog !== '-') ? $firstLog : null,
+                                    'punch_out_time' => ($lastLog !== '' && $lastLog !== '-') ? $lastLog : null
+                                ];
                             }
                         }
                     }
+                    $localAttStmt->close();
                 }
-            } catch (\Throwable $te) {
-                // Ignore API error
             }
 
-            // If employee has 0 consumed records in this project, auto-sync this branch from attendance
-            $empConsumedCnt = 0;
-            foreach ($records as $r) {
-                if (!empty($r['is_consumed'])) $empConsumedCnt++;
-            }
-            if ($empConsumedCnt === 0 && !empty($activeProject['id'])) {
-                $bId = (int)($employee['office_branch_id'] ?? 1);
-                $this->mealRecordModel->syncAttendanceWithMealRecords($activeProject['id'], $bId);
-                $records = $this->mealRecordModel->getEmployeeDetailedRecords($empId, $activeProject['id']);
+            // Only call external Tipsoi API if viewing current active cycle and today's attendance isn't loaded yet
+            $isCurrentCycle = ($today >= $activeProject['from_date'] && $today <= $activeProject['to_date']);
+            if ($isCurrentCycle && !isset($attendances[$today])) {
+                try {
+                    $apiServicePath = dirname(__DIR__) . '/services/ExternalApiService.php';
+                    if (file_exists($apiServicePath)) {
+                        require_once $apiServicePath;
+                        $apiService = new ExternalApiService($this->db);
+                        $fromTime = strtotime($activeProject['from_date'] . ' 00:00:00') * 1000;
+                        $toTime   = strtotime($activeProject['to_date'] . ' 23:59:59') * 1000;
+                        $tipsoiLogs = $apiService->getAttendanceLogs($fromTime, $toTime);
+                        if (!empty($tipsoiLogs)) {
+                            $empCode = strtolower(trim($employee['employee_id'] ?? ''));
+                            $empName = strtolower(trim($employee['full_name'] ?? ''));
+                            foreach ($tipsoiLogs as $tLog) {
+                                $tCode = strtolower(trim($tLog['employeeOfficeId'] ?? $tLog['employeeId'] ?? ''));
+                                $tName = strtolower(trim($tLog['employeeName'] ?? ''));
+                                if (($empCode !== '' && $tCode === $empCode) || ($empName !== '' && $tName === $empName)) {
+                                    if (!empty($tLog['attendance'])) {
+                                        foreach ($tLog['attendance'] as $ts => $dayAtt) {
+                                            $rawD = $dayAtt['date'] ?? '';
+                                            $dStr = null;
+                                            if (preg_match('/^(\d{2})\.(\d{2})\.(\d{4})/', $rawD, $m)) {
+                                                $dStr = "{$m[3]}-{$m[2]}-{$m[1]}";
+                                            } else if (is_numeric($ts)) {
+                                                $sec = $ts > 9999999999 ? (int)($ts / 1000) : (int)$ts;
+                                                $dtObj = new DateTime("@$sec");
+                                                $dtObj->setTimezone(new DateTimeZone('Asia/Dhaka'));
+                                                $dStr = $dtObj->format('Y-m-d');
+                                            }
+                                            if ($dStr && !isset($attendances[$dStr])) {
+                                                $isPres = !empty($dayAtt['isPresent']) || (!empty($dayAtt['firstLoggedTime']) && trim($dayAtt['firstLoggedTime']) !== '-');
+                                                $isOff = !empty($dayAtt['isOffday']) || !empty($dayAtt['isHoliday']);
+                                                $isLate = !empty($dayAtt['isLate']);
+                                                $statusTxt = $isOff ? 'Off Day' : ($isLate ? 'Late' : ($isPres ? 'Present' : 'Absent'));
+                                                $punchIn = ($dayAtt['firstLoggedTime'] && trim($dayAtt['firstLoggedTime']) !== '-') ? $dayAtt['firstLoggedTime'] : null;
+                                                $punchOut = ($dayAtt['lastLoggedTime'] && trim($dayAtt['lastLoggedTime']) !== '-') ? $dayAtt['lastLoggedTime'] : null;
+
+                                                $attendances[$dStr] = [
+                                                    'attendance_date' => $dStr,
+                                                    'today_status' => $statusTxt,
+                                                    'punch_in_time' => $punchIn,
+                                                    'punch_out_time' => $punchOut
+                                                ];
+                                            }
+                                        }
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                } catch (\Throwable $te) {
+                    // Ignore API error
+                }
             }
 
             foreach ($dates as $d) {
@@ -1026,12 +1122,23 @@ class MealTrackerController extends Controller
         $totalCompanySubsidy = round($totalConsumed * $subsidyRate, 2);
         $totalStandardAmount = round($totalConsumed * $standardRate, 2);
 
+        $userRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
+        $userRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+        $isAdminOrHr = in_array($userRoleId, [1, 3, 4])
+            || strpos($userRoleName, 'admin') !== false
+            || strpos($userRoleName, 'hr') !== false;
+        $isCutoffPassed = (date('H:i') >= '11:00');
+        $canToggleMeal = ($isAdminOrHr || !$isCutoffPassed);
+
         return $this->view('meal_tracker/my_meals', [
             'current_route' => 'my-meal-tracker',
             'page_title' => 'My Meal Tracker',
             'employee' => $employee,
             'is_enrolled' => $isEnrolled,
             'has_meal_history' => $hasMealHistory,
+            'can_toggle_meal' => $canToggleMeal,
+            'is_cutoff_passed' => $isCutoffPassed,
+            'is_admin_or_hr' => $isAdminOrHr,
             'mealProjects' => $mealProjects,
             'activeProject' => $activeProject,
             'selectedProjectId' => $selectedProjectId,
@@ -1046,7 +1153,8 @@ class MealTrackerController extends Controller
                 'total_scheduled' => $totalScheduled,
                 'total_days' => count($dates),
                 'standard_rate' => $standardRate,
-                'percentage' => $percentage,
+                'percentage' => $payablePct,
+                'subsidy_percentage' => $subsidyPct,
                 'employee_rate' => $employeeRate,
                 'subsidy_rate' => $subsidyRate,
                 'total_deduction' => $totalDeduction,
