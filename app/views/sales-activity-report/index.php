@@ -1488,7 +1488,7 @@
                                         <th>Unit / Flat</th>
                                         <th>Client</th>
                                         <th>Agreement Val</th>
-                                        <th>Land Share Val</th>
+                                        <th>Cycle Collected</th>
                                         <th>Status</th>
                                     </tr>
                                 </thead>
@@ -1796,7 +1796,7 @@
                                         <th>Client Name</th>
                                         <th>Phone</th>
                                         <th>Agreement Val</th>
-                                        <th>Land Share Val</th>
+                                        <th>Cycle Collected</th>
                                         <th>Status</th>
                                     </tr>
                                 </thead>
@@ -2101,7 +2101,7 @@
                                 <td>${u.unit_label || '-'}</td>
                                 <td>${u.client_name || '-'}<br><small class="text-muted">${u.client_phone || ''}</small></td>
                                 <td class="text-end">Tk ${Number(u.agreement_value || 0).toLocaleString()}</td>
-                                <td class="text-end fw-bold text-success">Tk ${Number(u.land_share_value || 0).toLocaleString()}</td>
+                                <td class="text-end fw-bold text-success">Tk ${Number(u.effective_volume !== undefined ? u.effective_volume : (u.collected_amount || 0)).toLocaleString()}</td>
                                 <td class="text-center"><span class="badge bg-success-transparent text-success">${u.booking_status || 'Booked'}</span></td>
                             </tr>
                         `;
@@ -2127,7 +2127,7 @@
                 var tbody = $('#suTableBody');
                 if (units.length > 0) {
                     tbody.html(units.map(function(u, i) {
-                        var effVal = Number(u.effective_volume || u.land_share_value || u.agreement_value || 0);
+                        var effVal = Number(u.effective_volume !== undefined ? u.effective_volume : (u.collected_amount || 0));
                         totalVol += effVal;
                         return `
                             <tr>
@@ -2291,7 +2291,7 @@
                                 <td class="fw-semibold">${s.client_name || '-'}</td>
                                 <td>${s.client_phone || '-'}</td>
                                 <td class="text-end">Tk ${Number(s.agreement_value || 0).toLocaleString()}</td>
-                                <td class="text-end fw-bold text-success">Tk ${Number(s.land_share_value || 0).toLocaleString()}</td>
+                                <td class="text-end fw-bold text-success">Tk ${Number(s.effective_volume !== undefined ? s.effective_volume : (s.collected_amount || 0)).toLocaleString()}</td>
                                 <td class="text-center"><span class="badge bg-success-transparent text-success">${s.booking_status || 'Booked'}</span></td>
                             </tr>
                         `;

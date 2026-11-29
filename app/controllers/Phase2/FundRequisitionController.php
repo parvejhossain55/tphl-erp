@@ -220,15 +220,23 @@ class FundRequisitionController extends Controller {
             return true;
         }
 
-        // Requester's reporting boss - only if pending dept approval OR they already approved it
-        $reportingBossId = (int)($req['requester_reporting_boss_id'] ?? $req['reporting_user_id'] ?? 0);
-        if ($reportingBossId === $userId) {
-            if ($req['status'] === 'pending_dept' || (int)($req['dept_head_approved_by'] ?? 0) === $userId) {
-                return true;
-            }
+        // Any approver/payer who already acted on this requisition can always view it
+        if (
+            (int)($req['dept_head_approved_by'] ?? 0) === $userId ||
+            (int)($req['qc_approved_by'] ?? 0) === $userId ||
+            (int)($req['approved_by'] ?? 0) === $userId ||
+            (int)($req['paid_by'] ?? 0) === $userId
+        ) {
+            return true;
         }
 
-        // Department Head of the requisition's department - only if pending dept approval OR they already approved it
+        // Requester's reporting boss - if pending dept approval
+        $reportingBossId = (int)($req['requester_reporting_boss_id'] ?? $req['reporting_user_id'] ?? 0);
+        if ($reportingBossId === $userId && ($req['status'] ?? '') === 'pending_dept') {
+            return true;
+        }
+
+        // Department Head of the requisition's department - if pending dept approval
         $reqDeptId = (int)($req['department_id'] ?? 0);
         if ($reqDeptId > 0) {
             $isDeptHead = in_array($reqDeptId, $deptHeadDeptIds, true);
@@ -236,10 +244,8 @@ class FundRequisitionController extends Controller {
                 $userDepts = $this->getUserDeptHeadDepartmentIds($userId);
                 $isDeptHead = in_array($reqDeptId, $userDepts, true);
             }
-            if ($isDeptHead) {
-                if ($req['status'] === 'pending_dept' || (int)($req['dept_head_approved_by'] ?? 0) === $userId) {
-                    return true;
-                }
+            if ($isDeptHead && ($req['status'] ?? '') === 'pending_dept') {
+                return true;
             }
         }
 
@@ -252,41 +258,52 @@ class FundRequisitionController extends Controller {
 
         // Management (1, 3, 33, 34, 35), Accounts (6, 30), Operation Head (20, 32), QC & Internal Audit (13, 24, 25) see everything
         $allAccessRoles = [1, 3, 33, 34, 35, 6, 30, 20, 32, 13, 24, 25];
+        $isAllAccess = in_array($roleId, $allAccessRoles, true);
         $deptHeadDeptIds = $this->getUserDeptHeadDepartmentIds($userId);
+        $deptHeadCond = !empty($deptHeadDeptIds) ? "fr.department_id IN (" . implode(',', $deptHeadDeptIds) . ")" : "0";
 
-        $where = "1=1";
-        if (!in_array($roleId, $allAccessRoles, true)) {
-            // General requester: only their own requests all the time
+        $subRes = $this->db->query("SELECT 1 FROM employees WHERE reporting_user_id = $userId LIMIT 1");
+        $isReportingBoss = ($subRes && $subRes->num_rows > 0);
+
+        // Requisitions approved by the current user at any stage
+        $approvedByMeSql = "(
+            (fr.dept_head_approved_by = $userId AND fr.dept_head_status = 'approved')
+            OR (fr.qc_approved_by = $userId AND fr.status <> 'rejected')
+            OR (fr.approved_by = $userId AND fr.status IN ('approved', 'partially_approved', 'paid', 'partially_paid'))
+        )";
+
+        $accessWhere = "1=1";
+        if (!$isAllAccess) {
+            // General requester & Dept Head / Reporting Boss visibility:
+            // 1) Own requests, 2) Requests they already acted on (approved/rejected/paid), 3) Requests currently pending their Dept Head approval
             $userConditions = [
-                "fr.requested_by = $userId"
+                "fr.requested_by = $userId",
+                "fr.dept_head_approved_by = $userId",
+                "fr.qc_approved_by = $userId",
+                "fr.approved_by = $userId",
+                "fr.paid_by = $userId",
+                "(fr.status = 'pending_dept' AND (e_req.reporting_user_id = $userId OR $deptHeadCond))"
             ];
-
-            // Department Head or Reporting Boss: only see other people's requests if waiting for their Dept Head approval
-            $approvalConditions = [];
-            $approvalConditions[] = "e_req.reporting_user_id = $userId";
-            if (!empty($deptHeadDeptIds)) {
-                $deptList = implode(',', $deptHeadDeptIds);
-                $approvalConditions[] = "fr.department_id IN ($deptList)";
-            }
-
-            if (!empty($approvalConditions)) {
-                $userConditions[] = "(fr.status = 'pending_dept' AND (" . implode(' OR ', $approvalConditions) . "))";
-            }
-
-            $where = '(' . implode(' OR ', $userConditions) . ')';
+            $accessWhere = '(' . implode(' OR ', $userConditions) . ')';
         }
+        $where = $accessWhere;
 
         $startDate = $_GET['start_date'] ?? '';
         $endDate = $_GET['end_date'] ?? '';
         $statusFilter = $_GET['status'] ?? '';
         $searchQuery = trim($_GET['search'] ?? '');
-        $viewMode = $_GET['view_mode'] ?? 'all'; // Default to 'all' so approved and rejected requisitions are visible in the table below
+        $defaultViewMode = ($isAllAccess || !empty($deptHeadDeptIds) || $isReportingBoss) ? 'my_pending' : 'all';
+        if (!isset($_GET['view_mode']) && !empty($statusFilter)) {
+            $defaultViewMode = 'all';
+        }
+        $viewMode = $_GET['view_mode'] ?? $defaultViewMode;
 
         // Filter based on selected view mode
         if ($viewMode === 'my_requests') {
             $where .= " AND fr.requested_by = $userId";
+        } elseif ($viewMode === 'approved_by_me') {
+            $where .= " AND $approvedByMeSql";
         } elseif ($viewMode === 'my_pending') {
-            $deptHeadCond = !empty($deptHeadDeptIds) ? "fr.department_id IN (" . implode(',', $deptHeadDeptIds) . ")" : "0";
             if (in_array($roleId, [20, 32], true)) {
                 // Operation Head: management-pending items (up to 10 Thousand) OR dept_pending requests under them
                 $where .= " AND ((fr.status IN ('pending', 'partially_approved', 'partially_paid') AND fr.amount <= 10000) OR (fr.status = 'pending_dept' AND (e_req.reporting_user_id = $userId OR $deptHeadCond)))";
@@ -432,7 +449,7 @@ class FundRequisitionController extends Controller {
             {$assetJoin}
             WHERE $where
             ORDER BY 
-                CASE WHEN fr.requested_by = $userId THEN 1 ELSE 0 END DESC, 
+                CASE WHEN {$pendingActionSql} THEN 1 ELSE 0 END DESC,
                 fr.id DESC
             $limitClause
         ";
@@ -473,13 +490,17 @@ class FundRequisitionController extends Controller {
 
         $coaList = getCOAExpenseList($this->db);
 
-        $isAllAccess = in_array($roleId, [1, 3, 33, 34, 35, 6, 30, 20, 32, 13, 24, 25], true);
-        
-        // 1. Rejected count
+        // 1. Rejected count (respecting user's accessible scope)
         if ($isAllAccess) {
             $rejRes = $this->db->query("SELECT COUNT(*) FROM fund_requisitions WHERE status = 'rejected'");
         } else {
-            $rejRes = $this->db->query("SELECT COUNT(*) FROM fund_requisitions WHERE status = 'rejected' AND requested_by = $userId");
+            $rejRes = $this->db->query("
+                SELECT COUNT(DISTINCT fr.id)
+                FROM fund_requisitions fr
+                LEFT JOIN users u_req ON fr.requested_by = u_req.id
+                LEFT JOIN employees e_req ON (e_req.user_id = u_req.id OR e_req.id = u_req.employee_id)
+                WHERE fr.status = 'rejected' AND $accessWhere
+            ");
         }
         $rejectedCount = $rejRes ? (int)$rejRes->fetch_row()[0] : 0;
 
@@ -504,7 +525,7 @@ class FundRequisitionController extends Controller {
                 LEFT JOIN users u ON fr.requested_by = u.id
                 LEFT JOIN employees e ON (e.user_id = u.id OR e.id = u.employee_id)
                 WHERE (fr.status IN ('pending', 'partially_approved', 'partially_paid') AND fr.amount <= 10000)
-                   OR (fr.status = 'pending_dept' AND e.reporting_user_id = $userId)
+                   OR (fr.status = 'pending_dept' AND (e.reporting_user_id = $userId OR $deptHeadCond))
             ");
             if ($resMgmt) $pendingActionCount = (int)($resMgmt->fetch_assoc()['total'] ?? 0);
         } elseif (in_array($roleId, [13, 24, 25], true)) {
@@ -520,10 +541,14 @@ class FundRequisitionController extends Controller {
                 LEFT JOIN users u ON fr.requested_by = u.id
                 LEFT JOIN employees e ON (e.user_id = u.id OR e.id = u.employee_id)
                 WHERE fr.status = 'pending_dept' 
-                  AND e.reporting_user_id = $userId
+                  AND (e.reporting_user_id = $userId OR $deptHeadCond)
             ");
             if ($resDept) $pendingActionCount = (int)($resDept->fetch_assoc()['total'] ?? 0);
         }
+
+        // 2b. Approved by Me count
+        $appByMeRes = $this->db->query("SELECT COUNT(DISTINCT fr.id) FROM fund_requisitions fr WHERE $approvedByMeSql");
+        $approvedByMeCount = $appByMeRes ? (int)$appByMeRes->fetch_row()[0] : 0;
 
         // 3. My Requests count
         $myReqRes = $this->db->query("SELECT COUNT(*) FROM fund_requisitions WHERE requested_by = $userId");
@@ -537,9 +562,17 @@ class FundRequisitionController extends Controller {
         if ($isAllAccess) {
             $allRes = $this->db->query("SELECT COUNT(*) FROM fund_requisitions");
         } else {
-            $allRes = $this->db->query("SELECT COUNT(*) FROM fund_requisitions WHERE requested_by = $userId");
+            $allRes = $this->db->query("
+                SELECT COUNT(DISTINCT fr.id)
+                FROM fund_requisitions fr
+                LEFT JOIN users u_req ON fr.requested_by = u_req.id
+                LEFT JOIN employees e_req ON (e_req.user_id = u_req.id OR e_req.id = u_req.employee_id)
+                WHERE $accessWhere
+            ");
         }
         $totalAllCount = $allRes ? (int)$allRes->fetch_row()[0] : 0;
+
+        $canSeeApprovalTabs = $isAllAccess || !empty($deptHeadDeptIds) || $isReportingBoss || $pendingActionCount > 0 || $approvedByMeCount > 0;
 
         $this->view('phase2/fund_requisition/index', [
             'current_route' => 'fund-requisitions',
@@ -557,9 +590,11 @@ class FundRequisitionController extends Controller {
             'selectedType' => $selectedType,
             'isDefaultLimit' => $isDefaultLimit,
             'deptHeadDeptIds' => $deptHeadDeptIds,
+            'canSeeApprovalTabs' => $canSeeApprovalTabs,
             'viewMode' => $viewMode,
             'rejectedCount' => $rejectedCount,
             'pendingActionCount' => $pendingActionCount,
+            'approvedByMeCount' => $approvedByMeCount,
             'myRequestsCount' => $myRequestsCount,
             'paymentPendingCount' => $paymentPendingCount,
             'totalAllCount' => $totalAllCount,
@@ -731,8 +766,13 @@ class FundRequisitionController extends Controller {
             error_log("FR approval log read error: " . $t->getMessage());
         }
 
+        require_once __DIR__ . '/../../services/RequisitionRevisionService.php';
+        $revSvc = new \RequisitionRevisionService($this->db);
+        $latestRevision = $revSvc->getLatestActiveOrResubmitted('fund_requisitions', $id);
+
         $this->view('phase2/fund_requisition/show', [
             'mgmtApprovals'           => $mgmtApprovals,
+            'latestRevision'          => $latestRevision,
             'current_route'           => 'fund-requisitions',
             'page_title'              => 'Requisition Details — REQ-' . $id,
             'req'                     => $req,
@@ -1023,6 +1063,8 @@ class FundRequisitionController extends Controller {
         $stmt->bind_param("sissi", $newDeptStatus, $sessionUserId, $approval_note, $newMainStatus, $id);
 
         if ($stmt->execute()) {
+            require_once __DIR__ . '/../../services/RequisitionRevisionService.php';
+            (new \RequisitionRevisionService($this->db))->markResolved('fund_requisitions', (int)$id);
             $this->syncApprovalRequest($id);
 
             // --- Email Notification Start ---
@@ -1207,6 +1249,8 @@ class FundRequisitionController extends Controller {
         $stmt->bind_param($types, ...$values);
 
         if ($stmt->execute()) {
+            require_once __DIR__ . '/../../services/RequisitionRevisionService.php';
+            (new \RequisitionRevisionService($this->db))->markResolved('fund_requisitions', (int)$id);
             $this->syncApprovalRequest($id);
 
             // --- Fast Batch Email Notification ---
@@ -1462,6 +1506,8 @@ class FundRequisitionController extends Controller {
 
             $this->syncApprovalRequest($id);
             if (in_array($status, ['approved', 'partially_approved'])) {
+                require_once __DIR__ . '/../../services/RequisitionRevisionService.php';
+                (new \RequisitionRevisionService($this->db))->markResolved('fund_requisitions', (int)$id);
                 $escBypassNote = $this->db->real_escape_string(($approval_note ?: 'Approved by Management') . ' (Management Override)');
                 if ($isManagement) {
                     $this->db->query("
@@ -1663,6 +1709,8 @@ class FundRequisitionController extends Controller {
         }
 
         if ($stmt->execute()) {
+            require_once __DIR__ . '/../../services/RequisitionRevisionService.php';
+            (new \RequisitionRevisionService($this->db))->markResolved('fund_requisitions', (int)$id);
             $this->syncApprovalRequest($id);
 
             // ====== AUTO POSTING DISBURSEMENT VOUCHER (Batch 2/3) ======
@@ -2379,5 +2427,112 @@ class FundRequisitionController extends Controller {
                 $stmt->close();
             }
         }
+    }
+
+    /**
+     * Update Fund Requisition — Creator or Admin ONLY before 1st approval
+     */
+    public function update($id) {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions/view/" . (int)$id);
+            exit;
+        }
+
+        $id     = (int)$id;
+        $userId = (int)($_SESSION['user']['id'] ?? 0);
+        $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
+        $isAdmin = in_array($roleId, [1, 3], true);
+
+        $res = $this->db->query("SELECT * FROM fund_requisitions WHERE id = {$id} LIMIT 1");
+        $req = ($res && $res->num_rows > 0) ? $res->fetch_assoc() : null;
+        if (!$req) {
+            setError('Fund requisition not found.');
+            header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions");
+            exit;
+        }
+
+        $isOwner = ((int)($req['requested_by'] ?? 0) === $userId);
+        if (!$isOwner && !$isAdmin) {
+            setError('Only the creator or Admin can edit this fund requisition.');
+            header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions/view/{$id}");
+            exit;
+        }
+
+        require_once __DIR__ . '/../../services/RequisitionRevisionService.php';
+        $revSvc  = new \RequisitionRevisionService($this->db);
+        $openRev = $revSvc->getOpenRevision('fund_requisitions', $id);
+
+        $initialExpectedStatus = ((int)($req['is_dept_approval_required'] ?? 0) === 1) ? 'pending_dept' : 'pending_qc';
+        $hasAnyApproval = ($req['status'] !== $initialExpectedStatus)
+            || ($req['dept_head_status'] ?? '') === 'approved'
+            || !empty($req['dept_head_approved_by'])
+            || !empty($req['qc_approved_by'])
+            || !empty($req['approved_by'])
+            || !empty($req['paid_by']);
+
+        if ($hasAnyApproval && empty($openRev) && empty($revSvc->getRejectionStatus('fund_requisitions', $id)['is_rejected'])) {
+            setError('This fund requisition has already been approved at one or more stages and can no longer be edited.');
+            header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions/view/{$id}");
+            exit;
+        }
+
+        $rawAmount = trim(str_replace([',', ' '], '', $_POST['amount'] ?? ''));
+        $amount    = is_numeric($rawAmount) ? (float)$rawAmount : 0;
+        $category  = trim($_POST['category'] ?? ($req['category'] ?? 'Other Expense'));
+        $purpose   = trim($_POST['purpose'] ?? '');
+        $location  = trim($_POST['location'] ?? '');
+        $purposeToVisit  = trim($_POST['purpose_to_visit'] ?? '');
+        $modeOfTransport = trim($_POST['mode_of_transport'] ?? '');
+
+        if ($amount <= 0 || $purpose === '') {
+            setError('Please enter a valid amount greater than 0 and a purpose.');
+            header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions/view/{$id}");
+            exit;
+        }
+        if (($req['requisition_type'] ?? 'general') === 'petty_cash' && $amount > 10000) {
+            setError('Maximum Petty Cash request limit is BDT 10,000.');
+            header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions/view/{$id}");
+            exit;
+        }
+
+        $locationVal  = ($location !== '') ? $location : null;
+        $visitVal     = ($purposeToVisit !== '') ? $purposeToVisit : null;
+        $transportVal = ($modeOfTransport !== '') ? $modeOfTransport : null;
+
+        $stmt = $this->db->prepare("
+            UPDATE fund_requisitions
+            SET category = ?, amount = ?, purpose = ?, location = ?, purpose_to_visit = ?, mode_of_transport = ?, updated_at = NOW()
+            WHERE id = ?
+        ");
+        if ($stmt) {
+            $stmt->bind_param("sdssssi", $category, $amount, $purpose, $locationVal, $visitVal, $transportVal, $id);
+            if ($stmt->execute()) {
+                $stmt->close();
+                $this->syncApprovalRequest($id);
+                $editSummary = \RequisitionRevisionService::buildChangeSummary([
+                    'Amount'   => [$req['amount'] ?? 0, $amount],
+                    'Category' => [$req['category'] ?? '', $category],
+                    'Purpose'  => [$req['purpose'] ?? '', $purpose],
+                ]);
+                $revSvc->logEdit('fund_requisitions', $id, $editSummary);
+                if (!empty($openRev)) {
+                    $revSvc->markResubmitted('fund_requisitions', $id, $amount, trim($_POST['resubmitted_note'] ?? ''));
+                    setSuccess("Fund Requisition #{$id} updated & resubmitted directly to {$openRev['return_stage_label']}.");
+                } else {
+                    setSuccess("Fund Requisition #{$id} updated successfully.");
+                }
+            } else {
+                $stmt->close();
+                setError('Failed to update fund requisition.');
+            }
+        } else {
+            setError('Database error while updating fund requisition.');
+        }
+
+        $redirectTo = (($_POST['redirect_to'] ?? '') === 'index')
+            ? ($GLOBALS['base_url'] . "/fund-requisitions")
+            : ($GLOBALS['base_url'] . "/fund-requisitions/view/{$id}");
+        header("Location: " . $redirectTo);
+        exit;
     }
 }
