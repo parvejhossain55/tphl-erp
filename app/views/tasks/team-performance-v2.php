@@ -1294,27 +1294,36 @@
                 </div>
             </div>
 
-            <!-- Assigned to & CC -->
+            <!-- Assigned to -->
+            <div class="mw-form-group">
+                <label class="mw-form-label">Assigned to</label>
+                <?php $mwMulti('assigned_to_id', 'Select Assigned to...', true, $currentUserId, 'taskAssignedToSelect'); ?>
+            </div>
+
+            <!-- Row 4: Approver & Reviewer -->
+            <div id="sectionReviewFields" class="mw-form-row mw-form-group">
+                <div class="mw-form-col">
+                    <label class="mw-form-label">Approver <?= empty($isCurrentUserDeptHead) ? '<span class="req">*</span>' : '<span style="font-weight:400;color:#65776F;">(Optional for Dept Head)</span>' ?></label>
+                    <?php
+                    $defaultApproverId = $userDeptHeadMap[(int)$currentUserId] ?? null;
+                    $mwMulti('approver_id', 'Select Approver (Dept Head)...', true, $defaultApproverId, 'taskApproverSelect', $companyUsersPool);
+                    ?>
+                </div>
+                <div class="mw-form-col">
+                    <label class="mw-form-label">Reviewer / SQA</label>
+                    <?php $mwMulti('reviewer_id', 'Select Reviewer / SQA...', true, null, 'taskReviewerSelect', $companyUsersPool); ?>
+                </div>
+            </div>
+
+            <!-- Row 5: Collaborators & CC -->
             <div class="mw-form-row mw-form-group">
                 <div class="mw-form-col">
-                    <label class="mw-form-label">Assigned to</label>
-                    <?php $mwMulti('assigned_to_id', 'Select Assigned to...', true, $currentUserId, 'taskAssignedToSelect'); ?>
+                    <label class="mw-form-label">Collaborators</label>
+                    <?php $mwMulti('collaborator_ids[]', 'Select Collaborators...', false, null, '', $companyUsersPool); ?>
                 </div>
                 <div class="mw-form-col">
                     <label class="mw-form-label">CC</label>
                     <?php $mwMulti('cc_ids[]', 'Select CC...', false, null, '', $companyUsersPool); ?>
-                </div>
-            </div>
-
-            <!-- Row 4: Reviewer & Collaborators -->
-            <div id="sectionReviewFields" class="mw-form-row mw-form-group">
-                <div class="mw-form-col">
-                    <label class="mw-form-label">Reviewer</label>
-                    <?php $mwMulti('reviewer_id', 'Select Reviewer...', true, null, 'taskReviewerSelect', $companyUsersPool); ?>
-                </div>
-                <div class="mw-form-col">
-                    <label class="mw-form-label">Collaborators</label>
-                    <?php $mwMulti('collaborator_ids[]', 'Select Collaborators...', false, null, '', $companyUsersPool); ?>
                 </div>
             </div>
 
@@ -2026,6 +2035,8 @@ function closeAssignTaskDrawer() {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    const isCurrentUserDeptHead = <?= !empty($isCurrentUserDeptHead) ? 'true' : 'false' ?>;
+
     const taskOwnerSelect = document.getElementById('taskAssignedToSelect');
     const taskReviewerSelect = document.getElementById('taskReviewerSelect');
     if (taskOwnerSelect) taskOwnerSelect.addEventListener('change', updateNoticeBox);
@@ -2161,6 +2172,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             }
             const ownerVal = mwPicked('taskAssignedToSelect').value || mwCurrentUserId;
+            const approverVal = mwPicked('taskApproverSelect').value;
+            if (!approverVal && !isCurrentUserDeptHead) {
+                showMwToast('Approver is required. Only Department Heads can leave Approver blank.', 'error');
+                return;
+            }
             const reviewerVal = mwPicked('taskReviewerSelect').value;
             if (reviewerVal && ownerVal && String(reviewerVal) === String(ownerVal) &&
                 !confirm('Assignee and Reviewer are the same person. Continue?')) {
