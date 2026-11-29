@@ -394,6 +394,9 @@ class TrackerCalculationService
                     'unique_leads_followed' => 0,
                     'total_contacted' => 0,
                     'total_not_contacted' => 0,
+                    'connected_calls' => 0,
+                    'talk_time_seconds' => 0,
+                    'online_pres_conducted' => 0,
                     'interested' => 0,
                     'not_interested' => 0,
                     'will_visit' => 0,
@@ -471,9 +474,11 @@ class TrackerCalculationService
 
         // 2. Follow Ups, Contacted, Interested, Visits
         $fuQ = "
-            SELECT lead_id, created_by, follow_up_type, lead_status, next_action, next_follow_up_date, created_at 
+            SELECT lead_id, created_by, follow_up_type, lead_status, next_action, next_follow_up_date, created_at,
+                   call_outcome, talk_time_seconds, visit_code, visit_type, visit_status,
+                   presentation_offered, presentation_status
             FROM lead_follow_ups 
-            WHERE created_at BETWEEN '$start' AND '$end' AND created_by IN ($userIds)
+            WHERE deleted_at IS NULL AND created_at BETWEEN '$start' AND '$end' AND created_by IN ($userIds)
             ORDER BY created_at ASC
         ";
         $fuRes = $this->db->query($fuQ);
@@ -504,8 +509,21 @@ class TrackerCalculationService
                 }
 
                 $invalidTypes = ['Number Off', 'Wrong Number', 'Invalid Number'];
-                if (!in_array($row['follow_up_type'], $invalidTypes)) {
+                $callOutcome = trim((string)($row['call_outcome'] ?? ''));
+                if ($callOutcome !== '') {
+                    $isContacted = ($callOutcome === 'Connected');
+                    if ($isContacted) {
+                        $employees[$uid]['connected_calls']++;
+                        $employees[$uid]['talk_time_seconds'] += (int)($row['talk_time_seconds'] ?? 0);
+                    }
+                } else {
+                    $isContacted = !in_array($row['follow_up_type'], $invalidTypes);
+                }
+                if ($isContacted) {
                     $leadLatestState[$uid][$lid]['contacted'] = true;
+                }
+                if (($row['presentation_status'] ?? '') === 'Conducted') {
+                    $employees[$uid]['online_pres_conducted']++;
                 }
 
                 // Overwrite with latest status
@@ -513,11 +531,12 @@ class TrackerCalculationService
                 
                 $statusLower = strtolower(trim($row['lead_status'] ?? ''));
                 $actionLower = strtolower(trim($row['next_action'] ?? ''));
+                $visitStatusLower = strtolower(trim($row['visit_status'] ?? ''));
 
-                if (in_array($statusLower, ['visited', 'visit completed']) || in_array($actionLower, ['visited', 'visit completed'])) {
+                if ($visitStatusLower === 'conducted' || in_array($statusLower, ['visited', 'visit completed']) || in_array($actionLower, ['visited', 'visit completed'])) {
                     $leadLatestState[$uid][$lid]['is_visited'] = true;
                     $leadLatestState[$uid][$lid]['is_will_visit'] = false;
-                } elseif (in_array($actionLower, ['site visit', 'will visit', 'visit scheduled']) || in_array($statusLower, ['will visit', 'visit scheduled'])) {
+                } elseif (($visitStatusLower === 'scheduled' || in_array($actionLower, ['site visit', 'will visit', 'visit scheduled']) || in_array($statusLower, ['will visit', 'visit scheduled'])) && !in_array($visitStatusLower, ['cancelled', 'no-show'])) {
                     if (!$leadLatestState[$uid][$lid]['is_visited']) {
                         $leadLatestState[$uid][$lid]['is_will_visit'] = true;
                         $leadLatestState[$uid][$lid]['will_visit_date'] = $row['next_follow_up_date'];
@@ -1352,6 +1371,9 @@ class TrackerCalculationService
                     'total_follow_up' => 0,
                     'total_contacted' => 0,
                     'total_not_contacted' => 0,
+                    'connected_calls' => 0,
+                    'talk_time_seconds' => 0,
+                    'online_pres_conducted' => 0,
                     'interested' => 0,
                     'not_interested' => 0,
                     'will_visit' => 0,
@@ -1402,13 +1424,15 @@ class TrackerCalculationService
         $fuQ = "
             SELECT fu.id, fu.lead_id, fu.created_by, fu.follow_up_type, fu.lead_status, fu.next_action, fu.next_follow_up_date,
                    fu.discussion_note, fu.created_at,
+                   fu.call_outcome, fu.talk_time_seconds, fu.visit_code, fu.visit_type, fu.visit_status,
+                   fu.presentation_offered, fu.presentation_offer_response, fu.presentation_status, fu.presentation_platform,
                    COALESCE(NULLIF(l.full_name, ''), NULLIF(l.lead_name, ''), 'N/A') as lead_name,
                    COALESCE(NULLIF(l.phone, ''), NULLIF(l.phone_number, '')) as lead_phone,
                    p.name as project_name
             FROM lead_follow_ups fu
             LEFT JOIN leads l ON fu.lead_id = l.id
             LEFT JOIN projects p ON fu.project_id = p.id
-            WHERE fu.created_at BETWEEN '$start' AND '$end' AND fu.created_by IN ($userIds)
+            WHERE fu.deleted_at IS NULL AND fu.created_at BETWEEN '$start' AND '$end' AND fu.created_by IN ($userIds)
             ORDER BY fu.created_at ASC
         ";
         $fuRes = $this->db->query($fuQ);
@@ -1434,17 +1458,30 @@ class TrackerCalculationService
                 }
                 
                 $invalidTypes = ['Number Off', 'Wrong Number', 'Invalid Number'];
-                $isContacted = !in_array($row['follow_up_type'], $invalidTypes);
+                $callOutcome = trim((string)($row['call_outcome'] ?? ''));
+                if ($callOutcome !== '') {
+                    $isContacted = ($callOutcome === 'Connected');
+                    if ($isContacted) {
+                        $employees[$uid]['connected_calls']++;
+                        $employees[$uid]['talk_time_seconds'] += (int)($row['talk_time_seconds'] ?? 0);
+                    }
+                } else {
+                    $isContacted = !in_array($row['follow_up_type'], $invalidTypes);
+                }
                 if ($isContacted) {
                     $leadLatestState[$uid][$lid]['contacted'] = true;
+                }
+                if (($row['presentation_status'] ?? '') === 'Conducted') {
+                    $employees[$uid]['online_pres_conducted']++;
                 }
                 $leadLatestState[$uid][$lid]['latest_status'] = $row['lead_status'];
                 
                 $statusLower = strtolower(trim($row['lead_status'] ?? ''));
                 $actionLower = strtolower(trim($row['next_action'] ?? ''));
+                $visitStatusLower = strtolower(trim($row['visit_status'] ?? ''));
 
-                $isVisited = (in_array($statusLower, ['visited', 'visit completed']) || in_array($actionLower, ['visited', 'visit completed']));
-                $isWillVisit = (in_array($actionLower, ['site visit', 'will visit', 'visit scheduled']) || in_array($statusLower, ['will visit', 'visit scheduled']));
+                $isVisited = ($visitStatusLower === 'conducted' || in_array($statusLower, ['visited', 'visit completed']) || in_array($actionLower, ['visited', 'visit completed']));
+                $isWillVisit = (($visitStatusLower === 'scheduled' || in_array($actionLower, ['site visit', 'will visit', 'visit scheduled']) || in_array($statusLower, ['will visit', 'visit scheduled'])) && !in_array($visitStatusLower, ['cancelled', 'no-show']));
 
                 if ($isVisited) {
                     $leadLatestState[$uid][$lid]['is_visited'] = true;
@@ -1463,6 +1500,14 @@ class TrackerCalculationService
                     'lead_phone' => $row['lead_phone'] ?: '-',
                     'project_name' => $row['project_name'] ?: '-',
                     'follow_up_type' => $row['follow_up_type'],
+                    'call_outcome' => $row['call_outcome'] ?: null,
+                    'talk_time_seconds' => $row['talk_time_seconds'] !== null ? (int)$row['talk_time_seconds'] : null,
+                    'visit_code' => $row['visit_code'] ?: null,
+                    'visit_type' => $row['visit_type'] ?: null,
+                    'visit_status' => $row['visit_status'] ?: null,
+                    'presentation_offered' => $row['presentation_offered'] ?: null,
+                    'presentation_status' => $row['presentation_status'] ?: null,
+                    'presentation_platform' => $row['presentation_platform'] ?: null,
                     'lead_status' => $row['lead_status'] ?: 'Pending',
                     'next_action' => $row['next_action'] ?: '-',
                     'next_follow_up_date' => $row['next_follow_up_date'] ?: '-',
@@ -1471,13 +1516,25 @@ class TrackerCalculationService
                     'created_time' => date('h:i A', strtotime($row['created_at']))
                 ];
 
-                if ($isVisited || $isWillVisit) {
+                $isSiteVisitEntry = $isVisited || $isWillVisit || strtolower(trim($row['follow_up_type'] ?? '')) === 'site visit' || $visitStatusLower !== '';
+                if ($isSiteVisitEntry) {
+                    $vLabel = $row['visit_status'] ?: ($isVisited ? 'Visited (Completed)' : 'Will Visit (Scheduled)');
+                    $vBadge = 'bg-info';
+                    if ($isVisited || $visitStatusLower === 'conducted') {
+                        $vBadge = 'bg-success';
+                    } elseif ($isWillVisit || $visitStatusLower === 'scheduled') {
+                        $vBadge = 'bg-warning';
+                    } elseif (in_array($visitStatusLower, ['cancelled', 'no-show'])) {
+                        $vBadge = 'bg-danger';
+                    }
                     $employees[$uid]['daily_visits'][] = [
                         'lead_name' => $row['lead_name'],
                         'lead_phone' => $row['lead_phone'] ?: '-',
                         'project_name' => $row['project_name'] ?: 'Site Visit',
-                        'visit_status' => $isVisited ? 'Visited (Completed)' : 'Will Visit (Scheduled)',
-                        'visit_badge' => $isVisited ? 'bg-success' : 'bg-warning',
+                        'visit_code' => $row['visit_code'] ?: null,
+                        'visit_type' => $row['visit_type'] ?: null,
+                        'visit_status' => $vLabel,
+                        'visit_badge' => $vBadge,
                         'next_follow_up_date' => $row['next_follow_up_date'] ?: '-',
                         'notes' => $row['discussion_note'] ?: '-'
                     ];

@@ -697,10 +697,10 @@ class SalesPerformanceService
                        MIN(created_at) AS first_fu_at,
                        MAX(follow_up_type NOT IN ($invalid)) AS f_valid,
                        MAX(lead_status IN ($qual)) AS f_qual,
-                       MAX(next_action = 'site visit' OR lead_status IN ('Visit Scheduled', 'Visit Completed', 'Will Visit', 'Visited')) AS f_vsched,
-                       MAX(lead_status IN ('Visit Completed', 'Visited') OR follow_up_type IN ('visit','Face To Face')) AS f_vdone,
+                       MAX(next_action = 'site visit' OR visit_status = 'Scheduled' OR lead_status IN ('Visit Scheduled', 'Visit Completed', 'Will Visit', 'Visited')) AS f_vsched,
+                       MAX(visit_status = 'Conducted' OR lead_status IN ('Visit Completed', 'Visited') OR follow_up_type IN ('visit','Face To Face')) AS f_vdone,
                        MAX(next_action = 'booking') AS f_nego,
-                        MAX(lead_status = 'No Response' OR follow_up_type IN ('Number Off', 'Wrong Number', 'Invalid Number') OR LOWER(follow_up_type) LIKE '%wrong%' OR LOWER(follow_up_type) LIKE '%invalid%' OR LOWER(follow_up_type) LIKE '%number off%' OR LOWER(lead_status) LIKE '%no response%') AS f_no_resp
+                        MAX(lead_status = 'No Response' OR call_outcome IN ('No Response', 'Number Off / Switched Off', 'Wrong Number') OR follow_up_type IN ('Number Off', 'Wrong Number', 'Invalid Number') OR LOWER(follow_up_type) LIKE '%wrong%' OR LOWER(follow_up_type) LIKE '%invalid%' OR LOWER(follow_up_type) LIKE '%number off%' OR LOWER(lead_status) LIKE '%no response%') AS f_no_resp
                 FROM lead_follow_ups
                 $fuDeleted
                 GROUP BY lead_id
@@ -810,8 +810,14 @@ class SalesPerformanceService
             SELECT f.created_by AS uid,
                    COUNT(*) AS calls,
                    COUNT(DISTINCT f.lead_id) AS leads_followed,
-                   COUNT(DISTINCT CASE WHEN f.lead_status IN ('Visit Completed', 'Visited') OR f.follow_up_type IN ('visit','Face To Face') THEN f.lead_id END) AS visits_done,
-                   COUNT(DISTINCT CASE WHEN f.next_action = 'site visit' THEN f.lead_id END) AS visits_planned
+                   COUNT(DISTINCT CASE WHEN f.visit_status = 'Conducted' OR f.lead_status IN ('Visit Completed', 'Visited') OR f.follow_up_type IN ('visit','Face To Face') THEN f.lead_id END) AS visits_done,
+                   COUNT(DISTINCT CASE WHEN f.next_action = 'site visit' OR f.visit_status = 'Scheduled' THEN f.lead_id END) AS visits_planned,
+                   SUM(CASE WHEN f.call_outcome = 'Connected' THEN 1 ELSE 0 END) AS connected_calls,
+                   SUM(CASE WHEN f.call_outcome = 'Connected' THEN COALESCE(f.talk_time_seconds, 0) ELSE 0 END) AS talk_time_seconds,
+                   COUNT(DISTINCT CASE WHEN f.visit_status = 'Conducted' AND f.visit_type = 'Self Visit' THEN COALESCE(f.visit_code, CONCAT('id-', f.id)) END) AS self_visits_done,
+                   COUNT(DISTINCT CASE WHEN f.visit_status = 'Conducted' AND f.visit_type = 'Collaboration Visit' THEN COALESCE(f.visit_code, CONCAT('id-', f.id)) END) AS collab_visits_done,
+                   SUM(CASE WHEN f.presentation_status = 'Conducted' THEN 1 ELSE 0 END) AS online_pres_conducted,
+                   SUM(CASE WHEN f.presentation_offered = 'Yes' THEN 1 ELSE 0 END) AS online_pres_offered
             FROM lead_follow_ups f
             JOIN leads l ON l.id = f.lead_id AND l.deleted_at IS NULL
             WHERE f.deleted_at IS NULL $dateSqlF $projJoin
@@ -827,6 +833,12 @@ class SalesPerformanceService
             $add($uid, 'leads_followed', (int) $r['leads_followed']);
             $add($uid, 'visits_done', (int) $r['visits_done']);
             $add($uid, 'visits_planned', (int) $r['visits_planned']);
+            $add($uid, 'connected_calls', (int) $r['connected_calls']);
+            $add($uid, 'talk_time_seconds', (int) $r['talk_time_seconds']);
+            $add($uid, 'self_visits_done', (int) $r['self_visits_done']);
+            $add($uid, 'collab_visits_done', (int) $r['collab_visits_done']);
+            $add($uid, 'online_pres_conducted', (int) $r['online_pres_conducted']);
+            $add($uid, 'online_pres_offered', (int) $r['online_pres_offered']);
         }
 
         // Daily follow-up trend (for overview sparkline)
@@ -1213,6 +1225,8 @@ class SalesPerformanceService
             'assigned_leads' => 0, 'uncontacted' => 0, 'no_response' => 0, 'invalid_numbers' => 0,
             'contacted_24h' => 0, 'response_samples' => 0,
             'follow_ups' => 0, 'leads_followed' => 0, 'visits_done' => 0, 'visits_planned' => 0,
+            'connected_calls' => 0, 'talk_time_seconds' => 0, 'self_visits_done' => 0, 'collab_visits_done' => 0,
+            'online_pres_conducted' => 0, 'online_pres_offered' => 0,
             'bookings' => 0, 'booking_value' => 0.0, 'confirmed_sales' => 0, 'confirmed_value' => 0.0,
             'collection' => 0.0, 'collection_gross' => 0.0, 'collection_new' => 0.0, 'collection_prev' => 0.0, 'onboarded' => 0,
             'flat_value' => 0.0, 'land_share_value' => 0.0, 'booking_cashin_total' => 0.0, 'booking_cashin_count' => 0, 'booking_cashin_verified' => 0.0, 'booking_verified_trx_count' => 0,
@@ -1241,6 +1255,7 @@ class SalesPerformanceService
         $m['median_response_hours'] = $this->median($responseMinutes);
         $m['target_achievement'] = $m['target_bookings'] > 0 ? round($m['bookings'] / $m['target_bookings'] * 100, 1) : null;
         $m['visit_target_achievement'] = $m['target_visits'] > 0 ? round($m['visits_done'] / $m['target_visits'] * 100, 1) : null;
+        $m['avg_talk_time_seconds'] = ($m['connected_calls'] ?? 0) > 0 ? (int) round(($m['talk_time_seconds'] ?? 0) / $m['connected_calls']) : 0;
         return $m;
     }
 
@@ -1698,7 +1713,7 @@ class SalesPerformanceService
                                 OR EXISTS (
                                     SELECT 1 FROM lead_follow_ups f
                                     WHERE f.lead_id = l.id AND f.deleted_at IS NULL
-                                      AND (f.lead_status = 'No Response' OR f.follow_up_type IN ('Number Off', 'Wrong Number', 'Invalid Number') OR LOWER(f.follow_up_type) LIKE '%wrong%' OR LOWER(f.follow_up_type) LIKE '%invalid%' OR LOWER(f.follow_up_type) LIKE '%number off%' OR LOWER(f.lead_status) LIKE '%no response%')
+                                      AND (f.lead_status = 'No Response' OR f.call_outcome IN ('No Response', 'Number Off / Switched Off', 'Wrong Number') OR f.follow_up_type IN ('Number Off', 'Wrong Number', 'Invalid Number') OR LOWER(f.follow_up_type) LIKE '%wrong%' OR LOWER(f.follow_up_type) LIKE '%invalid%' OR LOWER(f.follow_up_type) LIKE '%number off%' OR LOWER(f.lead_status) LIKE '%no response%')
                                 )
                             )"
             ],
@@ -1735,7 +1750,7 @@ class SalesPerformanceService
                             AND (
                                 l.lead_type IN ('Visit Scheduled', 'Visit Completed', 'Sold', 'Will Visit', 'Visited')
                                 OR LOWER(COALESCE(l.last_lead_action,'')) IN ('visited', 'booked')
-                                OR EXISTS (SELECT 1 FROM lead_follow_ups f WHERE f.lead_id = l.id AND f.deleted_at IS NULL AND (f.next_action = 'site visit' OR f.lead_status IN ('Visit Scheduled', 'Visit Completed', 'Will Visit', 'Visited')))
+                                OR EXISTS (SELECT 1 FROM lead_follow_ups f WHERE f.lead_id = l.id AND f.deleted_at IS NULL AND (f.next_action = 'site visit' OR f.visit_status = 'Scheduled' OR f.lead_status IN ('Visit Scheduled', 'Visit Completed', 'Will Visit', 'Visited')))
                                 OR EXISTS (SELECT 1 FROM lead_bookings b WHERE b.lead_id = l.id AND b.deleted_at IS NULL AND b.booking_status IN ('booked','completed'))
                             )"
             ],
@@ -1751,7 +1766,7 @@ class SalesPerformanceService
                             AND (
                                 l.lead_type IN ('Visit Completed', 'Visited')
                                 OR LOWER(COALESCE(l.last_lead_action,'')) IN ('visited', 'booked')
-                                OR EXISTS (SELECT 1 FROM lead_follow_ups f WHERE f.lead_id = l.id AND f.deleted_at IS NULL AND (f.lead_status IN ('Visit Completed', 'Visited') OR f.follow_up_type IN ('visit','Face To Face')))
+                                OR EXISTS (SELECT 1 FROM lead_follow_ups f WHERE f.lead_id = l.id AND f.deleted_at IS NULL AND (f.visit_status = 'Conducted' OR f.lead_status IN ('Visit Completed', 'Visited') OR f.follow_up_type IN ('visit','Face To Face')))
                                 OR EXISTS (SELECT 1 FROM lead_bookings b WHERE b.lead_id = l.id AND b.deleted_at IS NULL AND b.booking_status IN ('booked','completed'))
                             )"
             ],
@@ -1962,11 +1977,11 @@ class SalesPerformanceService
                 'description' => 'Site visits conducted and logged in the selected period.',
                 'sql' => "SELECT f.id AS ref_id, f.lead_id, COALESCE(NULLIF(l.full_name,''), NULLIF(l.lead_name,''), CONCAT('Lead #', l.id)) AS lead_name,
                                  COALESCE(NULLIF(l.phone,''), l.phone_number) AS phone, f.created_by AS owner_id, l.team_id AS lead_team_id,
-                                 CONCAT('Site Visit Completed · ', SUBSTRING(COALESCE(f.discussion_note, ''), 1, 40)) AS info,
+                                 CONCAT(COALESCE(CONCAT(f.visit_code, ' · '), ''), COALESCE(CONCAT(f.visit_type, ' · '), ''), 'Site Visit Completed · ', SUBSTRING(COALESCE(f.discussion_note, ''), 1, 40)) AS info,
                                  f.created_at AS event_date, 'Visited' AS status_badge
                           FROM lead_follow_ups f
                           JOIN leads l ON l.id = f.lead_id AND l.deleted_at IS NULL
-                          WHERE f.deleted_at IS NULL AND (f.lead_status IN ('Visit Completed', 'Visited') OR f.follow_up_type IN ('visit','Face To Face'))
+                          WHERE f.deleted_at IS NULL AND (f.visit_status = 'Conducted' OR f.lead_status IN ('Visit Completed', 'Visited') OR f.follow_up_type IN ('visit','Face To Face'))
                             $dateSqlF $projF $scopeF"
             ],
         ];

@@ -13,6 +13,7 @@ return [
     // =========================================================================
     'lead-lists' => ['controller' => 'LeadController', 'method' => 'index'],
     'leads-ajax-data' => ['controller' => 'LeadController', 'method' => 'getLeadsAjax'],
+    'lead-history-ajax/(\d+)' => ['controller' => 'LeadController', 'method' => 'getLeadHistoryAjax'],
     'leads-export-excel' => ['controller' => 'LeadController', 'method' => 'exportExcel'],
     'leads-ajax-debug' => ['controller' => 'LeadController', 'method' => 'debugLeadsAjax'],
     'create-lead' => ['controller' => 'LeadController', 'method' => 'create'],
