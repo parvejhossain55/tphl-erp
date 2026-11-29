@@ -3923,12 +3923,14 @@ public function viewPaymentInvoice($paymentId = null)
         }));
 
         if (count($batchPayments) > 1) {
-            // Only auto-merge if all payments in the batch share the same payment_type (e.g. split bulk EMI),
-            // or if batch receipt is explicitly requested via &batch=1.
-            // For distinct payment types (e.g. Booking Money vs Registration Money), keep individual receipt.
+            // Auto-merge if:
+            // 1. All share the same payment_type (e.g. split bulk EMI or multiple booking payments),
+            // 2. Or all payments in this transaction batch are verified by Accounts,
+            // 3. Or batch receipt is explicitly requested via &batch=1.
             $types = array_unique(array_filter(array_map(fn($p) => $p['payment_type'] ?? '', $batchPayments)));
-            $isAllEmi = count($types) === 1 && in_array(reset($types), ['emi', 'emi_due_settlement']);
-            if ($isAllEmi || !empty($_GET['batch'])) {
+            $isSingleType = count($types) === 1;
+            $isAllVerified = !empty($batchPayments) && count(array_filter($batchPayments, fn($p) => strtolower(trim($p['verification_status'] ?? '')) === 'verified')) === count($batchPayments);
+            if ($isSingleType || $isAllVerified || !empty($_GET['batch'])) {
                 $payments = $batchPayments;
             }
         }
@@ -4022,9 +4024,11 @@ public function verifyPublicReceipt($paymentId = null)
                         return !$isTrashed && !$isRejected;
                     }));
                     if (count($batchPayments) > 1) {
+                        $forceSingle = !empty($_GET['single']) || !empty($_GET['individual']);
                         $types = array_unique(array_filter(array_map(fn($p) => $p['payment_type'] ?? '', $batchPayments)));
-                        $isAllEmi = count($types) === 1 && in_array(reset($types), ['emi', 'emi_due_settlement']);
-                        if ($isAllEmi || !empty($_GET['batch'])) {
+                        $isSingleType = count($types) === 1;
+                        $isAllVerified = !empty($batchPayments) && count(array_filter($batchPayments, fn($p) => strtolower(trim($p['verification_status'] ?? '')) === 'verified')) === count($batchPayments);
+                        if (!$forceSingle && ($isSingleType || $isAllVerified || !empty($_GET['batch']))) {
                             $payments = $batchPayments;
                         } else {
                             $payments = [$singlePay];
@@ -4095,9 +4099,11 @@ public function downloadPublicReceiptPdf($paymentId = null)
                         return !$isTrashed && !$isRejected;
                     }));
                     if (count($batchPayments) > 1) {
+                        $forceSingle = !empty($_GET['single']) || !empty($_GET['individual']);
                         $types = array_unique(array_filter(array_map(fn($p) => $p['payment_type'] ?? '', $batchPayments)));
-                        $isAllEmi = count($types) === 1 && in_array(reset($types), ['emi', 'emi_due_settlement']);
-                        if ($isAllEmi || !empty($_GET['batch'])) {
+                        $isSingleType = count($types) === 1;
+                        $isAllVerified = !empty($batchPayments) && count(array_filter($batchPayments, fn($p) => strtolower(trim($p['verification_status'] ?? '')) === 'verified')) === count($batchPayments);
+                        if (!$forceSingle && ($isSingleType || $isAllVerified || !empty($_GET['batch']))) {
                             $payments = $batchPayments;
                         } else {
                             $payments = [$singlePay];
