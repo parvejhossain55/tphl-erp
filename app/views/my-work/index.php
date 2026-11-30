@@ -2800,9 +2800,11 @@ $todayDateFormatted = date('j F');
                                     <td style="text-align: right;">
                                         <div class="mw-actions-group">
                                             <?php if ((int)$t['assigned_by'] === (int)$userId): ?>
-                                                <button type="button" class="mw-action-btn edit" onclick="openEditTaskDrawer(<?= $taskId ?>, event)" title="Edit task">
-                                                    <i class="fa-solid fa-pen"></i>
-                                                </button>
+                                                <?php if (($t['status'] ?? '') !== 'completed'): ?>
+                                                    <button type="button" class="mw-action-btn edit" onclick="openEditTaskDrawer(<?= $taskId ?>, event)" title="Edit task">
+                                                        <i class="fa-solid fa-pen"></i>
+                                                    </button>
+                                                <?php endif; ?>
                                                 <button type="button" class="mw-action-btn delete" onclick="deleteMyWorkTask(<?= $taskId ?>, this)" title="Delete task">
                                                     <i class="fa-solid fa-trash-can"></i>
                                                 </button>
@@ -3305,6 +3307,26 @@ $todayDateFormatted = date('j F');
         <button type="button" class="mw-confirm-btn cancel" id="btnCancelExtension">Cancel</button>
         <button type="button" class="mw-confirm-btn" id="btnSubmitExtension" style="background: #087F5B; color: #FFFFFF;">
             <i class="fa-solid fa-paper-plane me-1"></i> Submit Request
+        </button>
+    </div>
+</div>
+
+<!-- Submit for Approval (Optional Approval Note) Modal -->
+<div class="mw-confirm-backdrop" id="mwApprovalNoteModalBackdrop"></div>
+<div class="mw-confirm-modal" id="mwApprovalNoteModal" role="dialog" aria-modal="true" aria-hidden="true" style="max-width: 440px;">
+    <div class="mw-confirm-icon" style="background: #E9F5EF; color: #087F5B;">
+        <i class="fa-solid fa-paper-plane"></i>
+    </div>
+    <h3 class="mw-confirm-title" style="margin-bottom: 4px;">Submit for Approval</h3>
+    <p class="mw-confirm-desc" style="margin-bottom: 14px;">Forward this task to the Approver for final approval. You may add an optional approval note below.</p>
+    <div style="text-align: left; margin-bottom: 16px;">
+        <label class="mw-form-label">Approval Note <span style="font-weight: 400; color: #65776F;">(Optional)</span></label>
+        <textarea id="mwApprovalNoteInput" class="mw-form-textarea" rows="3" placeholder="Write an optional approval note..."></textarea>
+    </div>
+    <div class="mw-confirm-actions">
+        <button type="button" class="mw-confirm-btn cancel" id="btnCancelApprovalNoteModal">Cancel</button>
+        <button type="button" class="mw-confirm-btn" id="btnSubmitApprovalNoteModal" style="background: #087F5B; color: #FFFFFF;">
+            <i class="fa-solid fa-paper-plane me-1"></i> Submit
         </button>
     </div>
 </div>
@@ -4059,6 +4081,23 @@ document.addEventListener('DOMContentLoaded', function () {
             const editIdInput = document.getElementById('drawerEditTaskId');
             const isSelf = !isEdit && (arguments[1] === 'self');
 
+            if (!isEdit && !isSelf && typeof isCurrentUserDeptHead !== 'undefined' && isCurrentUserDeptHead) {
+                const curUid = '<?= (int)$userId ?>';
+                const boxAssignedTo = document.getElementById('taskAssignedToSelect');
+                if (boxAssignedTo) {
+                    boxAssignedTo.querySelectorAll('input[type=radio]').forEach(r => { r.checked = false; });
+                    if (boxAssignedTo._refresh) boxAssignedTo._refresh();
+                }
+                const boxApprover = document.getElementById('taskApproverSelect');
+                if (boxApprover) {
+                    boxApprover.querySelectorAll('input[type=radio]').forEach(r => {
+                        r.checked = (String(r.value) === curUid);
+                    });
+                    if (boxApprover._refresh) boxApprover._refresh();
+                }
+                if (typeof updateNoticeBox === 'function') updateNoticeBox();
+            }
+
             const colTaskOwner = document.getElementById('colTaskOwner');
             const colAssignedTo = document.getElementById('colAssignedTo');
             const colWorkingHour = document.getElementById('colWorkingHour');
@@ -4383,6 +4422,16 @@ document.addEventListener('DOMContentLoaded', function () {
     function renderTaskDetail(t) {
         currentDetailTaskId = t.id;
         const isReviewerView = Boolean(!t.is_completed && (t.can_approve || t.can_submit_for_approval));
+        const approvalNoteHtml = (t.approval_note && String(t.approval_note).trim()) ? `
+            <div class="mw-td-sec" style="border-bottom:none; margin-top: 12px;">
+                <div style="background:#F0FDF4; border:1px solid #BBF7D0; border-radius:10px; padding:12px 14px;">
+                    <div style="display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; color:#087F5B; margin-bottom:6px;">
+                        <i class="fa-solid fa-file-signature"></i>
+                        <span>Reviewer Approval Note</span>
+                    </div>
+                    <div style="font-size:13px; color:#1E293B; line-height:1.55; white-space:pre-wrap;">${tdEsc(String(t.approval_note).trim())}</div>
+                </div>
+            </div>` : '';
         const remindBtnHtml = (t.is_owner && !t.is_completed)
             ? `<button type="button" class="mw-td-remind-btn" id="btnSendTaskReminder" title="Send email reminder to Assignee, Collaborators, Reviewer & CC">
                 <i class="fa-regular fa-bell"></i> Remind
@@ -4635,8 +4684,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 ${pendingExtHtml}
 
-                <!-- Review note input -->
-                ${!t.is_review_approved ? `
+                <!-- Review note input (Reviewer only) -->
+                ${(!t.is_review_approved && t.can_submit_for_approval) ? `
                 <div class="mw-td-sec" style="border-bottom:none;">
                     <div class="mw-rev-note-head">
                         <span class="mw-rev-note-label">Review note</span>
@@ -4650,6 +4699,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         </button>` : ''}
                     </div>
                 </div>` : ''}
+                ${approvalNoteHtml}
                 </div>
 
                 <div data-td-pane="1" style="display:none;">
@@ -4742,35 +4792,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (btnSubmitApproval) {
                         btnSubmitApproval.addEventListener('click', function() {
                             const feedbackEl = document.getElementById('mwReviewFeedbackInput');
-                            const note = feedbackEl ? feedbackEl.value.trim() : '';
-
-                            this.disabled = true;
-                            this.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Submitting...';
-
-                            const fd = new FormData();
-                            fd.append('review_action', 'submit_for_approval');
-                            if (note) fd.append('review_note', note);
-
-                            fetch(`${baseUrl}/my-work/reviewer-action/${t.id}`, {
-                                method: 'POST',
-                                headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                                body: fd
-                            })
-                            .then(r => r.json())
-                            .then(data => {
-                                if (data.status === 'success') {
-                                    showMwToast(data.message || 'Submitted to Approver for approval.', 'success');
-                                    closeTaskDetail();
-                                    fetchWorkspaceData();
-                                } else {
-                                    showMwToast(data.message || 'Failed to submit for approval.', 'error');
-                                }
-                            })
-                            .catch(() => showMwToast('Network error occurred.', 'error'))
-                            .finally(() => {
-                                this.disabled = false;
-                                this.innerHTML = '<i class="fa-solid fa-paper-plane me-1"></i> Submit for approval';
-                            });
+                            const prefillNote = feedbackEl ? feedbackEl.value.trim() : '';
+                            openApprovalNoteModal(t.id, prefillNote);
                         });
                     }
 
@@ -4860,7 +4883,7 @@ document.addEventListener('DOMContentLoaded', function () {
             tdNote.innerText = t.is_review_approved
                 ? `This task has been approved and completed.`
                 : (t.can_approve
-                    ? `Approve completes the task. Request changes returns it to In progress with your review note. ${ownerName} remains the task owner.`
+                    ? `Approve completes the task. ${ownerName} remains the task owner.`
                     : `Submit for approval forwards this task to the Approver (Department Head). Request changes returns it to In progress with your review note.`);
             return;
         }
@@ -5132,6 +5155,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     ${commentBoxHtml}
                     ${ownerFeedbackHtml}
                 </div>
+                ${approvalNoteHtml}
             </div>
             <div data-td-pane="1" style="display:none;">
                 <div class="mw-td-sec">
@@ -5937,6 +5961,73 @@ document.addEventListener('DOMContentLoaded', function () {
     if (btnCancelExt) btnCancelExt.addEventListener('click', closeExtensionModal);
     if (extBackdrop) extBackdrop.addEventListener('click', closeExtensionModal);
 
+    // Submit for Approval (Optional Approval Note) Modal Logic
+    const approvalNoteModal = document.getElementById('mwApprovalNoteModal');
+    const approvalNoteBackdrop = document.getElementById('mwApprovalNoteModalBackdrop');
+    const approvalNoteInput = document.getElementById('mwApprovalNoteInput');
+    const btnCancelApprovalNoteModal = document.getElementById('btnCancelApprovalNoteModal');
+    const btnSubmitApprovalNoteModal = document.getElementById('btnSubmitApprovalNoteModal');
+    let approvalNoteTaskId = null;
+
+    function openApprovalNoteModal(taskId, prefillNote = '') {
+        if (!approvalNoteModal || !approvalNoteBackdrop) return;
+        approvalNoteTaskId = taskId;
+        if (approvalNoteInput) {
+            approvalNoteInput.value = prefillNote || '';
+        }
+        approvalNoteModal.classList.add('show');
+        approvalNoteBackdrop.classList.add('show');
+        if (approvalNoteInput) {
+            setTimeout(() => approvalNoteInput.focus(), 60);
+        }
+    }
+
+    function closeApprovalNoteModal() {
+        if (approvalNoteModal) approvalNoteModal.classList.remove('show');
+        if (approvalNoteBackdrop) approvalNoteBackdrop.classList.remove('show');
+        approvalNoteTaskId = null;
+    }
+
+    if (btnCancelApprovalNoteModal) btnCancelApprovalNoteModal.addEventListener('click', closeApprovalNoteModal);
+    if (approvalNoteBackdrop) approvalNoteBackdrop.addEventListener('click', closeApprovalNoteModal);
+
+    if (btnSubmitApprovalNoteModal) {
+        btnSubmitApprovalNoteModal.addEventListener('click', function() {
+            if (!approvalNoteTaskId) return;
+            const taskId = approvalNoteTaskId;
+            const note = approvalNoteInput ? approvalNoteInput.value.trim() : '';
+
+            this.disabled = true;
+            this.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Submitting...';
+
+            const fd = new FormData();
+            fd.append('review_action', 'submit_for_approval');
+            if (note) fd.append('review_note', note);
+
+            fetch(`${baseUrl}/my-work/reviewer-action/${taskId}`, {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: fd
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    showMwToast(data.message || 'Submitted to Approver for approval.', 'success');
+                    closeApprovalNoteModal();
+                    closeTaskDetail();
+                    fetchWorkspaceData();
+                } else {
+                    showMwToast(data.message || 'Failed to submit for approval.', 'error');
+                }
+            })
+            .catch(() => showMwToast('Network error occurred.', 'error'))
+            .finally(() => {
+                this.disabled = false;
+                this.innerHTML = '<i class="fa-solid fa-paper-plane me-1"></i> Submit';
+            });
+        });
+    }
+
     if (btnSubmitExt) {
         btnSubmitExt.addEventListener('click', function() {
             if (!extTaskId) return;
@@ -6258,7 +6349,14 @@ document.addEventListener('DOMContentLoaded', function () {
                     return;
                 }
             }
-            const ownerVal = mwPicked('taskAssignedToSelect').value || '<?= (int)$userId ?>';
+            const colAssignedToEl = document.getElementById('colAssignedTo');
+            const isAssigneeVisible = !!(colAssignedToEl && colAssignedToEl.style.display !== 'none');
+            const pickedOwnerVal = mwPicked('taskAssignedToSelect').value;
+            if (isAssigneeVisible && !pickedOwnerVal) {
+                showMwToast('Please select an Assignee.', 'error');
+                return;
+            }
+            const ownerVal = pickedOwnerVal || '<?= (int)$userId ?>';
             const approverVal = mwPicked('taskApproverSelect').value;
             if (!approverVal && !isCurrentUserDeptHead) {
                 showMwToast('Approver is required. Only Department Heads can leave Approver blank.', 'error');
