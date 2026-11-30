@@ -260,6 +260,11 @@ class TaskController extends Controller
     public function edit($id)
     {
         $task = $this->taskModel->find($id);
+        if ($task && ($task['status'] ?? '') === 'completed') {
+            if (function_exists('setError')) setError("Completed tasks cannot be edited.");
+            header("Location: {$GLOBALS['base_url']}/task-lists");
+            exit;
+        }
         $users = $this->userModel->getAll();
 
         $this->view("tasks/edit-task", [
@@ -273,6 +278,12 @@ class TaskController extends Controller
 
     public function update($id)
     {
+        $existingTask = $this->taskModel->find($id);
+        if ($existingTask && ($existingTask['status'] ?? '') === 'completed') {
+            if (function_exists('setError')) setError("Completed tasks cannot be edited.");
+            header("Location: {$GLOBALS['base_url']}/task-lists");
+            exit;
+        }
         $mentionUserIds = !empty($_POST['mention_user_ids']) && is_array($_POST['mention_user_ids']) 
             ? array_values(array_filter(array_map('intval', $_POST['mention_user_ids']))) 
             : [];

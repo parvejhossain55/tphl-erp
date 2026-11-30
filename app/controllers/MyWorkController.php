@@ -1028,10 +1028,13 @@ class MyWorkController extends Controller
             $isOwner = ((int)$t['assigned_by'] === (int)$userId);
             $actionButtonsHtml = '';
             if ($isOwner) {
-                $actionButtonsHtml = "
+                $editBtnHtml = !$isCompleted ? "
                     <button type=\"button\" class=\"mw-action-btn edit\" onclick=\"openEditTaskDrawer({$taskId}, event)\" title=\"Edit task\">
                         <i class=\"fa-solid fa-pen\"></i>
                     </button>
+                " : '';
+                $actionButtonsHtml = "
+                    {$editBtnHtml}
                     <button type=\"button\" class=\"mw-action-btn delete\" onclick=\"deleteMyWorkTask({$taskId}, this)\" title=\"Delete task\">
                         <i class=\"fa-solid fa-trash-can\"></i>
                     </button>
@@ -1913,7 +1916,7 @@ class MyWorkController extends Controller
         $isApprover = $this->isApproverForTask($t, $userId);
         $canApprove = (!$isCompleted && !$isReviewApproved && $isApprover && $approvalStatus === 'pending_approval');
         $canSubmitForApproval = (!$isCompleted && $isReviewer && $approvalStatus === 'in_review');
-        $canRequestChanges = (!$isCompleted && ($canApprove || $canSubmitForApproval));
+        $canRequestChanges = (!$isCompleted && $canSubmitForApproval);
         $canAddReviewNote = ($isApprover || $isReviewer);
         $canGiveFeedback = ($isCompleted && (int)$t['user_id'] !== $userId && $isApprover);
 
@@ -1968,6 +1971,7 @@ class MyWorkController extends Controller
                 'checklist' => $checklistItems,
                 'activities' => $activities,
                 'remarks' => $t['remarks'],
+                'approval_note' => $t['approval_note'] ?? '',
                 'department' => $t['department_name'] ?: 'General',
                 'submission_time' => !empty($t['updated_at']) ? date('j M Y · g:i A', strtotime($t['updated_at'])) : date('j M Y · g:i A', strtotime($t['created_at'])),
                 'current_user_id' => $userId,
@@ -2007,6 +2011,11 @@ class MyWorkController extends Controller
 
         if (!$t) {
             echo json_encode(['status' => 'error', 'message' => 'Task not found.']);
+            exit;
+        }
+
+        if (($t['status'] ?? '') === 'completed') {
+            echo json_encode(['status' => 'error', 'message' => 'Completed tasks cannot be edited.']);
             exit;
         }
 
@@ -2103,6 +2112,17 @@ class MyWorkController extends Controller
                 exit;
             }
             if (function_exists('setError')) setError("Task not found.");
+            header("Location: " . ($GLOBALS['base_url'] ?? '') . "/my-work-dashboard");
+            exit;
+        }
+
+        if (($existingTask['status'] ?? '') === 'completed') {
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                echo json_encode(['status' => 'error', 'message' => 'Completed tasks cannot be edited.']);
+                exit;
+            }
+            if (function_exists('setError')) setError("Completed tasks cannot be edited.");
             header("Location: " . ($GLOBALS['base_url'] ?? '') . "/my-work-dashboard");
             exit;
         }
@@ -2711,11 +2731,7 @@ class MyWorkController extends Controller
                 exit;
             }
             $reviewerName = $_SESSION['user']['full_name'] ?? 'Reviewer';
-            $newRemarks = $task['remarks'] ?? null;
-            if ($note !== '') {
-                $datedNote = "[" . date('d M Y, h:i A') . "] Review Note (" . $reviewerName . "): " . $note;
-                $newRemarks = !empty($newRemarks) ? $newRemarks . "\n\n" . $datedNote : $datedNote;
-            }
+            $approvalNoteParam = ($note !== '') ? $note : null;
 
             // Resolve Approver (for legacy tasks with approver_id IS NULL, backfill from creator's or assignee's Dept Head)
             $approverId = !empty($task['approver_id']) ? (int)$task['approver_id'] : 0;
@@ -2727,8 +2743,8 @@ class MyWorkController extends Controller
             }
             $approverIdParam = $approverId > 0 ? $approverId : null;
 
-            $stmt = $this->db->prepare("UPDATE tasks SET status = 'in_progress', progress = 90, approval_status = 'pending_approval', approver_id = COALESCE(approver_id, ?), remarks = ?, updated_at = NOW() WHERE id = ?");
-            $stmt->bind_param("isi", $approverIdParam, $newRemarks, $id);
+            $stmt = $this->db->prepare("UPDATE tasks SET status = 'in_progress', progress = 90, approval_status = 'pending_approval', approver_id = COALESCE(approver_id, ?), approval_note = ?, updated_at = NOW() WHERE id = ?");
+            $stmt->bind_param("isi", $approverIdParam, $approvalNoteParam, $id);
             if ($stmt->execute()) {
                 $stmt->close();
                 $actMsg = "Reviewer / SQA submitted for approval." . ($note !== '' ? " Note: \"{$note}\"" : "");
@@ -2799,7 +2815,7 @@ class MyWorkController extends Controller
                 exit;
             }
         } elseif ($action === 'request_changes') {
-            $canReqNow = ($isReviewer && $currentApprovalStatus === 'in_review') || ($isApprover && $currentApprovalStatus === 'pending_approval');
+            $canReqNow = ($isReviewer && $currentApprovalStatus === 'in_review');
             if (!$canReqNow) {
                 echo json_encode(['status' => 'error', 'message' => 'You cannot request changes on this task in its current stage.']);
                 exit;

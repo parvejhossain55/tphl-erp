@@ -1190,6 +1190,13 @@ class MealTrackerController extends Controller
             return ['success' => false, 'message' => 'Meal Project not found.'];
         }
 
+        // Force real-time attendance & opt-out sync when viewing today's active meal report
+        $todayDhaka = date('Y-m-d');
+        if ($date === $todayDhaka && !empty($project['from_date']) && !empty($project['to_date'])
+            && $date >= $project['from_date'] && $date <= $project['to_date']) {
+            $this->mealRecordModel->syncAttendanceWithMealRecords($projectId, null, true);
+        }
+
         $this->employeeModel->ensureOfficeBranchSchema();
 
         $branchesMap = [];
@@ -1211,7 +1218,7 @@ class MealTrackerController extends Controller
         // Active employees with meal consumed (is_consumed = 1) on the selected date
         $empSql = "
             SELECT e.id, e.employee_id, e.full_name,
-                   COALESCE(NULLIF(mr.office_branch_id, 0), e.office_branch_id, 1) AS branch_id,
+                   COALESCE(NULLIF(e.office_branch_id, 0), NULLIF(mr.office_branch_id, 0), 1) AS branch_id,
                    COALESCE(d.name, '-') AS department_name,
                    COALESCE(des.name, '-') AS designation_name
             FROM meal_records mr

@@ -209,7 +209,9 @@
                   <?php endif; ?>
                   <div class="task__btn mt-auto d-flex justify-content-between align-items-center gap-2">
                       <a class="btn btn-sm btn-outline-theme-border flex-grow-1 text-center" href="<?= $base_url ?>/show-task/<?= $task['id'] ?>">View</a>
-                      <a class="btn btn-sm btn-outline-theme-border flex-grow-1 text-center" href="<?= $base_url ?>/edit-task/<?= $task['id'] ?>">Edit</a>
+                      <?php if (($task['status'] ?? '') !== 'completed'): ?>
+                          <a class="btn btn-sm btn-outline-theme-border flex-grow-1 text-center" href="<?= $base_url ?>/edit-task/<?= $task['id'] ?>">Edit</a>
+                      <?php endif; ?>
                       <a class="btn btn-sm btn-outline-danger px-3 text-center" href="<?= $base_url ?>/delete-task/<?= $task['id'] ?>" onclick="return confirm('Are you sure you want to permanently delete this task from everywhere?');" title="Delete Task">
                           <i class="fa-solid fa-trash-can me-1"></i> Delete
                       </a>
