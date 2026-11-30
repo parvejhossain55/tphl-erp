@@ -597,6 +597,13 @@ class TrackerCalculationService
                     
                     $assignedProjects = $employees[$uid]['assigned_project_ids'];
                     $isAssigned = (!empty($assignedProjects) && in_array((int)$row['project_id'], $assignedProjects));
+                    $landShareVal = (float)$row['land_share_val'];
+
+                    if ($isAssigned) {
+                        $employees[$uid]['volume_assigned'] += $landShareVal;
+                    } else {
+                        $employees[$uid]['volume_unassigned'] += $landShareVal;
+                    }
 
                     $unitLabel = trim(($row['floor_no'] ? 'Floor ' . $row['floor_no'] . ', ' : '') . ($row['flat_name'] ?: 'Unit #' . $row['flat_id']));
                     if (empty($unitLabel)) {
@@ -614,9 +621,9 @@ class TrackerCalculationService
                         'client_name' => $row['lead_name'],
                         'client_phone' => $row['lead_phone'] ?: '-',
                         'agreement_value' => (float)$row['agreement_value'],
-                        'land_share_value' => (float)$row['land_share_val'],
+                        'land_share_value' => $landShareVal,
                         'collected_amount' => 0.0,
-                        'effective_volume' => 0.0,
+                        'effective_volume' => $landShareVal,
                         'is_assigned' => $isAssigned
                     ];
                     $bookingUnitIndex[(int)$row['booking_id']] = ['uid' => $uid, 'idx' => $idx];
@@ -624,7 +631,7 @@ class TrackerCalculationService
             }
         }
 
-        // 3.1 Cycle Collections & Volume Achievement (Strictly bookings & payments within this cycle; any project & any payment type)
+        // 3.1 Cycle Collections (Strictly bookings & payments within this cycle; any project & any payment type)
         $collQ = "
             SELECT pay.id as payment_id, pay.booking_id, pay.amount, 
                    COALESCE(pay.payment_date, DATE(pay.created_at)) as payment_date,
@@ -665,20 +672,10 @@ class TrackerCalculationService
                         $employees[$uid]['pending_collection'] += $amt;
                     }
 
-                    // Achievement volume follows actual cycle collection (split by assigned vs unassigned project)
-                    $assignedProjects = $employees[$uid]['assigned_project_ids'];
-                    $isAssigned = (!empty($assignedProjects) && in_array((int)$row['project_id'], $assignedProjects));
-                    if ($isAssigned) {
-                        $employees[$uid]['volume_assigned'] += $amt;
-                    } else {
-                        $employees[$uid]['volume_unassigned'] += $amt;
-                    }
-
                     $bkId = (int)$row['booking_id'];
                     if (isset($bookingUnitIndex[$bkId]) && $bookingUnitIndex[$bkId]['uid'] === $uid) {
                         $uIdx = $bookingUnitIndex[$bkId]['idx'];
                         $employees[$uid]['sold_units_details'][$uIdx]['collected_amount'] += $amt;
-                        $employees[$uid]['sold_units_details'][$uIdx]['effective_volume'] += $amt;
                     }
 
                     $unitLabel = trim(($row['floor_no'] ? 'Floor ' . $row['floor_no'] . ', ' : '') . ($row['flat_name'] ?: 'Unit #' . $row['flat_id']));
@@ -1589,7 +1586,6 @@ class TrackerCalculationService
               AND b.booking_date BETWEEN DATE('$start') AND DATE('$end')
               AND COALESCE(NULLIF(b.sales_by_id, 0), NULLIF(b.created_by, 0), NULLIF(l.assigned_id, 0)) IN ($userIds)
         ";
-        $dailyBookingIndex = [];
         $bkRes = $this->db->query($bkQ);
         if ($bkRes) {
             while ($row = $bkRes->fetch_assoc()) {
@@ -1598,13 +1594,19 @@ class TrackerCalculationService
                     $employees[$uid]['units_sold']++;
                     $assignedProjects = $employees[$uid]['assigned_project_ids'];
                     $isAssigned = (!empty($assignedProjects) && in_array((int)$row['project_id'], $assignedProjects));
+                    $landShareVal = (float)$row['land_share_val'];
+
+                    if ($isAssigned) {
+                        $employees[$uid]['volume_assigned'] += $landShareVal;
+                    } else {
+                        $employees[$uid]['volume_unassigned'] += $landShareVal;
+                    }
 
                     $unitLabel = trim(($row['floor_no'] ? 'Floor ' . $row['floor_no'] . ', ' : '') . ($row['flat_name'] ?: 'Unit #' . $row['flat_id']));
                     if (empty($unitLabel)) {
                         $unitLabel = 'Unit #' . $row['flat_id'];
                     }
 
-                    $idx = count($employees[$uid]['sold_units_details']);
                     $employees[$uid]['sold_units_details'][] = [
                         'booking_id' => (int)$row['booking_id'],
                         'booking_date' => $row['booking_date'],
@@ -1615,57 +1617,10 @@ class TrackerCalculationService
                         'client_name' => $row['lead_name'],
                         'client_phone' => $row['lead_phone'] ?: '-',
                         'agreement_value' => (float)$row['agreement_value'],
-                        'land_share_value' => (float)$row['land_share_val'],
-                        'collected_amount' => 0.0,
-                        'effective_volume' => 0.0,
+                        'land_share_value' => $landShareVal,
+                        'effective_volume' => $landShareVal,
                         'is_assigned' => $isAssigned
                     ];
-                    $dailyBookingIndex[(int)$row['booking_id']] = ['uid' => $uid, 'idx' => $idx];
-                }
-            }
-        }
-
-        // Daily Cycle Collections (Payments collected today for bookings within the active cycle; any project & any payment type)
-        $cycleRange = $this->getDateRange($year, $month);
-        $cycleStart = $cycleRange['start'];
-        $cycleEnd   = $cycleRange['end'];
-        $dailyCollQ = "
-            SELECT pay.booking_id, pay.amount, b.project_id,
-                   COALESCE(NULLIF(b.sales_by_id, 0), NULLIF(b.created_by, 0), NULLIF(l.assigned_id, 0), NULLIF(pay.created_by, 0)) AS sales_user_id
-            FROM lead_payments pay
-            JOIN lead_bookings b
-              ON b.id = pay.booking_id
-              AND b.deleted_at IS NULL
-              AND b.booking_status IN ('booked', 'completed')
-              AND b.booking_date BETWEEN DATE('$cycleStart') AND DATE('$cycleEnd')
-            LEFT JOIN leads l ON b.lead_id = l.id
-            WHERE COALESCE(NULLIF(b.sales_by_id, 0), NULLIF(b.created_by, 0), NULLIF(l.assigned_id, 0), NULLIF(pay.created_by, 0)) IN ($userIds)
-              AND COALESCE(pay.payment_date, DATE(pay.created_at)) BETWEEN DATE('$start') AND DATE('$end')
-              AND (pay.is_trashed = 0 OR pay.is_trashed IS NULL)
-              AND (pay.is_emi_discount = 0 OR pay.is_emi_discount IS NULL)
-              AND (pay.verification_status IS NULL OR LOWER(TRIM(pay.verification_status)) != 'rejected')
-              AND pay.amount > 0
-        ";
-        $dailyCollRes = $this->db->query($dailyCollQ);
-        if ($dailyCollRes) {
-            while ($row = $dailyCollRes->fetch_assoc()) {
-                $uid = (int)$row['sales_user_id'];
-                if (isset($employees[$uid])) {
-                    $amt = (float)$row['amount'];
-                    $assignedProjects = $employees[$uid]['assigned_project_ids'];
-                    $isAssigned = (!empty($assignedProjects) && in_array((int)$row['project_id'], $assignedProjects));
-                    if ($isAssigned) {
-                        $employees[$uid]['volume_assigned'] += $amt;
-                    } else {
-                        $employees[$uid]['volume_unassigned'] += $amt;
-                    }
-
-                    $bkId = (int)$row['booking_id'];
-                    if (isset($dailyBookingIndex[$bkId]) && $dailyBookingIndex[$bkId]['uid'] === $uid) {
-                        $uIdx = $dailyBookingIndex[$bkId]['idx'];
-                        $employees[$uid]['sold_units_details'][$uIdx]['collected_amount'] += $amt;
-                        $employees[$uid]['sold_units_details'][$uIdx]['effective_volume'] += $amt;
-                    }
                 }
             }
         }
