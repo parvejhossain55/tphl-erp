@@ -4081,6 +4081,23 @@ document.addEventListener('DOMContentLoaded', function () {
             const editIdInput = document.getElementById('drawerEditTaskId');
             const isSelf = !isEdit && (arguments[1] === 'self');
 
+            if (!isEdit && !isSelf && typeof isCurrentUserDeptHead !== 'undefined' && isCurrentUserDeptHead) {
+                const curUid = '<?= (int)$userId ?>';
+                const boxAssignedTo = document.getElementById('taskAssignedToSelect');
+                if (boxAssignedTo) {
+                    boxAssignedTo.querySelectorAll('input[type=radio]').forEach(r => { r.checked = false; });
+                    if (boxAssignedTo._refresh) boxAssignedTo._refresh();
+                }
+                const boxApprover = document.getElementById('taskApproverSelect');
+                if (boxApprover) {
+                    boxApprover.querySelectorAll('input[type=radio]').forEach(r => {
+                        r.checked = (String(r.value) === curUid);
+                    });
+                    if (boxApprover._refresh) boxApprover._refresh();
+                }
+                if (typeof updateNoticeBox === 'function') updateNoticeBox();
+            }
+
             const colTaskOwner = document.getElementById('colTaskOwner');
             const colAssignedTo = document.getElementById('colAssignedTo');
             const colWorkingHour = document.getElementById('colWorkingHour');
@@ -6332,7 +6349,14 @@ document.addEventListener('DOMContentLoaded', function () {
                     return;
                 }
             }
-            const ownerVal = mwPicked('taskAssignedToSelect').value || '<?= (int)$userId ?>';
+            const colAssignedToEl = document.getElementById('colAssignedTo');
+            const isAssigneeVisible = !!(colAssignedToEl && colAssignedToEl.style.display !== 'none');
+            const pickedOwnerVal = mwPicked('taskAssignedToSelect').value;
+            if (isAssigneeVisible && !pickedOwnerVal) {
+                showMwToast('Please select an Assignee.', 'error');
+                return;
+            }
+            const ownerVal = pickedOwnerVal || '<?= (int)$userId ?>';
             const approverVal = mwPicked('taskApproverSelect').value;
             if (!approverVal && !isCurrentUserDeptHead) {
                 showMwToast('Approver is required. Only Department Heads can leave Approver blank.', 'error');
