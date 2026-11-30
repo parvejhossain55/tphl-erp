@@ -1152,6 +1152,9 @@ WHERE e.id = ?
      */
     public function getTodayMealContext($employeeId, $date = null)
     {
+        $oldTz = date_default_timezone_get();
+        date_default_timezone_set('Asia/Dhaka');
+
         $employeeId = (int)$employeeId;
         $date = $date ? trim($date) : date('Y-m-d');
         $isBefore11 = (date('H:i') < '11:00');
@@ -1160,14 +1163,20 @@ WHERE e.id = ?
         // 1. Employee meal enrollment
         $empSql = "SELECT id, full_name, employee_id, is_meal_deduction, per_meal_percentage, office_branch_id FROM employees WHERE id = ? LIMIT 1";
         $stmt = $this->db->prepare($empSql);
-        if (!$stmt) return null;
+        if (!$stmt) {
+            date_default_timezone_set($oldTz);
+            return null;
+        }
         $stmt->bind_param("i", $employeeId);
         $stmt->execute();
         $res = $stmt->get_result();
         $employee = $res ? $res->fetch_assoc() : null;
         $stmt->close();
 
-        if (!$employee) return null;
+        if (!$employee) {
+            date_default_timezone_set($oldTz);
+            return null;
+        }
 
         $isEnrolled = ((int)($employee['is_meal_deduction'] ?? 0) === 1);
 
@@ -1189,7 +1198,7 @@ WHERE e.id = ?
             $optStmt->close();
         }
 
-        // 3. Attendance for today
+        // 3. Attendance for today (check emp_attendances AND Tipsoi-synced attendances)
         $attSql = "
             SELECT today_status, punch_in_time 
             FROM emp_attendances 
@@ -1210,6 +1219,36 @@ WHERE e.id = ?
             $attStmt->close();
         }
 
+        if (!$isPresent) {
+            $localAttCheck = $this->db->query("SHOW TABLES LIKE 'attendances'");
+            if ($localAttCheck && $localAttCheck->num_rows > 0) {
+                $empCode = trim((string)($employee['employee_id'] ?? ''));
+                $localAttStmt = $this->db->prepare("
+                    SELECT is_present, is_late, first_logged_time
+                    FROM attendances
+                    WHERE attendance_date = ?
+                      AND (employee_id = ? OR (? <> '' AND LOWER(TRIM(office_id)) = LOWER(TRIM(?))))
+                    LIMIT 1
+                ");
+                if ($localAttStmt) {
+                    $localAttStmt->bind_param("siss", $date, $employeeId, $empCode, $empCode);
+                    $localAttStmt->execute();
+                    $localAttRes = $localAttStmt->get_result();
+                    if ($localAttRes && $lar = $localAttRes->fetch_assoc()) {
+                        $firstLog = trim((string)($lar['first_logged_time'] ?? '-'));
+                        $isTipsoiPresent = ((int)($lar['is_present'] ?? 0) === 1)
+                            || ((int)($lar['is_late'] ?? 0) === 1)
+                            || ($firstLog !== '' && $firstLog !== '-');
+                        if ($isTipsoiPresent) {
+                            $isPresent = true;
+                            $todayStatus = ((int)($lar['is_late'] ?? 0) === 1) ? 'Late' : 'Present';
+                        }
+                    }
+                    $localAttStmt->close();
+                }
+            }
+        }
+
         // 4. Effective meal count for today:
         if ($isOptedOut) {
             $mealActive = false;
@@ -1219,8 +1258,8 @@ WHERE e.id = ?
             $mealActive = ($isEnrolled && ($isPresent || $isBefore11));
         }
 
-        // Auto-sync meal record for today if enrolled
-        if ($isEnrolled) {
+        // Auto-sync meal record for today ONLY if enrolled AND present/explicitly opted (never wipe active meals to 0 from page load)
+        if ($isEnrolled && ($isPresent || $isOptedOut || $optStatus === 'opt_in')) {
             try {
                 require_once __DIR__ . '/MealRecord.php';
                 $mealModel = new MealRecord($this->db);
@@ -1229,6 +1268,8 @@ WHERE e.id = ?
                 // Silent catch
             }
         }
+
+        date_default_timezone_set($oldTz);
 
         return [
             'employee_id' => $employeeId,

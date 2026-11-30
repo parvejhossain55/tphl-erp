@@ -229,6 +229,7 @@ class MealRecord extends Model
 
         $projectId = (int)$projectId;
         $branchId = (int)$branchId;
+        $todayDhaka = (new \DateTime('now', new \DateTimeZone('Asia/Dhaka')))->format('Y-m-d');
 
         $stmt = $this->db->prepare("
             INSERT INTO meal_records (meal_project_id, office_branch_id, employee_id, meal_date, is_consumed, is_manual, updated_at)
@@ -246,7 +247,10 @@ class MealRecord extends Model
 
         foreach ($items as $item) {
             $empId = (int)$item['employee_id'];
-            $mealDate = $item['meal_date'];
+            $mealDate = (string)($item['meal_date'] ?? '');
+            if ($mealDate === '' || $mealDate > $todayDhaka) {
+                continue;
+            }
             $isConsumed = (int)$item['is_consumed'];
 
             $stmt->bind_param("iiisi", $projectId, $branchId, $empId, $mealDate, $isConsumed);
@@ -595,7 +599,7 @@ class MealRecord extends Model
      * - If Opted out before 12 PM -> is_consumed = 0
      * - If Absent/no record -> is_consumed = 0
      */
-    public function syncAttendanceWithMealRecords($projectId, $branchId = null, $forceSync = false)
+    public function syncAttendanceWithMealRecords($projectId, $branchId = null, $forceSync = false, $overrideManualToday = false)
     {
         $oldTz = date_default_timezone_get();
         date_default_timezone_set('Asia/Dhaka');
@@ -764,9 +768,9 @@ class MealRecord extends Model
             VALUES (?, ?, ?, ?, ?, 0, NOW())
             ON DUPLICATE KEY UPDATE
                 office_branch_id = VALUES(office_branch_id),
-                is_consumed = IF(is_manual = 1, is_consumed, VALUES(is_consumed)),
-                is_manual = is_manual,
-                updated_at = IF(is_manual = 1, updated_at, NOW())
+                is_consumed = IF(is_manual = 1" . ($overrideManualToday ? " AND meal_date <> ?" : "") . ", is_consumed, VALUES(is_consumed)),
+                is_manual = IF(is_manual = 1" . ($overrideManualToday ? " AND meal_date <> ?" : "") . ", 1, 0),
+                updated_at = IF(is_manual = 1" . ($overrideManualToday ? " AND meal_date <> ?" : "") . ", updated_at, NOW())
         ";
         $uStmt = $this->db->prepare($upsertSql);
         if (!$uStmt) {
@@ -800,7 +804,11 @@ class MealRecord extends Model
                         $presentTickedCount++;
                     }
 
-                    $uStmt->bind_param("iiisi", $projectId, $eId, $bId, $d, $isConsumed);
+                    if ($overrideManualToday) {
+                        $uStmt->bind_param("iiisisss", $projectId, $eId, $bId, $d, $isConsumed, $todayStr, $todayStr, $todayStr);
+                    } else {
+                        $uStmt->bind_param("iiisi", $projectId, $eId, $bId, $d, $isConsumed);
+                    }
                     $uStmt->execute();
                     $syncedCount++;
                 }
