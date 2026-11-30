@@ -828,7 +828,7 @@ class MealTrackerController extends Controller
             exit;
         }
 
-        $res = $this->mealRecordModel->syncAttendanceWithMealRecords($projectId, $branchId, true);
+        $res = $this->mealRecordModel->syncAttendanceWithMealRecords($projectId, $branchId, true, true);
         if (!empty($res['success'])) {
             $this->mealRecordModel->syncLinkedPayrollPayslips($projectId);
         }

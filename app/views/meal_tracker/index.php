@@ -946,6 +946,11 @@ $defaultToDate = date('Y-m-25');
             // Initial calculation on page load
             calculateTotals();
 
+            // Track which checkboxes the user actually modified
+            $(document).on('change', '.meal-checkbox', function() {
+                $(this).attr('data-dirty', '1');
+            });
+
             // Save Meal Records via AJAX
             $('#btnSaveMealGrid').on('click', function() {
                 if (!currentProjectId || !currentBranchId) {
@@ -961,9 +966,9 @@ $defaultToDate = date('Y-m-25');
                 const originalHtml = btn.html();
                 btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1" role="status"></span> Saving...');
 
-                // Collect employee checkboxes (ignore disabled future-date checkboxes)
+                // Collect only modified employee checkboxes (avoid locking untouched cells as is_manual = 1)
                 const records = [];
-                $('.meal-checkbox').each(function() {
+                $('.meal-checkbox[data-dirty="1"]').each(function() {
                     if ($(this).is(':disabled')) return;
                     records.push({
                         employee_id: $(this).data('emp-id'),
@@ -997,6 +1002,7 @@ $defaultToDate = date('Y-m-25');
                 .then(res => {
                     btn.prop('disabled', false).html(originalHtml);
                     if (res.success) {
+                        $('.meal-checkbox[data-dirty="1"]').removeAttr('data-dirty');
                         Swal.fire({
                             icon: 'success',
                             title: 'Saved Successfully!',
