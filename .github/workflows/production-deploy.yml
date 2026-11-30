@@ -24,52 +24,40 @@ jobs:
           script: |
             set -e
 
-            PROJECT_DIR="/var/www/html/TPHL-ERP"
+            STAGING_DIR="/var/www/staging/TPHL-ERP"
+            PROD_DIR="/var/www/html/TPHL-ERP"
 
-            echo "Backing up live uploads folder..."
-            if [ -d "$PROJECT_DIR/public/uploads" ] && [ ! -d "/var/www/html/uploads_backup_temp" ]; then
-                mv $PROJECT_DIR/public/uploads /var/www/html/uploads_backup_temp
-            fi
-
-            # Check if production directory has git initialized
-            if [ -d "$PROJECT_DIR/.git" ]; then
-                echo "Fetching and updating develop branch in production..."
-                cd $PROJECT_DIR
-                git fetch origin develop
-                git reset --hard origin/develop
-                git clean -fd
-            else
-                echo "Syncing production files via staging develop checkout..."
-                cd /var/www/staging/TPHL-ERP
-                git fetch origin develop
-                git checkout -f develop
-                git reset --hard origin/develop
-                git clean -fd
-
-                echo "Copying files to production..."
-                rm -rf $PROJECT_DIR/*
-                cp -r /var/www/staging/TPHL-ERP/* $PROJECT_DIR/
-                cp -r /var/www/staging/TPHL-ERP/.htaccess $PROJECT_DIR/
-
-                # Switch staging back to staging branch
-                echo "Switching staging directory back to staging branch..."
-                git checkout -f staging || true
-                git reset --hard origin/staging || true
-            fi
-
-            echo "Restoring live uploads folder..."
+            # Auto-restore uploads_backup_temp if left behind by any previous failed run
             if [ -d "/var/www/html/uploads_backup_temp" ]; then
-                rm -rf $PROJECT_DIR/public/uploads
-                mv /var/www/html/uploads_backup_temp $PROJECT_DIR/public/uploads
-            else
-                mkdir -p $PROJECT_DIR/public/uploads
+                echo "Restoring uploads from backup temp..."
+                mkdir -p $PROD_DIR/public/uploads
+                cp -rn /var/www/html/uploads_backup_temp/* $PROD_DIR/public/uploads/ 2>/dev/null || true
+                rm -rf /var/www/html/uploads_backup_temp
             fi
-            mkdir -p $PROJECT_DIR/public/uploads/transactions
 
-            echo "Setting correct permissions for production..."
-            sudo chown -R www-data:www-data $PROJECT_DIR
-            sudo find $PROJECT_DIR -type d -exec chmod 755 {} \;
-            sudo find $PROJECT_DIR -type f -exec chmod 644 {} \;
-            sudo chmod -R 775 $PROJECT_DIR/public/uploads
+            echo "Step 1: Fetching latest develop code in staging repository..."
+            cd $STAGING_DIR
+            git fetch origin develop
+            git checkout -f develop
+            git reset --hard origin/develop
+            git clean -fd
 
-            echo "Production deployment completed successfully. Database was untouched."
+            echo "Step 2: Syncing code to production (safely excluding uploads and .git)..."
+            mkdir -p $PROD_DIR
+            mkdir -p $PROD_DIR/public/uploads/transactions
+
+            # Sync files to production without overwriting or deleting public/uploads
+            rsync -av --exclude='public/uploads' --exclude='.git' $STAGING_DIR/ $PROD_DIR/
+            cp -f $STAGING_DIR/.htaccess $PROD_DIR/.htaccess 2>/dev/null || true
+
+            echo "Step 3: Switching staging directory back to staging branch..."
+            git checkout -f staging || true
+            git reset --hard origin/staging || true
+
+            echo "Step 4: Setting correct file permissions for production..."
+            sudo chown -R www-data:www-data $PROD_DIR
+            sudo find $PROD_DIR -type d -exec chmod 755 {} +
+            sudo find $PROD_DIR -type f -exec chmod 644 {} +
+            sudo chmod -R 775 $PROD_DIR/public/uploads
+
+            echo "Production deployment completed successfully. Database and uploads were 100% preserved."

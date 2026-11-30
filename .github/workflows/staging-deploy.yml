@@ -29,32 +29,26 @@ jobs:
             echo "Moving to staging project directory"
             cd $PROJECT_DIR
 
-            # Safeguard staging uploads folder
-            echo "Backing up staging uploads folder..."
-            if [ -d "$PROJECT_DIR/public/uploads" ] && [ ! -d "/var/www/staging/uploads_backup_temp" ]; then
-                mv $PROJECT_DIR/public/uploads /var/www/staging/uploads_backup_temp
+            # If an interrupted backup temp folder exists, auto-restore it first
+            if [ -d "/var/www/staging/uploads_backup_temp" ]; then
+                echo "Restoring previously backed up staging uploads..."
+                mkdir -p $PROJECT_DIR/public/uploads
+                cp -rn /var/www/staging/uploads_backup_temp/* $PROJECT_DIR/public/uploads/ 2>/dev/null || true
+                rm -rf /var/www/staging/uploads_backup_temp
             fi
 
             echo "Fetch latest code from GitHub staging branch"
             git fetch origin staging
-
-            echo "Resetting local staging repo to match GitHub staging"
             git reset --hard origin/staging
             git clean -fd
 
-            echo "Restoring staging uploads folder..."
-            if [ -d "/var/www/staging/uploads_backup_temp" ]; then
-                rm -rf $PROJECT_DIR/public/uploads
-                mv /var/www/staging/uploads_backup_temp $PROJECT_DIR/public/uploads
-            else
-                mkdir -p $PROJECT_DIR/public/uploads
-            fi
+            # Ensure uploads directories exist
             mkdir -p $PROJECT_DIR/public/uploads/transactions
 
             echo "Setting correct permissions for staging..."
             sudo chown -R www-data:www-data $PROJECT_DIR
-            sudo find $PROJECT_DIR -type d -exec chmod 755 {} \;
-            sudo find $PROJECT_DIR -type f -exec chmod 644 {} \;
+            sudo find $PROJECT_DIR -type d -exec chmod 755 {} +
+            sudo find $PROJECT_DIR -type f -exec chmod 644 {} +
             sudo chmod -R 775 $PROJECT_DIR/public/uploads
 
-            echo "Staging deployment completed successfully. Database was untouched."
+            echo "Staging deployment completed successfully. Database and uploads were untouched."
