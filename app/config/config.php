@@ -7,7 +7,19 @@ $isLocalhost = (
         strpos($_SERVER['HTTP_HOST'], '127.0.0.1') !== false
     ))
 );
-$current_server = $isLocalhost ? 1 : 3;
+
+$isStaging = (
+    (strpos(__DIR__, 'staging') !== false) ||
+    (isset($_SERVER['HTTP_HOST']) && strpos($_SERVER['HTTP_HOST'], 'staging') !== false)
+);
+
+if ($isLocalhost) {
+    $current_server = 1;
+} elseif ($isStaging) {
+    $current_server = 2;
+} else {
+    $current_server = 3;
+}
 
 // Local Development Server
 if ($current_server == 1) {
