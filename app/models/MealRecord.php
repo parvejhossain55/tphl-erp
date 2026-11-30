@@ -229,6 +229,7 @@ class MealRecord extends Model
 
         $projectId = (int)$projectId;
         $branchId = (int)$branchId;
+        $todayDhaka = (new \DateTime('now', new \DateTimeZone('Asia/Dhaka')))->format('Y-m-d');
 
         $stmt = $this->db->prepare("
             INSERT INTO meal_records (meal_project_id, office_branch_id, employee_id, meal_date, is_consumed, is_manual, updated_at)
@@ -246,7 +247,10 @@ class MealRecord extends Model
 
         foreach ($items as $item) {
             $empId = (int)$item['employee_id'];
-            $mealDate = $item['meal_date'];
+            $mealDate = (string)($item['meal_date'] ?? '');
+            if ($mealDate === '' || $mealDate > $todayDhaka) {
+                continue;
+            }
             $isConsumed = (int)$item['is_consumed'];
 
             $stmt->bind_param("iiisi", $projectId, $branchId, $empId, $mealDate, $isConsumed);

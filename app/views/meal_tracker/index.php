@@ -472,11 +472,14 @@ $defaultToDate = date('Y-m-25');
                                 <?php foreach ($dateColumns as $col): ?>
                                     <?php 
                                     $d = $col['date'];
+                                    $isFutureDate = ($d > $todayDhaka);
                                     $isOptedOut = isset($optOuts[$empId][$d]) && $optOuts[$empId][$d] === 'opt_out';
-                                    if (isset($records[$empId][$d])) {
+                                    if ($isFutureDate) {
+                                        $isChecked = false;
+                                    } elseif (isset($records[$empId][$d])) {
                                         $isChecked = ((int)$records[$empId][$d] === 1);
                                     } else {
-                                        $isChecked = ($d <= $todayDhaka) ? !$isOptedOut : false;
+                                        $isChecked = !$isOptedOut;
                                     }
                                     ?>
                                     <td class="text-center <?= $col['is_weekend'] ? 'weekend-col' : '' ?> <?= ($isOptedOut && !$isChecked) ? 'bg-danger bg-opacity-10' : '' ?>" style="position: relative;">
@@ -491,7 +494,8 @@ $defaultToDate = date('Y-m-25');
                                                data-date="<?= $d ?>" 
                                                data-opt-out="<?= $isOptedOut ? '1' : '0' ?>"
                                                <?= $isChecked ? 'checked' : '' ?>
-                                               title="<?= htmlspecialchars($emp['full_name']) ?> (<?= $col['day_num'] ?> <?= $col['month_short'] ?>)<?= $isOptedOut ? ' [Employee Opted Out]' : '' ?>">
+                                               <?= $isFutureDate ? 'disabled style="cursor: not-allowed; opacity: 0.45;"' : '' ?>
+                                               title="<?= htmlspecialchars($emp['full_name']) ?> (<?= $col['day_num'] ?> <?= $col['month_short'] ?>)<?= $isFutureDate ? ' [Future date locked]' : ($isOptedOut ? ' [Employee Opted Out]' : '') ?>">
                                     </td>
                                 <?php endforeach; ?>
                             </tr>
@@ -957,9 +961,10 @@ $defaultToDate = date('Y-m-25');
                 const originalHtml = btn.html();
                 btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1" role="status"></span> Saving...');
 
-                // Collect employee checkboxes
+                // Collect employee checkboxes (ignore disabled future-date checkboxes)
                 const records = [];
                 $('.meal-checkbox').each(function() {
+                    if ($(this).is(':disabled')) return;
                     records.push({
                         employee_id: $(this).data('emp-id'),
                         meal_date: $(this).data('date'),
