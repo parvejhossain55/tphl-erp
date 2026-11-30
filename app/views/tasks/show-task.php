@@ -175,6 +175,17 @@
                     </div>
                 <?php endif; ?>
 
+                <?php if (!empty(trim((string)($task['approval_note'] ?? '')))): ?>
+                    <div class="card__wrapper mt-4" style="border: 1px solid #BBF7D0; background: #F0FDF4;">
+                        <div class="card__title-wrap mb-15">
+                            <h5 class="card__heading-title" style="color: #087F5B;">
+                                <i class="fa-solid fa-file-signature me-2"></i>Reviewer Approval Note
+                            </h5>
+                        </div>
+                        <p class="text-dark mb-0" style="white-space: pre-wrap; font-size: 0.92rem; line-height: 1.6;"><?= htmlspecialchars(trim((string)$task['approval_note'])) ?></p>
+                    </div>
+                <?php endif; ?>
+
             </div>
             <div class="col-xxl-4 col-xl-4">
                 <div class="position-sticky">
