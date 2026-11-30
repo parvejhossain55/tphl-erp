@@ -121,9 +121,11 @@ class MealRecord extends Model
         $branchId = (int)$branchId;
 
         $sql = "
-            SELECT employee_id, meal_date, is_consumed
-            FROM meal_records
-            WHERE meal_project_id = ? AND office_branch_id = ?
+            SELECT mr.employee_id, mr.meal_date, mr.is_consumed
+            FROM meal_records mr
+            INNER JOIN employees e ON mr.employee_id = e.id
+            WHERE mr.meal_project_id = ?
+              AND COALESCE(NULLIF(e.office_branch_id, 0), mr.office_branch_id) = ?
         ";
         $stmt = $this->db->prepare($sql);
         if (!$stmt) {
@@ -761,6 +763,7 @@ class MealRecord extends Model
             INSERT INTO meal_records (meal_project_id, employee_id, office_branch_id, meal_date, is_consumed, is_manual, updated_at)
             VALUES (?, ?, ?, ?, ?, 0, NOW())
             ON DUPLICATE KEY UPDATE
+                office_branch_id = VALUES(office_branch_id),
                 is_consumed = IF(is_manual = 1, is_consumed, VALUES(is_consumed)),
                 is_manual = is_manual,
                 updated_at = IF(is_manual = 1, updated_at, NOW())
@@ -885,6 +888,7 @@ class MealRecord extends Model
             INSERT INTO meal_records (meal_project_id, employee_id, office_branch_id, meal_date, is_consumed, is_manual, updated_at)
             VALUES (?, ?, ?, ?, ?, 0, NOW())
             ON DUPLICATE KEY UPDATE
+                office_branch_id = VALUES(office_branch_id),
                 is_consumed = IF(is_manual = 1, is_consumed, VALUES(is_consumed)),
                 is_manual = is_manual,
                 updated_at = IF(is_manual = 1, updated_at, NOW())

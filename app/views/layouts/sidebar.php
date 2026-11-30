@@ -2193,11 +2193,41 @@
                     </li>
                 <?php endif; ?>
 
+                <?php if (hasPermission("User Manage") && ($_SESSION['user']['role_id'] ?? 0) != 9): ?>
+                    <li
+                        class="slide has-sub <?= isActive(['create-user', 'user-lists'], $current_route) ? 'active' : '' ?>">
+                        <a href="javascript:void(0);"
+                            class="sidebar__menu-item <?= isActive(['create-user', 'user-lists'], $current_route) ? 'active' : '' ?>">
+                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
+                            <div class="side-menu__icon"><i class="fa-solid fa-user"></i></div>
+                            <span class="sidebar__menu-label">User</span>
+                        </a>
+                        <ul class="sidebar-menu child2" style="display:block;">
+                            <li class="slide <?= isActive('create-user', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('create-user', $current_route) ?>"
+                                    href="<?= $base_url ?>/create-user">
+                                    Add User
+                                </a>
+                            </li>
+                            <li class="slide <?= isActive('user-lists', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('user-lists', $current_route) ?>"
+                                    href="<?= $base_url ?>/user-lists">
+                                    User List
+                                </a>
+                            </li>
+                        </ul>
+                    </li>
+
+                <?php endif; ?>
+
+                <!--End HRM CATEGORY -->
+                <?php endif; ?>
+
                 <!-- Meal Tracker Menu (Accessible to Admin, Operation, HR roles and Enrolled Employees) -->
                 <?php
                 $mealUserRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
                 $mealUserRoleName = strtolower($_SESSION['user']['role_name'] ?? '');
-                $canAccessMealTracker = in_array($mealUserRoleId, [1, 3, 4, 20, 32, 33, 34, 35, 38])
+                $canAccessMealTracker = in_array($mealUserRoleId, [1, 3, 4, 20, 32, 33, 34, 35])
                     || (strpos($mealUserRoleName, 'admin') !== false)
                     || (strpos($mealUserRoleName, 'operation') !== false)
                     || (strpos($mealUserRoleName, 'hr') !== false)
@@ -2305,36 +2335,6 @@
                         </a>
                     </li>
                     <?php endif; ?>
-                <?php endif; ?>
-
-                <?php if (hasPermission("User Manage") && ($_SESSION['user']['role_id'] ?? 0) != 9): ?>
-                    <li
-                        class="slide has-sub <?= isActive(['create-user', 'user-lists'], $current_route) ? 'active' : '' ?>">
-                        <a href="javascript:void(0);"
-                            class="sidebar__menu-item <?= isActive(['create-user', 'user-lists'], $current_route) ? 'active' : '' ?>">
-                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
-                            <div class="side-menu__icon"><i class="fa-solid fa-user"></i></div>
-                            <span class="sidebar__menu-label">User</span>
-                        </a>
-                        <ul class="sidebar-menu child2" style="display:block;">
-                            <li class="slide <?= isActive('create-user', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('create-user', $current_route) ?>"
-                                    href="<?= $base_url ?>/create-user">
-                                    Add User
-                                </a>
-                            </li>
-                            <li class="slide <?= isActive('user-lists', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('user-lists', $current_route) ?>"
-                                    href="<?= $base_url ?>/user-lists">
-                                    User List
-                                </a>
-                            </li>
-                        </ul>
-                    </li>
-
-                <?php endif; ?>
-
-                <!--End HRM CATEGORY -->
                 <?php endif; ?>
 
 

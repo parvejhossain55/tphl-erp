@@ -234,6 +234,7 @@ LEFT JOIN designations AS desig ON u.designation_id = desig.id
 
         $oldTask = $this->find($id);
         if (!$oldTask) return false;
+        if (($oldTask['status'] ?? '') === 'completed') return false;
 
         $oldEmployeeId = (int)$oldTask['user_id'];
         $newEmployeeId = (int)$data['user_id'];
