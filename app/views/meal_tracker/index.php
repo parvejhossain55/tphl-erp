@@ -433,6 +433,7 @@ $defaultToDate = date('Y-m-25');
                     <?php else: ?>
                         <?php 
                         $sl = 1;
+                        $todayDhaka = (new DateTime('now', new DateTimeZone('Asia/Dhaka')))->format('Y-m-d');
                         foreach ($employees as $emp): 
                             $empId = (int)$emp['id'];
                             $pct = isset($emp['per_meal_percentage']) ? (float)$emp['per_meal_percentage'] : 100.00;
@@ -475,7 +476,7 @@ $defaultToDate = date('Y-m-25');
                                     if (isset($records[$empId][$d])) {
                                         $isChecked = ((int)$records[$empId][$d] === 1);
                                     } else {
-                                        $isChecked = !$isOptedOut;
+                                        $isChecked = ($d <= $todayDhaka) ? !$isOptedOut : false;
                                     }
                                     ?>
                                     <td class="text-center <?= $col['is_weekend'] ? 'weekend-col' : '' ?> <?= ($isOptedOut && !$isChecked) ? 'bg-danger bg-opacity-10' : '' ?>" style="position: relative;">
@@ -774,7 +775,7 @@ $defaultToDate = date('Y-m-25');
             </div>
             <div class="modal-body p-3 p-md-4">
                 <?php
-                    $defaultReportDate = date('Y-m-d');
+                    $defaultReportDate = (new DateTime('now', new DateTimeZone('Asia/Dhaka')))->format('Y-m-d');
                     if ($activeProject && !empty($activeProject['from_date']) && !empty($activeProject['to_date'])) {
                         if ($defaultReportDate < $activeProject['from_date'] || $defaultReportDate > $activeProject['to_date']) {
                             $defaultReportDate = $activeProject['from_date'];

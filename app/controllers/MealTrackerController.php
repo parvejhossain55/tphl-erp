@@ -1190,6 +1190,13 @@ class MealTrackerController extends Controller
             return ['success' => false, 'message' => 'Meal Project not found.'];
         }
 
+        // Force real-time attendance & opt-out sync when viewing today's active meal report
+        $todayDhaka = date('Y-m-d');
+        if ($date === $todayDhaka && !empty($project['from_date']) && !empty($project['to_date'])
+            && $date >= $project['from_date'] && $date <= $project['to_date']) {
+            $this->mealRecordModel->syncAttendanceWithMealRecords($projectId, null, true);
+        }
+
         $this->employeeModel->ensureOfficeBranchSchema();
 
         $branchesMap = [];
