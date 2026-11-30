@@ -96,6 +96,29 @@
     #allApprovalRequestsTable tbody tr.clickable-approval-row {
         cursor: default !important;
     }
+    /* Disable DataTables sorting arrows and pointer cursor on checkbox and action columns */
+    #allApprovalRequestsTable thead th:first-child,
+    #allApprovalRequestsTable thead th.no-sort,
+    #allApprovalRequestsTable thead th[data-orderable="false"] {
+        background-image: none !important;
+        cursor: default !important;
+        padding-right: 0.75rem !important;
+    }
+    #allApprovalRequestsTable thead th:first-child::before,
+    #allApprovalRequestsTable thead th:first-child::after,
+    #allApprovalRequestsTable thead th.no-sort::before,
+    #allApprovalRequestsTable thead th.no-sort::after,
+    #allApprovalRequestsTable thead th[data-orderable="false"]::before,
+    #allApprovalRequestsTable thead th[data-orderable="false"]::after {
+        display: none !important;
+        content: "" !important;
+    }
+    #allApprovalRequestsTable thead th:first-child .form-check-input,
+    #allApprovalRequestsTable tbody td:first-child .form-check-input {
+        cursor: pointer;
+        position: relative;
+        z-index: 2;
+    }
     .pulse-dot-amber {
         display: inline-block;
         width: 6px;
@@ -778,9 +801,9 @@
                 <table class="table table-hover align-middle mb-0" id="allApprovalRequestsTable">
                     <thead class="bg-light text-muted extra-small text-uppercase">
                         <tr>
-                            <th class="ps-3" style="width: 40px;">
+                            <th class="ps-3 no-sort" style="width: 40px; min-width: 40px; max-width: 40px;" data-orderable="false">
                                 <input type="checkbox" id="masterApprovalCheckbox" class="form-check-input"
-                                    onclick="toggleSelectAllApprovalRequests(this)" <?= $isChiefOfficer ? 'disabled title="Bulk approval disabled for Chief Officer"' : '' ?>>
+                                    onclick="event.stopPropagation(); toggleSelectAllApprovalRequests(this)" <?= $isChiefOfficer ? 'disabled title="Bulk approval disabled for Chief Officer"' : '' ?>>
                             </th>
                             <th>Req # & Date</th>
                             <th>Department & Module</th>
@@ -790,7 +813,7 @@
                             <th>Approved Amount</th>
                             <th class="text-center">Approval Status & Pending At</th>
                             <th class="text-center">Accounts Payout</th>
-                            <th class="pe-4 text-end">Action</th>
+                            <th class="pe-4 text-end no-sort" data-orderable="false">Action</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1067,7 +1090,7 @@
                                 <tr data-source-table="<?= htmlspecialchars($req['source_table']) ?>" <?= !empty($targetUrl) ? 'data-href="' . htmlspecialchars($targetUrl) . '" class="clickable-approval-row' . $rowActionableClass . '" style="cursor: pointer;"' : '' ?>>
                                     <td class="ps-3">
                                         <input type="checkbox" class="approval-req-checkbox form-check-input"
-                                            value="<?= $req['id'] ?>" <?= ((!in_array($req['status'], ['pending', 'partially_approved', 'partially_paid']) && !($isPendingAccountsHead && ($isAccountsHeadUser || $isManagementUser))) || !$canUserApprove || $isChiefOfficer) ? 'disabled' : '' ?> onchange="updateBulkApprovalCount()">
+                                            value="<?= $req['id'] ?>" <?= ((!in_array($req['status'], ['pending', 'partially_approved', 'partially_paid']) && !($isPendingAccountsHead && ($isAccountsHeadUser || $isManagementUser))) || !$canUserApprove || $isChiefOfficer) ? 'disabled' : '' ?> onchange="updateBulkApprovalCount()" onclick="event.stopPropagation();">
                                     </td>
                                     <!-- Req # & Date -->
                                     <td class="text-nowrap">
@@ -2201,6 +2224,9 @@
                 info: false,
                 order: [],
                 dom: 'rt', // No search bar inside table card (removed "f")
+                columnDefs: [
+                    { targets: [0, -1], orderable: false, searchable: false }
+                ],
                 language: {
                     search: "_INPUT_",
                     zeroRecords: '<div class="text-center py-4 text-muted"><i class="fa-solid fa-magnifying-glass fs-4 d-block mb-2 text-secondary"></i>No matching approval records found.</div>'

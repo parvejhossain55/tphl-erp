@@ -388,26 +388,6 @@ class FundRequisitionController extends Controller {
         $assetSelect = $hasAssetId ? "oa.asset_code, oa.item_name as asset_name" : "NULL as asset_code, NULL as asset_name";
         $assetJoin = $hasAssetId ? "LEFT JOIN office_assets oa ON fr.asset_id = oa.id" : "";
 
-        // Determine what status requires the current user's action
-        $pendingCondition = "0";
-        if (in_array($roleId, [1, 3, 33, 34, 35], true)) { // Admin / Management
-            $pendingCondition = "fr.status IN ('pending_dept', 'pending_qc', 'pending', 'partially_approved', 'partially_paid')";
-        } elseif (in_array($roleId, [13, 24, 25], true)) { // QC
-            $pendingCondition = "fr.status = 'pending_qc'";
-        } elseif (in_array($roleId, [20, 32], true)) { // Operation Head
-            $pendingCondition = "fr.status IN ('pending', 'partially_approved', 'partially_paid')";
-        } elseif (in_array($roleId, [6, 30], true)) { // Accounts
-            $pendingCondition = "fr.status IN ('approved', 'partially_approved', 'partially_paid')";
-        }
-
-        $deptHeadMatch = "e_req.reporting_user_id = $userId" . (!empty($deptHeadDeptIds) ? " OR fr.department_id IN (" . implode(',', $deptHeadDeptIds) . ")" : "");
-
-        $pendingActionSql = "(
-            ($pendingCondition) OR 
-            (fr.status = 'pending_dept' AND ($deptHeadMatch)) OR 
-            (fr.status IN ('paid', 'partially_paid') AND (fr.is_received IS NULL OR fr.is_received = 0) AND fr.requested_by = $userId)
-        )";
-
         $sql = "
             SELECT fr.*, 
                    p.name as project_name,
@@ -449,7 +429,11 @@ class FundRequisitionController extends Controller {
             {$assetJoin}
             WHERE $where
             ORDER BY 
-                CASE WHEN {$pendingActionSql} THEN 1 ELSE 0 END DESC,
+                CASE 
+                    WHEN fr.status IN ('pending', 'pending_dept', 'pending_qc', 'partially_approved') THEN 1
+                    WHEN fr.status IN ('approved', 'partially_paid') THEN 2
+                    ELSE 3
+                END ASC,
                 fr.id DESC
             $limitClause
         ";
