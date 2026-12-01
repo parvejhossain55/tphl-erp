@@ -242,7 +242,19 @@ class Con_FundRequestController extends Controller
             exit;
         }
 
+        $reqRow = $this->fundModel->find($id);
+        if (!$reqRow || in_array($reqRow['status'] ?? '', ['fully_paid', 'partially_paid', 'rejected'], true)) {
+            setError('Cannot modify this operational fund request at its current status.');
+            header("Location: {$GLOBALS['base_url']}/con-fund-request/{$id}");
+            exit;
+        }
+
         $action = $_POST['action'] ?? (($_POST['status'] ?? 'approved') === 'rejected' ? 'reject' : 'approve');
+        if ($action === 'reject' && ($reqRow['status'] ?? '') !== 'pending') {
+            setError('Head of Purchase can only reject an operational fund request while it is pending.');
+            header("Location: {$GLOBALS['base_url']}/con-fund-request/{$id}");
+            exit;
+        }
         $note = trim($_POST['purchase_head_note'] ?? $_POST['note'] ?? '');
 
         if ($action === 'reject') {

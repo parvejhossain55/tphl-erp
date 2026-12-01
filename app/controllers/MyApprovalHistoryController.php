@@ -199,8 +199,7 @@ class MyApprovalHistoryController extends Controller
             [
                 'Accounts Head' => ['by' => 'ar.accounts_head_by', 'at' => 'ar.accounts_head_at'],
                 'Management' => ['by' => 't.approved_by', 'at' => 't.approved_at'],
-                'QC' => ['by' => 't.qc_approved_by_id', 'at' => 't.qc_approved_at'],
-                'Purchase Head' => ['by' => 't.purchase_head_approved_by_id', 'at' => 't.purchase_head_approved_at']
+                'QC' => ['by' => 't.qc_approved_by_id', 'at' => 't.qc_approved_at']
             ]
         );
         

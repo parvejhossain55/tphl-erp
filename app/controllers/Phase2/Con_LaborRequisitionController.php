@@ -364,6 +364,10 @@ class Con_LaborRequisitionController extends Controller
         }
         $req = $this->model->find((int)$id);
         if (!$req) { $_SESSION['error'] = 'Requisition not found.'; $this->back($id); }
+        if (in_array($req['status'] ?? '', ['paid', 'partially_paid', 'labor_disbursed', 'rejected'], true)) {
+            $_SESSION['error'] = 'Cannot modify a paid or rejected labor requisition.';
+            $this->back($id);
+        }
 
         $note = trim($_POST['purchase_head_note'] ?? $_POST['note'] ?? '');
         if ($note === '') {
@@ -385,8 +389,10 @@ class Con_LaborRequisitionController extends Controller
 
         require_once __DIR__ . '/../../services/RequisitionRevisionService.php';
         (new \RequisitionRevisionService($this->db))->markResolved('con_labor_requisitions', (int)$id);
-        $this->syncToApprovalRequests((int)$id);
-        $_SESSION['success'] = 'Labor Requisition approved by Head of Purchase. Forwarded to QC & Internal Audit.';
+        if (($req['status'] ?? '') === 'payment_requested') {
+            $this->syncToApprovalRequests((int)$id);
+        }
+        $_SESSION['success'] = 'Labor Requisition approved by Head of Purchase.';
         $this->back($id);
     }
 
@@ -399,6 +405,10 @@ class Con_LaborRequisitionController extends Controller
         }
         $req = $this->model->find((int)$id);
         if (!$req) { $_SESSION['error'] = 'Requisition not found.'; $this->back($id); }
+        if (($req['status'] ?? '') !== 'payment_requested') {
+            $_SESSION['error'] = 'Head of Purchase can only reject a labor requisition while it is pending before QC approval.';
+            $this->back($id);
+        }
 
         $reason = trim($_POST['rejection_reason'] ?? $_POST['purchase_head_note'] ?? 'Rejected by Head of Purchase');
         $this->model->purchaseHeadReject((int)$id, $this->userId, $reason);
@@ -552,7 +562,7 @@ class Con_LaborRequisitionController extends Controller
                 $_SESSION['success'] = 'Head of Purchase stage approved by Management. Forwarded to QC & Internal Audit.';
                 $this->back($id);
             } elseif (in_array($req['status'], ['pm_approved', 'work_completed', 'payment_requested'], true)) {
-                $this->db->query("UPDATE con_labor_requisitions SET status = 'qc_approved', qc_approved_by = {$this->userId}, qc_approved_at = NOW(), qc_approved_amount = {$finalApprovedAmount}, qc_remarks = '{$escSingleNote} (On behalf of QC)' WHERE id = " . (int)$id);
+                $this->db->query("UPDATE con_labor_requisitions SET status = 'qc_approved', qc_approved_by = {$this->userId}, qc_approved_at = NOW(), qc_approved_amount = {$finalApprovedAmount}, qc_note = '{$escSingleNote} (On behalf of QC)' WHERE id = " . (int)$id);
                 $this->syncToApprovalRequests((int)$id);
                 $_SESSION['success'] = 'QC & Audit stage approved by Management. Forwarded to Operation Head.';
                 $this->back($id);
@@ -582,7 +592,7 @@ class Con_LaborRequisitionController extends Controller
                     qc_approved_by = COALESCE(qc_approved_by, {$this->userId}),
                     qc_approved_at = COALESCE(qc_approved_at, NOW()),
                     qc_approved_amount = COALESCE(NULLIF(qc_approved_amount, 0), {$finalApprovedAmount}),
-                    qc_remarks = COALESCE(NULLIF(qc_remarks, ''), '{$escBypassNote}')
+                    qc_note = COALESCE(NULLIF(qc_note, ''), '{$escBypassNote}')
                 WHERE id = " . (int)$id . "
             ");
         }

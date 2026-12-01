@@ -1606,6 +1606,48 @@ class ApprovalRequest extends Model
             return $stmtForward->execute();
         }
 
+        // Purchase Head REJECT from /all-approval-requests: stamp purchase_head_status = 'rejected' on source table
+        if (strtolower($request['approve_role'] ?? '') === 'purchase_head' && $status === 'rejected' && in_array($sourceTable, ['fund_requisitions', 'project_other_costs', 'con_labor_requisitions', 'land_fund_requisitions', 'con_land_requisitions', 'operational_fund_requests'], true)) {
+            $phRejNote = $approvalNote ?: 'Rejected by Head of Purchase';
+            $physTable = ($sourceTable === 'con_land_requisitions') ? 'land_fund_requisitions' : $sourceTable;
+            if ($physTable === 'land_fund_requisitions') {
+                $stmtPhRej = $this->db->prepare("UPDATE land_fund_requisitions SET purchase_head_status = 'rejected', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ?, mgmt_status = 'Rejected' WHERE id = ?");
+            } elseif ($physTable === 'con_labor_requisitions') {
+                $stmtPhRej = $this->db->prepare("UPDATE con_labor_requisitions SET purchase_head_status = 'rejected', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ?, rejection_reason = ?, status = 'rejected' WHERE id = ?");
+            } else {
+                $stmtPhRej = $this->db->prepare("UPDATE {$physTable} SET purchase_head_status = 'rejected', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ?, status = 'rejected' WHERE id = ?");
+            }
+            if ($stmtPhRej) {
+                if ($physTable === 'con_labor_requisitions') {
+                    $stmtPhRej->bind_param('issi', $approvedBy, $phRejNote, $phRejNote, $sourceId);
+                } else {
+                    $stmtPhRej->bind_param('isi', $approvedBy, $phRejNote, $sourceId);
+                }
+                $stmtPhRej->execute();
+                $stmtPhRej->close();
+            }
+            $stmtArRej = $this->db->prepare("UPDATE {$this->table} SET status = 'rejected', approve_role = 'rejected', approved_by = ?, approved_at = NOW(), approval_note = ? WHERE id = ?");
+            if ($stmtArRej) {
+                $arRejMsg = "Rejected by Head of Purchase. Note: " . $phRejNote;
+                $stmtArRej->bind_param('isi', $approvedBy, $arRejMsg, $id);
+                return $stmtArRej->execute();
+            }
+        }
+
+        // Management Direct Override from /all-approval-requests: auto-backfill pending purchase_head_* on source table
+        if ($status === 'approved' && $isMgmtOverride && in_array($sourceTable, ['fund_requisitions', 'project_other_costs', 'con_labor_requisitions', 'land_fund_requisitions', 'con_land_requisitions', 'operational_fund_requests'], true)) {
+            $physTableOv = ($sourceTable === 'con_land_requisitions') ? 'land_fund_requisitions' : $sourceTable;
+            $escOvPhNote = $this->db->real_escape_string(($approvalNote ?: 'Approved by Management') . ' (Management Override)');
+            @$this->db->query("
+                UPDATE `{$physTableOv}`
+                SET purchase_head_status = IF(purchase_head_status = 'pending', 'approved', purchase_head_status),
+                    purchase_head_by = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND purchase_head_by IS NULL), " . (int)$approvedBy . ", purchase_head_by),
+                    purchase_head_at = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND purchase_head_at IS NULL), NOW(), purchase_head_at),
+                    purchase_head_note = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND (purchase_head_note IS NULL OR purchase_head_note = '')), '{$escOvPhNote}', purchase_head_note)
+                WHERE id = {$sourceId}
+            ");
+        }
+
         if ($sourceTable === 'project_other_costs' && strtolower($request['approve_role'] ?? '') === 'qc' && $status === 'approved' && !$isMgmtOverride) {
             $qcApprovedAmt = ($approvedAmount !== null && $approvedAmount > 0) ? (float)$approvedAmount : (float)($request['request_amount'] ?? 0);
             $stmtPoc = $this->db->prepare("UPDATE project_other_costs SET status = 'qc_approved', qc_audit_approved_id = ?, qc_audit_approved_at = NOW(), qc_audit_note = ?, approved_amount = ? WHERE id = ?");
