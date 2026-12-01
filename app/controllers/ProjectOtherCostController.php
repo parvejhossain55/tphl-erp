@@ -12,17 +12,47 @@ class ProjectOtherCostController extends Controller
         $this->otherCostModel = new ProjectOtherCost($this->db);
     }
 
+    private function isUserPurchaseHead(int $userId = 0): bool
+    {
+        if ($userId <= 0 || $userId === (int)($_SESSION['user']['id'] ?? 0)) {
+            $r1 = (int)($_SESSION['user']['role_id'] ?? 0);
+            $r2 = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
+            $r3 = (int)($_SESSION['user']['primary_role_id'] ?? 0);
+            if (in_array(17, [$r1, $r2, $r3], true)) {
+                return true;
+            }
+            $userId = (int)($_SESSION['user']['id'] ?? 0);
+        }
+        if ($userId <= 0) return false;
+        $res = $this->db->query("SELECT role_id, secondary_role_id FROM users WHERE id = {$userId} LIMIT 1");
+        if ($res && $row = $res->fetch_assoc()) {
+            return ((int)($row['role_id'] ?? 0) === 17 || (int)($row['secondary_role_id'] ?? 0) === 17);
+        }
+        return false;
+    }
+
+    private function isCreatorPurchaseHead(int $creatorUserId): bool
+    {
+        if ($creatorUserId <= 0) return false;
+        $res = $this->db->query("SELECT role_id, secondary_role_id FROM users WHERE id = {$creatorUserId} LIMIT 1");
+        if ($res && $row = $res->fetch_assoc()) {
+            return ((int)($row['role_id'] ?? 0) === 17 || (int)($row['secondary_role_id'] ?? 0) === 17);
+        }
+        return false;
+    }
+
     public function index()
     {
         $userId = $_SESSION['user']['id'];
         $roleId = (int)$_SESSION['user']['role_id'];
+        $isPurchaseHeadUser = $this->isUserPurchaseHead((int)$userId);
 
         $myRequests = $this->otherCostModel->getByUserId($userId);
         
         $approvalRequests = [];
         
-        // Approver roles: QC(13, 24, 25), Management(3, 33, 34, 35, 32, 15, 22), Accounts(6, 30), Admin(1), Land Manager(14)
-        $approverRoles = [1, 3, 6, 13, 14, 15, 20, 22, 24, 25, 30, 32, 33, 34, 35, 38];
+        // Approver roles: QC(13, 24, 25), Purchase Head(17), Management(3, 33, 34, 35, 32, 15, 22, 38), Accounts(6, 30), Admin(1), Land Manager(14)
+        $approverRoles = [1, 3, 6, 13, 14, 15, 17, 20, 22, 24, 25, 30, 32, 33, 34, 35, 38];
         
         // Check if user is a designated reporting boss for any employees
         $isReportingBoss = false;
@@ -31,7 +61,7 @@ class ProjectOtherCostController extends Controller
             $isReportingBoss = true;
         }
 
-        if (in_array($roleId, $approverRoles)) {
+        if (in_array($roleId, $approverRoles) || $isPurchaseHeadUser) {
             // Show all requests to these roles so they can track the status
             $approvalRequests = $this->otherCostModel->getAll();
         } elseif ($isReportingBoss) {
@@ -47,10 +77,12 @@ class ProjectOtherCostController extends Controller
                 $canApprove = false;
                 $creatorReportingUserId = (int)($row['creator_reporting_user_id'] ?? 0);
                 $isDeptHead = ($row['dept_head_status'] === 'pending' && ($creatorReportingUserId === (int)$userId || $roleId === 1));
+                $phStatus = $row['purchase_head_status'] ?? 'not_required';
                 
                 if ($isDeptHead) $canApprove = true;
-                if ($row['status'] == 'pending' && $row['dept_head_status'] !== 'pending' && in_array($roleId, [13, 24, 25, 1])) $canApprove = true;
-                if ($row['status'] == 'qc_approved' && in_array($roleId, [3, 15, 20, 22, 32, 1])) $canApprove = true;
+                if ($row['status'] == 'pending' && $row['dept_head_status'] !== 'pending' && $phStatus === 'pending' && ($isPurchaseHeadUser || in_array($roleId, [1, 3, 38], true))) $canApprove = true;
+                if ($row['status'] == 'pending' && $row['dept_head_status'] !== 'pending' && $phStatus !== 'pending' && in_array($roleId, [13, 24, 25, 1])) $canApprove = true;
+                if ($row['status'] == 'qc_approved' && in_array($roleId, [3, 15, 20, 22, 32, 1, 38])) $canApprove = true;
                 if ($row['status'] == 'management_approved' && in_array($roleId, [6, 30, 1])) $canApprove = true;
                 
                 if ($canApprove) {
@@ -106,9 +138,16 @@ class ProjectOtherCostController extends Controller
             
             $isDeptHead = !empty($empResult) ? (int)$empResult['is_dept_head'] : 0;
             $reporting_user_id = (!empty($empResult) && !empty($empResult['reporting_user_id'])) ? (int)$empResult['reporting_user_id'] : null;
+            $isCreatorPH = $this->isCreatorPurchaseHead((int)$userId);
 
-            // Only require Dept Head approval if the creator is NOT a dept head (is_dept_head == 0) and has a designated reporting boss
-            $dept_head_status = ($isDeptHead == 0 && !empty($reporting_user_id)) ? 'pending' : 'not_required';
+            // Self-Creation Auto-Skip: Only Purchase Head (Role 17) skips Dept Head & Purchase Head stages
+            if ($isCreatorPH) {
+                $dept_head_status = 'not_required';
+                $purchase_head_status = 'not_required';
+            } else {
+                $dept_head_status = ($isDeptHead == 0 && !empty($reporting_user_id)) ? 'pending' : 'not_required';
+                $purchase_head_status = 'pending';
+            }
 
             // Support single or multiple project selection
             $projectIds = [];
@@ -178,9 +217,10 @@ class ProjectOtherCostController extends Controller
                     'rcost_type'       => $rcostType,
                     'purpose'          => $purpose,
                     'request_amount'   => $currentAmount,
-                    'created_by_id'    => $userId,
-                    'dept_head_status' => $dept_head_status,
-                    'account_id'       => $accountId,
+                    'created_by_id'        => $userId,
+                    'dept_head_status'     => $dept_head_status,
+                    'purchase_head_status' => $purchase_head_status,
+                    'account_id'           => $accountId,
                 ];
 
                 if ($attachmentFileName) {
@@ -238,26 +278,117 @@ class ProjectOtherCostController extends Controller
             }
 
             $status = $_POST['dept_head_status'] ?? 'approved';
+            $dhNote = $_POST['dept_head_approval_note'] ?? null;
+            $isApproverPH = $this->isUserPurchaseHead((int)$userId);
+            $isCreatorPH = $this->isCreatorPurchaseHead((int)($request['created_by_id'] ?? 0));
+
             $data = [
                 'dept_head_status' => $status,
-                'dept_head_approval_note' => $_POST['dept_head_approval_note'] ?? null,
+                'dept_head_approval_note' => $dhNote,
                 'dept_head_approved_by' => $userId,
                 'dept_head_approved_at' => date('Y-m-d H:i:s'),
             ];
 
             if ($status === 'rejected') {
                 $data['status'] = 'rejected';
+            } elseif ($isApproverPH) {
+                // Smart Auto-Pass: Purchase Dept's Dept Head IS Purchase Head (Role 17) — single click marks both!
+                $data['purchase_head_status'] = 'approved';
+                $data['purchase_head_by'] = $userId;
+                $data['purchase_head_at'] = date('Y-m-d H:i:s');
+                $data['purchase_head_note'] = trim(($dhNote ? $dhNote . ' ' : '') . '(Auto-approved: Dept Head + Purchase Head)');
+            } elseif (!$isCreatorPH) {
+                $data['purchase_head_status'] = 'pending';
+            } else {
+                $data['purchase_head_status'] = 'not_required';
             }
 
             if ($this->otherCostModel->update($id, $data)) {
                 require_once __DIR__ . '/../services/RequisitionRevisionService.php';
                 (new \RequisitionRevisionService($this->db))->markResolved('project_other_costs', (int)$id);
                 $this->syncToApprovalRequests($id);
-                setSuccess("Request Department Head " . ucfirst($status) . " successfully.");
+                if ($status === 'approved' && $isApproverPH) {
+                    setSuccess("Approved as Dept Head + Purchase Head (Smart Auto-Pass). Forwarded to QC & Internal Audit.");
+                } else {
+                    setSuccess("Request Department Head " . ucfirst($status) . " successfully.");
+                }
             } else {
                 setError("Failed to process request.");
             }
             header("Location: " . $GLOBALS['base_url'] . "/project-other-costs");
+            exit();
+        }
+    }
+
+    public function approve_purchase_head($id)
+    {
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $userId = (int)($_SESSION['user']['id'] ?? 0);
+            $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
+            $isPurchaseHead = $this->isUserPurchaseHead($userId);
+            $isManagement = in_array($roleId, [1, 3, 38], true);
+
+            if (in_array($roleId, [33, 34, 35], true) || (!$isPurchaseHead && !$isManagement)) {
+                setError("Only Head of Purchase (Role 17) or Top Management can approve this stage.");
+                header("Location: " . $GLOBALS['base_url'] . "/project-other-costs/review/" . $id);
+                exit();
+            }
+
+            $request = $this->otherCostModel->getById($id);
+            if (!$request) {
+                setError("Request not found.");
+                header("Location: " . $GLOBALS['base_url'] . "/project-other-costs");
+                exit();
+            }
+
+            if (in_array($request['status'], ['paid', 'rejected'], true)) {
+                setError("Cannot modify an already " . $request['status'] . " request.");
+                header("Location: " . $GLOBALS['base_url'] . "/project-other-costs/review/" . $id);
+                exit();
+            }
+
+            if (($request['dept_head_status'] ?? 'not_required') === 'pending' && !$isManagement) {
+                setError("Department Head approval is required before Head of Purchase approval.");
+                header("Location: " . $GLOBALS['base_url'] . "/project-other-costs/review/" . $id);
+                exit();
+            }
+
+            $action = $_POST['action'] ?? (($_POST['purchase_head_status'] ?? $_POST['status'] ?? 'approved') === 'rejected' ? 'reject' : 'approve');
+            if ($action === 'reject' && ($request['status'] ?? '') !== 'pending') {
+                setError("Head of Purchase can only reject a request while it is pending before QC approval.");
+                header("Location: " . $GLOBALS['base_url'] . "/project-other-costs/review/" . $id);
+                exit();
+            }
+            $note = trim($_POST['purchase_head_note'] ?? $_POST['note'] ?? '');
+
+            if ($action === 'reject') {
+                $data = [
+                    'purchase_head_status' => 'rejected',
+                    'purchase_head_by' => $userId,
+                    'purchase_head_at' => date('Y-m-d H:i:s'),
+                    'purchase_head_note' => $note ?: 'Rejected by Head of Purchase',
+                    'status' => 'rejected',
+                ];
+            } else {
+                $data = [
+                    'purchase_head_status' => 'approved',
+                    'purchase_head_by' => $userId,
+                    'purchase_head_at' => date('Y-m-d H:i:s'),
+                    'purchase_head_note' => $note ?: ($isPurchaseHead ? 'Approved by Head of Purchase' : 'Approved by Management (On behalf of Purchase Head)'),
+                ];
+            }
+
+            if ($this->otherCostModel->update($id, $data)) {
+                require_once __DIR__ . '/../services/RequisitionRevisionService.php';
+                (new \RequisitionRevisionService($this->db))->markResolved('project_other_costs', (int)$id);
+                if ($action === 'reject' || ($request['status'] ?? '') === 'pending') {
+                    $this->syncToApprovalRequests($id);
+                }
+                setSuccess($action === 'reject' ? "Request rejected by Head of Purchase." : "Request approved by Head of Purchase.");
+            } else {
+                setError("Failed to update Purchase Head status.");
+            }
+            header("Location: " . $GLOBALS['base_url'] . "/project-other-costs/review/" . $id);
             exit();
         }
     }
@@ -282,6 +413,12 @@ class ProjectOtherCostController extends Controller
 
             if ($request['status'] === 'paid' || $request['status'] === 'rejected') {
                 setError("Cannot modify an already " . $request['status'] . " request.");
+                header("Location: " . $GLOBALS['base_url'] . "/project-other-costs/review/" . $id);
+                exit();
+            }
+
+            if (($request['purchase_head_status'] ?? 'not_required') === 'pending' && !in_array($roleId, [1, 3, 38], true)) {
+                setError("Head of Purchase approval is required before QC & Internal Audit approval.");
                 header("Location: " . $GLOBALS['base_url'] . "/project-other-costs/review/" . $id);
                 exit();
             }
@@ -413,14 +550,28 @@ class ProjectOtherCostController extends Controller
                 $mgmtUid = (int)$_SESSION['user']['id'];
                 $escSingleNote = $this->db->real_escape_string($note ?: 'Approved by Management');
                 if (($req['dept_head_status'] ?? '') === 'pending') {
+                    $nextPhSingle = $this->isCreatorPurchaseHead((int)($req['created_by_id'] ?? 0)) ? 'not_required' : 'pending';
                     $this->otherCostModel->update($id, [
                         'dept_head_status'        => 'approved',
                         'dept_head_approved_by'   => $mgmtUid,
                         'dept_head_approved_at'   => date('Y-m-d H:i:s'),
-                        'dept_head_approval_note' => ($note ?: 'Approved') . ' (On behalf of Dept. Head)'
+                        'dept_head_approval_note' => ($note ?: 'Approved') . ' (On behalf of Dept. Head)',
+                        'purchase_head_status'    => $nextPhSingle
+                    ]);
+                    $nextRoleAr = ($nextPhSingle === 'pending') ? 'purchase_head' : 'qc';
+                    $this->db->query("UPDATE approval_requests SET approve_role = '{$nextRoleAr}', status = 'pending' WHERE source_table = 'project_other_costs' AND source_id = {$id}");
+                    setSuccess($nextPhSingle === 'pending' ? 'Department Head stage approved by Management. Forwarded to Head of Purchase.' : 'Department Head stage approved by Management. Forwarded to QC & Internal Audit.');
+                    header("Location: " . $GLOBALS['base_url'] . "/project-other-costs/review/" . $id);
+                    exit();
+                } elseif (($req['purchase_head_status'] ?? 'not_required') === 'pending') {
+                    $this->otherCostModel->update($id, [
+                        'purchase_head_status' => 'approved',
+                        'purchase_head_by'     => $mgmtUid,
+                        'purchase_head_at'     => date('Y-m-d H:i:s'),
+                        'purchase_head_note'   => ($note ?: 'Approved') . ' (On behalf of Purchase Head)'
                     ]);
                     $this->db->query("UPDATE approval_requests SET approve_role = 'qc', status = 'pending' WHERE source_table = 'project_other_costs' AND source_id = {$id}");
-                    setSuccess('Department Head stage approved by Management. Forwarded to QC & Internal Audit.');
+                    setSuccess('Head of Purchase stage approved by Management. Forwarded to QC & Internal Audit.');
                     header("Location: " . $GLOBALS['base_url'] . "/project-other-costs/review/" . $id);
                     exit();
                 } elseif (empty($req['qc_audit_approved_id'])) {
@@ -468,6 +619,14 @@ class ProjectOtherCostController extends Controller
                         'dept_head_approved_by'   => $mgmtUid,
                         'dept_head_approved_at'   => date('Y-m-d H:i:s'),
                         'dept_head_approval_note' => ($note ?: 'Approved by Management') . ' (Management Override)'
+                    ]);
+                }
+                if (($req['purchase_head_status'] ?? 'not_required') === 'pending') {
+                    $this->otherCostModel->update($id, [
+                        'purchase_head_status' => 'approved',
+                        'purchase_head_by'     => $mgmtUid,
+                        'purchase_head_at'     => date('Y-m-d H:i:s'),
+                        'purchase_head_note'   => ($note ?: 'Approved by Management') . ' (Management Override)'
                     ]);
                 }
                 if (empty($req['qc_audit_approved_id'])) {
@@ -691,12 +850,12 @@ class ProjectOtherCostController extends Controller
         $createdAt = $row['created_at'] ?? date('Y-m-d H:i:s');
 
 
-        if ($row['status'] == 'rejected' || $row['dept_head_status'] == 'rejected') {
+        if ($row['status'] == 'rejected' || $row['dept_head_status'] == 'rejected' || ($row['purchase_head_status'] ?? '') == 'rejected') {
             $status = 'rejected';
             $approveRole = 'rejected';
-            $approvedBy = $row['dept_head_approved_by'] ?? $row['qc_audit_approved_id'] ?? $row['management_apporved_by_id'];
-            $approvedAt = $row['dept_head_approved_at'] ?? $row['updated_at'];
-            $approvalNote = $row['dept_head_approval_note'] ?? $row['qc_audit_note'] ?? $row['management_apporved_note'];
+            $approvedBy = $row['dept_head_approved_by'] ?? $row['purchase_head_by'] ?? $row['qc_audit_approved_id'] ?? $row['management_apporved_by_id'];
+            $approvedAt = $row['dept_head_approved_at'] ?? $row['purchase_head_at'] ?? $row['updated_at'];
+            $approvalNote = $row['dept_head_approval_note'] ?? $row['purchase_head_note'] ?? $row['qc_audit_note'] ?? $row['management_apporved_note'];
         } elseif ($row['status'] == 'pending') {
             if ($row['dept_head_status'] === 'pending') {
                 $status = 'pending';
@@ -708,10 +867,22 @@ class ProjectOtherCostController extends Controller
                     $deptHeadId = $dhRow['reporting_user_id'];
                 }
                 $approveRole = 'dept_head_' . $deptHeadId;
+            } elseif (($row['purchase_head_status'] ?? 'not_required') === 'pending') {
+                $status = 'pending';
+                $approveRole = 'purchase_head';
+                if ($row['dept_head_status'] === 'approved') {
+                    $approvedBy = $row['dept_head_approved_by'];
+                    $approvedAt = $row['dept_head_approved_at'];
+                    $approvalNote = $row['dept_head_approval_note'];
+                }
             } else {
                 $status = 'pending';
                 $approveRole = 'qc';
-                if ($row['dept_head_status'] === 'approved') {
+                if (($row['purchase_head_status'] ?? '') === 'approved') {
+                    $approvedBy = $row['purchase_head_by'];
+                    $approvedAt = $row['purchase_head_at'];
+                    $approvalNote = $row['purchase_head_note'];
+                } elseif ($row['dept_head_status'] === 'approved') {
                     $approvedBy = $row['dept_head_approved_by'];
                     $approvedAt = $row['dept_head_approved_at'];
                     $approvalNote = $row['dept_head_approval_note'];
@@ -867,6 +1038,8 @@ class ProjectOtherCostController extends Controller
         $hasAnyApproval = (($request['status'] ?? '') !== 'pending')
             || (($request['dept_head_status'] ?? '') === 'approved')
             || !empty($request['dept_head_approved_by'])
+            || (($request['purchase_head_status'] ?? '') === 'approved')
+            || !empty($request['purchase_head_by'])
             || !empty($request['qc_audit_approved_id'])
             || !empty($request['management_apporved_by_id'])
             || !empty($request['payment_by_id']);

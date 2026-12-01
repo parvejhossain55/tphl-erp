@@ -299,19 +299,28 @@ class LandRequisitionController extends Controller {
 
         $accountId = !empty($_POST['account_id']) ? (int)$_POST['account_id'] : null;
 
+        // Ensure purchase_head_* columns exist
+        $this->ensurePurchaseHeadColumns();
+        $isCreatorPH = $this->isCreatorPurchaseHead((int)$requested_by);
+        $phStatus = $isCreatorPH ? 'not_required' : 'pending';
+
         $stmt = $this->db->prepare("
             INSERT INTO land_fund_requisitions 
-            (land_acquisition_id, requisition_type, cost_purpose, requested_amount, purpose, req_attachment_path, requested_by, account_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            (land_acquisition_id, requisition_type, cost_purpose, requested_amount, purpose, req_attachment_path, requested_by, account_id, purchase_head_status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        $stmt->bind_param("issdssii", $land_acquisition_id, $requisition_type, $cost_purpose, $requested_amount, $purpose, $req_attachment_path, $requested_by, $accountId);
+        $stmt->bind_param("issdssiis", $land_acquisition_id, $requisition_type, $cost_purpose, $requested_amount, $purpose, $req_attachment_path, $requested_by, $accountId, $phStatus);
 
         if ($stmt->execute()) {
+            $newLandReqId = $stmt->insert_id;
             if (!class_exists('ApprovalRequest')) {
                 require_once __DIR__ . '/../../models/ApprovalRequest.php';
             }
             $approvalModel = new \ApprovalRequest($this->db);
             $approvalModel->syncMissingLandFundRequisitions();
+            if ($phStatus === 'pending' && $newLandReqId > 0) {
+                $this->db->query("UPDATE approval_requests SET approve_role = 'purchase_head' WHERE source_table IN ('land_fund_requisitions', 'con_land_requisitions') AND source_id = {$newLandReqId}");
+            }
             setSuccess("Land Fund Requisition submitted successfully.");
         } else {
             setError("Failed to submit requisition: " . $this->db->error);
@@ -321,7 +330,94 @@ class LandRequisitionController extends Controller {
         exit;
     }
 
+    private function ensurePurchaseHeadColumns() {
+        static $checked = false;
+        if ($checked) return;
+        $checked = true;
+        $cols = [
+            'purchase_head_status' => "ENUM('not_required','pending','approved','rejected') NOT NULL DEFAULT 'not_required'",
+            'purchase_head_by'     => "INT(11) NULL DEFAULT NULL",
+            'purchase_head_at'     => "DATETIME NULL DEFAULT NULL",
+            'purchase_head_note'   => "TEXT NULL DEFAULT NULL",
+        ];
+        foreach ($cols as $col => $def) {
+            $chk = @$this->db->query("SHOW COLUMNS FROM `land_fund_requisitions` LIKE '{$col}'");
+            if ($chk && $chk->num_rows === 0) {
+                @$this->db->query("ALTER TABLE `land_fund_requisitions` ADD COLUMN `{$col}` {$def}");
+            }
+        }
+    }
+
+    private function isCreatorPurchaseHead(int $userId): bool {
+        if ($userId <= 0) return false;
+        $res = $this->db->query("SELECT role_id, secondary_role_id FROM users WHERE id = {$userId} LIMIT 1");
+        if ($res && $row = $res->fetch_assoc()) {
+            return ((int)($row['role_id'] ?? 0) === 17 || (int)($row['secondary_role_id'] ?? 0) === 17);
+        }
+        return false;
+    }
+
+    public function approvePurchaseHead() {
+        $this->ensurePurchaseHeadColumns();
+        $userId = (int)($_SESSION['user']['id'] ?? 0);
+        $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
+        $secRoleId = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
+        $priRoleId = (int)($_SESSION['user']['primary_role_id'] ?? 0);
+        $isPH = in_array(17, [$roleId, $secRoleId, $priRoleId], true);
+        $isMgmt = in_array($roleId, [1, 3, 38], true);
+
+        if (in_array($roleId, [33, 34, 35], true) || (!$isPH && !$isMgmt)) {
+            setError('Only Head of Purchase (Role 17) or Top Management can approve this stage.');
+            header("Location: " . $GLOBALS['base_url'] . "/con-land-requisitions");
+            exit;
+        }
+
+        $id = (int)($_POST['id'] ?? 0);
+        $status = $_POST['status'] ?? 'approved';
+        $note = trim($_POST['purchase_head_note'] ?? $_POST['note'] ?? '');
+
+        if (!$id || !in_array($status, ['approved', 'rejected'], true)) {
+            setError('Invalid requisition or status.');
+            header("Location: " . $GLOBALS['base_url'] . "/con-land-requisitions");
+            exit;
+        }
+
+        $landRow = $this->db->query("SELECT mgmt_status, accounts_status FROM land_fund_requisitions WHERE id = {$id} LIMIT 1")->fetch_assoc();
+        if (!$landRow || ($landRow['accounts_status'] ?? '') === 'Paid' || ($landRow['mgmt_status'] ?? '') === 'Rejected' || ($status === 'rejected' && ($landRow['mgmt_status'] ?? '') === 'Approved')) {
+            setError('Cannot modify this land requisition at its current status.');
+            header("Location: " . $GLOBALS['base_url'] . "/con-land-requisitions");
+            exit;
+        }
+
+        if ($status === 'approved') {
+            $saveNote = $note !== '' ? $note : ($isPH ? 'Approved by Head of Purchase' : 'Approved by Management (On behalf of Purchase Head)');
+            $stmt = $this->db->prepare("UPDATE land_fund_requisitions SET purchase_head_status = 'approved', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ? WHERE id = ?");
+            $stmt->bind_param('isi', $userId, $saveNote, $id);
+            if ($stmt->execute()) {
+                $this->db->query("UPDATE approval_requests SET approve_role = 'operations', status = 'pending' WHERE source_table IN ('land_fund_requisitions', 'con_land_requisitions') AND source_id = {$id}");
+                require_once __DIR__ . '/../../services/RequisitionRevisionService.php';
+                (new \RequisitionRevisionService($this->db))->markResolved('land_fund_requisitions', $id);
+                setSuccess('Land Requisition approved by Head of Purchase. Forwarded to Operation Head.');
+            } else {
+                setError('Failed to approve requisition.');
+            }
+        } else {
+            $saveNote = $note !== '' ? $note : 'Rejected by Head of Purchase';
+            $stmt = $this->db->prepare("UPDATE land_fund_requisitions SET purchase_head_status = 'rejected', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ?, mgmt_status = 'Rejected' WHERE id = ?");
+            $stmt->bind_param('isi', $userId, $saveNote, $id);
+            if ($stmt->execute()) {
+                $this->db->query("UPDATE approval_requests SET approve_role = 'rejected', status = 'rejected' WHERE source_table IN ('land_fund_requisitions', 'con_land_requisitions') AND source_id = {$id}");
+                setSuccess('Land Requisition rejected by Head of Purchase.');
+            } else {
+                setError('Failed to reject requisition.');
+            }
+        }
+        header("Location: " . $GLOBALS['base_url'] . "/con-land-requisitions");
+        exit;
+    }
+
     public function approve() {
+        $this->ensurePurchaseHeadColumns();
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $id = (int)($_POST['id'] ?? 0);
         $status = $_POST['status'] ?? 'Pending'; // 'Approved' or 'Rejected'
@@ -340,7 +436,7 @@ class LandRequisitionController extends Controller {
         }
 
         // Fetch requisition to verify amount limit
-        $chkReq = $this->db->query("SELECT requested_amount, mgmt_status FROM land_fund_requisitions WHERE id = $id LIMIT 1");
+        $chkReq = $this->db->query("SELECT requested_amount, mgmt_status, purchase_head_status FROM land_fund_requisitions WHERE id = $id LIMIT 1");
         $reqData = $chkReq ? $chkReq->fetch_assoc() : null;
         if (!$reqData) {
             setError('Requisition not found.');
@@ -366,8 +462,13 @@ class LandRequisitionController extends Controller {
         $opHeadStatus = strtolower($arRow['op_head_status'] ?? 'pending');
         $ahStatus = strtolower($arRow['accounts_head_status'] ?? 'pending');
 
-        // Step 1 after QC (for both <= 10K and > 10K): Operation Head (Role 20/32) approves and forwards to Accounts Head
+        // Step 1 after Purchase Head (for both <= 10K and > 10K): Operation Head (Role 20/32) approves and forwards to Accounts Head
         if ($isOpHead && !$isMgmt) {
+            if (($reqData['purchase_head_status'] ?? 'not_required') === 'pending' && $status === 'Approved') {
+                setError('Head of Purchase (Role 17) approval is required before Operation Head approval.');
+                header("Location: " . $GLOBALS['base_url'] . "/con-land-requisitions");
+                exit;
+            }
             $arId = (int)($arRow['id'] ?? 0);
             $newOpStatus = ($status === 'Approved') ? 'approved' : 'rejected';
             $escNote = $this->db->real_escape_string($note);
@@ -403,8 +504,14 @@ class LandRequisitionController extends Controller {
         $approveMode = $_POST['approve_mode'] ?? 'override';
         if ($isMgmt && $status === 'Approved' && $approveMode === 'single') {
             $escSingleNote = $this->db->real_escape_string($note ?: 'Approved by Management');
-            $reqLr = $this->db->query("SELECT qc_status FROM land_fund_requisitions WHERE id = {$id}")->fetch_assoc();
-            if (($reqLr['qc_status'] ?? '') !== 'Approved') {
+            $reqLr = $this->db->query("SELECT qc_status, purchase_head_status FROM land_fund_requisitions WHERE id = {$id}")->fetch_assoc();
+            if (($reqLr['purchase_head_status'] ?? 'not_required') === 'pending') {
+                $this->db->query("UPDATE land_fund_requisitions SET purchase_head_status = 'approved', purchase_head_by = {$mgmt_by}, purchase_head_at = NOW(), purchase_head_note = '{$escSingleNote} (On behalf of Purchase Head)' WHERE id = {$id}");
+                $this->db->query("UPDATE approval_requests SET approve_role = 'operations', status = 'pending' WHERE source_table IN ('land_fund_requisitions', 'con_land_requisitions') AND source_id = {$id}");
+                setSuccess('Head of Purchase stage approved by Management. Forwarded to Operation Head.');
+                header("Location: " . $GLOBALS['base_url'] . "/con-land-requisitions");
+                exit;
+            } elseif (($reqLr['qc_status'] ?? '') !== 'Approved') {
                 $this->db->query("UPDATE land_fund_requisitions SET qc_status = 'Approved', qc_by = {$mgmt_by}, qc_approved_at = CURRENT_TIMESTAMP, qc_note = '{$escSingleNote} (On behalf of QC)' WHERE id = {$id}");
                 $this->db->query("UPDATE approval_requests SET approve_role = 'operations', status = 'pending' WHERE source_table IN ('land_fund_requisitions', 'con_land_requisitions') AND source_id = {$id}");
                 setSuccess('QC & Audit stage approved by Management. Forwarded to Operation Head.');
@@ -428,7 +535,11 @@ class LandRequisitionController extends Controller {
             $escBypassNote = $this->db->real_escape_string(($note ?: 'Approved by Management') . ' (Management Override)');
             $this->db->query("
                 UPDATE land_fund_requisitions
-                SET qc_status = 'Approved',
+                SET purchase_head_status = IF(purchase_head_status = 'pending', 'approved', purchase_head_status),
+                    purchase_head_by = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND purchase_head_by IS NULL), {$mgmt_by}, purchase_head_by),
+                    purchase_head_at = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND purchase_head_at IS NULL), NOW(), purchase_head_at),
+                    purchase_head_note = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND (purchase_head_note IS NULL OR purchase_head_note = '')), '{$escBypassNote}', purchase_head_note),
+                    qc_status = 'Approved',
                     qc_by = COALESCE(qc_by, {$mgmt_by}),
                     qc_approved_at = COALESCE(qc_approved_at, CURRENT_TIMESTAMP),
                     qc_note = COALESCE(NULLIF(qc_note, ''), '{$escBypassNote}')

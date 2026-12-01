@@ -101,6 +101,9 @@
                                     $userSecondaryRoleId = $secondaryRoleCache[$uid];
                                 }
                                 $isSalesHeadUser = ($userRoleId === 9 || $userSecondaryRoleId === 9 || strpos($sessionRoleName, 'sales head') !== false || strpos($sessionRoleName, 'sales team head') !== false || strpos($sessionRoleName, 'head of sales') !== false || $isManagementUser || $isSiteOperator || in_array($userRoleId, [20, 32], true));
+                                if ($userSecondaryRoleId === 17) {
+                                    $isPurchaseUser = true;
+                                }
 
                                 $statusLower = strtolower($req['status'] ?? '');
                                 $isPendingStatus = in_array($statusLower, ['pending', 'partially_approved', '']);
@@ -190,9 +193,14 @@
                                         $canUserApprove = true;
                                     }
                                 } elseif ($isPurchaseUser) {
-                                    if ($isPendingStatus && in_array($reqApproveRole, ['purchase', 'purchase team leader', 'purchase_lead'])) {
-                                        $isActionableByMe = true;
-                                        $canUserApprove = true;
+                                    if ($isPendingStatus && in_array($reqApproveRole, ['purchase_head', 'purchase', 'purchase team leader', 'purchase_lead'])) {
+                                        if ($reqApproveRole === 'purchase_head' && $userRoleId !== 17 && $userSecondaryRoleId !== 17) {
+                                            $isActionableByMe = false;
+                                            $canUserApprove = false;
+                                        } else {
+                                            $isActionableByMe = true;
+                                            $canUserApprove = true;
+                                        }
                                     }
                                 } elseif ($isHrUser) {
                                     if ($isPendingStatus && in_array($reqApproveRole, ['hr', 'hr_head'])) {

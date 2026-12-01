@@ -104,6 +104,22 @@ class Con_LaborRequisition extends Model
               KEY `idx_clpl_req` (`requisition_id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
+
+        $phCols = [
+            'purchase_head_status' => "ENUM('not_required','pending','approved','rejected') NOT NULL DEFAULT 'not_required' AFTER pm_note",
+            'purchase_head_by'     => "INT NULL DEFAULT NULL AFTER purchase_head_status",
+            'purchase_head_at'     => "DATETIME NULL DEFAULT NULL AFTER purchase_head_by",
+            'purchase_head_note'   => "TEXT NULL AFTER purchase_head_at",
+        ];
+        foreach ($phCols as $col => $def) {
+            $chk = @$this->db->query("SHOW COLUMNS FROM `{$this->table}` LIKE '{$col}'");
+            if ($chk && $chk->num_rows === 0) {
+                if (!@$this->db->query("ALTER TABLE `{$this->table}` ADD COLUMN `{$col}` {$def}")) {
+                    $cleanDef = preg_replace('/\s+AFTER\s+\w+$/i', '', $def);
+                    @$this->db->query("ALTER TABLE `{$this->table}` ADD COLUMN `{$col}` {$cleanDef}");
+                }
+            }
+        }
     }
 
     public function getLastError()
@@ -123,6 +139,7 @@ class Con_LaborRequisition extends Model
                        u_pm.full_name       AS pm_approved_by_name,
                        r_pm.name            AS pm_approved_by_role,
                        COALESCE(d_pm.name, 'Engineering, Construction, & Design') AS pm_approved_by_dept,
+                       u_ph.full_name       AS purchase_head_by_name,
                        u_qc.full_name       AS qc_approved_by_name,
                        r_qc.name            AS qc_approved_by_role,
                        COALESCE(d_qc.name, 'Internal Audit & QC') AS qc_approved_by_dept,
@@ -148,6 +165,7 @@ class Con_LaborRequisition extends Model
                 LEFT JOIN employees emp_pm        ON (emp_pm.user_id = u_pm.id OR emp_pm.id = u_pm.employee_id)
                 LEFT JOIN designations des_pm     ON des_pm.id = COALESCE(emp_pm.designation_id, u_pm.designation_id)
                 LEFT JOIN departments d_pm        ON d_pm.id = COALESCE(emp_pm.department_id, des_pm.department_id)
+                LEFT JOIN users u_ph              ON u_ph.id   = lr.purchase_head_by
                 LEFT JOIN users u_qc              ON u_qc.id   = lr.qc_approved_by
                 LEFT JOIN roles r_qc              ON r_qc.id   = u_qc.role_id
                 LEFT JOIN employees emp_qc        ON (emp_qc.user_id = u_qc.id OR emp_qc.id = u_qc.employee_id)
@@ -190,6 +208,7 @@ class Con_LaborRequisition extends Model
                        u_pm.full_name       AS pm_approved_by_name,
                        r_pm.name            AS pm_approved_by_role,
                        COALESCE(d_pm.name, 'Engineering, Construction, & Design') AS pm_approved_by_dept,
+                       u_ph.full_name       AS purchase_head_by_name,
                        u_qc.full_name       AS qc_approved_by_name,
                        r_qc.name            AS qc_approved_by_role,
                        COALESCE(d_qc.name, 'Internal Audit & QC') AS qc_approved_by_dept,
@@ -218,6 +237,7 @@ class Con_LaborRequisition extends Model
                 LEFT JOIN employees emp_pm        ON (emp_pm.user_id = u_pm.id OR emp_pm.id = u_pm.employee_id)
                 LEFT JOIN designations des_pm     ON des_pm.id = COALESCE(emp_pm.designation_id, u_pm.designation_id)
                 LEFT JOIN departments d_pm        ON d_pm.id = COALESCE(emp_pm.department_id, des_pm.department_id)
+                LEFT JOIN users u_ph              ON u_ph.id   = lr.purchase_head_by
                 LEFT JOIN users u_qc              ON u_qc.id   = lr.qc_approved_by
                 LEFT JOIN roles r_qc              ON r_qc.id   = u_qc.role_id
                 LEFT JOIN employees emp_qc        ON (emp_qc.user_id = u_qc.id OR emp_qc.id = u_qc.employee_id)
@@ -391,8 +411,35 @@ class Con_LaborRequisition extends Model
 
     public function requestPayment($id, $userId)
     {
-        $stmt = $this->db->prepare("UPDATE {$this->table} SET status='payment_requested', payment_requested_by=?, payment_requested_at=NOW(), updated_at=NOW() WHERE id=? AND status='work_completed'");
-        $stmt->bind_param('ii', $userId, $id);
+        $id = (int)$id;
+        $userId = (int)$userId;
+        // Check creator role (Self-Creation Auto-Skip ONLY for Role 17) & preserve Smart Auto-Pass if already approved
+        $reqRow = $this->db->query("
+            SELECT lr.purchase_head_status, u.role_id, u.secondary_role_id
+            FROM {$this->table} lr
+            LEFT JOIN users u ON u.id = lr.requested_by
+            WHERE lr.id = {$id} LIMIT 1
+        ")->fetch_assoc();
+        $isCreatorPH = ($reqRow && ((int)($reqRow['role_id'] ?? 0) === 17 || (int)($reqRow['secondary_role_id'] ?? 0) === 17));
+        $curPhStatus = $reqRow['purchase_head_status'] ?? 'not_required';
+        $nextPhStatus = ($curPhStatus === 'approved') ? 'approved' : ($isCreatorPH ? 'not_required' : 'pending');
+
+        $stmt = $this->db->prepare("UPDATE {$this->table} SET status='payment_requested', purchase_head_status=?, payment_requested_by=?, payment_requested_at=NOW(), updated_at=NOW() WHERE id=? AND status='work_completed'");
+        $stmt->bind_param('sii', $nextPhStatus, $userId, $id);
+        return $stmt->execute();
+    }
+
+    public function purchaseHeadApprove($id, $userId, $note = null)
+    {
+        $stmt = $this->db->prepare("UPDATE {$this->table} SET purchase_head_status='approved', purchase_head_by=?, purchase_head_at=NOW(), purchase_head_note=?, updated_at=NOW() WHERE id=?");
+        $stmt->bind_param('isi', $userId, $note, $id);
+        return $stmt->execute();
+    }
+
+    public function purchaseHeadReject($id, $userId, $reason)
+    {
+        $stmt = $this->db->prepare("UPDATE {$this->table} SET status='rejected', purchase_head_status='rejected', purchase_head_by=?, purchase_head_at=NOW(), purchase_head_note=?, rejection_reason=?, updated_at=NOW() WHERE id=?");
+        $stmt->bind_param('issi', $userId, $reason, $reason, $id);
         return $stmt->execute();
     }
 

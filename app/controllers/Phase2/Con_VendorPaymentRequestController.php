@@ -87,8 +87,10 @@ class Con_VendorPaymentRequestController extends Controller
         if (in_array($roleId, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo'], true)) {
             return false;
         }
+        $secRoleId = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
+        $priRoleId = (int)($_SESSION['user']['primary_role_id'] ?? 0);
         return (
-            in_array($roleId, [17, 1, 3, 38], true)
+            in_array($roleId, [17, 1, 3, 38], true) || in_array(17, [$secRoleId, $priRoleId], true)
             || strpos($roleName, 'purchase head') !== false
             || strpos($roleName, 'head of purchase') !== false
             || strpos($roleName, 'director') !== false
@@ -483,8 +485,11 @@ class Con_VendorPaymentRequestController extends Controller
             $project = $this->db->query("SELECT name FROM projects WHERE id = " . (int)$data['project_id'])->fetch_assoc();
             $vendor  = $this->db->query("SELECT COALESCE(NULLIF(TRIM(company_name), ''), name) AS name FROM vendors WHERE id = " . (int)$vendorId)->fetch_assoc();
 
-            // Set approve_role: if submitted by Purchase Head (17) or Management (1, 3), go directly to QC ('qc'); else 'purchase_head'
-            $approveRole = in_array((int)$this->userRole, [1, 3, 17], true) ? 'qc' : 'purchase_head';
+            // Self-Creation Auto-Skip: ONLY if submitted by Purchase Head (Role 17 primary/secondary), skip directly to QC; else 'purchase_head'
+            $secRoleVpr = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
+            $priRoleVpr = (int)($_SESSION['user']['primary_role_id'] ?? 0);
+            $isCreatorPHVpr = in_array(17, [(int)$this->userRole, $secRoleVpr, $priRoleVpr], true);
+            $approveRole = $isCreatorPHVpr ? 'qc' : 'purchase_head';
 
             // Now create the approval_request for management immediately
             $this->approvalModel->create([

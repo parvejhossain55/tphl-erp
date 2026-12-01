@@ -1283,6 +1283,9 @@ class ApprovalRequest extends Model
         }
 
         $userRoleSession = (int)($_SESSION['user']['role_id'] ?? 0);
+        $userSecRoleSession = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
+        $userPriRoleSession = (int)($_SESSION['user']['primary_role_id'] ?? 0);
+        $isSessionPurchaseHead = in_array(17, [$userRoleSession, $userSecRoleSession, $userPriRoleSession], true);
         $roleNameSession = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
         $isMgmtOverride = (in_array($userRoleSession, [1, 3, 38], true) || strpos($roleNameSession, 'director') !== false || strpos($roleNameSession, 'dceo') !== false || strpos($roleNameSession, 'management') !== false) && !in_array($userRoleSession, [33, 34, 35], true);
 
@@ -1332,17 +1335,30 @@ class ApprovalRequest extends Model
         }
 
         if ($sourceTable === 'contractor_bill_requests' && strtolower($request['approve_role'] ?? '') === 'pm' && $status === 'approved' && !$isMgmtOverride) {
-            $stmtCb = $this->db->prepare("UPDATE contractor_bill_requests SET status = 'verified', verified_by = ?, verified_at = NOW(), verification_note = ? WHERE id = ?");
-            if ($stmtCb) {
-                $stmtCb->bind_param('isi', $approvedBy, $approvalNote, $sourceId);
-                $stmtCb->execute();
-                $stmtCb->close();
+            if ($isSessionPurchaseHead) {
+                $phAutoNote = trim(($approvalNote ? $approvalNote . ' ' : '') . '(Auto-approved: Dept Head + Purchase Head)');
+                $stmtCb = $this->db->prepare("UPDATE contractor_bill_requests SET status = 'verified', verified_by = ?, verified_at = NOW(), verification_note = ?, purchase_head_approved_by_id = ?, purchase_head_approved_at = NOW(), purchase_head_note = ? WHERE id = ?");
+                if ($stmtCb) {
+                    $stmtCb->bind_param('isisi', $approvedBy, $approvalNote, $approvedBy, $phAutoNote, $sourceId);
+                    $stmtCb->execute();
+                    $stmtCb->close();
+                }
+                $nextCbRole = 'qc';
+                $pmNote = "Dept Head + Purchase Head Approved (Smart Auto-Pass). Note: " . ($approvalNote ?? '');
+            } else {
+                $stmtCb = $this->db->prepare("UPDATE contractor_bill_requests SET status = 'verified', verified_by = ?, verified_at = NOW(), verification_note = ? WHERE id = ?");
+                if ($stmtCb) {
+                    $stmtCb->bind_param('isi', $approvedBy, $approvalNote, $sourceId);
+                    $stmtCb->execute();
+                    $stmtCb->close();
+                }
+                $nextCbRole = 'purchase_head';
+                $pmNote = "PM Approved. Note: " . ($approvalNote ?? '');
             }
 
-            // Forward to Head of Purchase ('purchase_head')
             $sqlForward = "UPDATE {$this->table}
                 SET 
-                    approve_role = 'purchase_head',
+                    approve_role = ?,
                     status = 'pending',
                     approved_amount = NULL,
                     approved_by = NULL,
@@ -1350,8 +1366,7 @@ class ApprovalRequest extends Model
                     approved_at = NULL
                 WHERE id = ?";
             $stmtForward = $this->db->prepare($sqlForward);
-            $pmNote = "PM Approved. Note: " . ($approvalNote ?? '');
-            $stmtForward->bind_param('si', $pmNote, $id);
+            $stmtForward->bind_param('ssi', $nextCbRole, $pmNote, $id);
             return $stmtForward->execute();
         }
 
@@ -1426,18 +1441,55 @@ class ApprovalRequest extends Model
             return $stmtForward->execute();
         }
 
-        // Intermediate stages for fund_requisitions (dept_head -> qc -> management)
+        // Intermediate stages for fund_requisitions (dept_head -> purchase_head -> qc -> management)
         if ($sourceTable === 'fund_requisitions' && strpos(strtolower($request['approve_role'] ?? ''), 'dept_head') === 0 && $status === 'approved' && !$isMgmtOverride) {
-            $stmtFr = $this->db->prepare("UPDATE fund_requisitions SET dept_head_status = 'approved', dept_head_approved_by = ?, dept_head_approval_note = ?, dept_head_approved_at = NOW(), status = 'pending_qc' WHERE id = ?");
+            $reqCreatorId = (int)($request['requested_by'] ?? 0);
+            $isCreatorPH = false;
+            if ($reqCreatorId > 0) {
+                $uCr = $this->db->query("SELECT role_id, secondary_role_id FROM users WHERE id = {$reqCreatorId} LIMIT 1");
+                if ($uCr && $uRow = $uCr->fetch_assoc()) {
+                    $isCreatorPH = ((int)($uRow['role_id'] ?? 0) === 17 || (int)($uRow['secondary_role_id'] ?? 0) === 17);
+                }
+            }
+            if ($isSessionPurchaseHead) {
+                $phAutoNote = trim(($approvalNote ? $approvalNote . ' ' : '') . '(Auto-approved: Dept Head + Purchase Head)');
+                $stmtFr = $this->db->prepare("UPDATE fund_requisitions SET dept_head_status = 'approved', dept_head_approved_by = ?, dept_head_approval_note = ?, dept_head_approved_at = NOW(), purchase_head_status = 'approved', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ?, status = 'pending_qc' WHERE id = ?");
+                if ($stmtFr) {
+                    $stmtFr->bind_param('isisi', $approvedBy, $approvalNote, $approvedBy, $phAutoNote, $sourceId);
+                    $stmtFr->execute();
+                    $stmtFr->close();
+                }
+                $nextFrRole = 'qc';
+                $dhNote = "Dept Head + Purchase Head Approved (Smart Auto-Pass). Note: " . ($approvalNote ?? '');
+            } else {
+                $nextPhSt = $isCreatorPH ? 'not_required' : 'pending';
+                $stmtFr = $this->db->prepare("UPDATE fund_requisitions SET dept_head_status = 'approved', dept_head_approved_by = ?, dept_head_approval_note = ?, dept_head_approved_at = NOW(), purchase_head_status = ?, status = 'pending_qc' WHERE id = ?");
+                if ($stmtFr) {
+                    $stmtFr->bind_param('issi', $approvedBy, $approvalNote, $nextPhSt, $sourceId);
+                    $stmtFr->execute();
+                    $stmtFr->close();
+                }
+                $nextFrRole = ($nextPhSt === 'pending') ? 'purchase_head' : 'qc';
+                $dhNote = "Approved by Dept Head. Note: " . ($approvalNote ?? '');
+            }
+            $sqlForward = "UPDATE {$this->table} SET approve_role = ?, status = 'pending', approval_note = ? WHERE id = ?";
+            $stmtForward = $this->db->prepare($sqlForward);
+            $stmtForward->bind_param('ssi', $nextFrRole, $dhNote, $id);
+            return $stmtForward->execute();
+        }
+
+        if ($sourceTable === 'fund_requisitions' && strtolower($request['approve_role'] ?? '') === 'purchase_head' && $status === 'approved' && !$isMgmtOverride) {
+            $phSaveNote = $approvalNote ?: 'Approved by Head of Purchase';
+            $stmtFr = $this->db->prepare("UPDATE fund_requisitions SET purchase_head_status = 'approved', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ?, status = 'pending_qc' WHERE id = ?");
             if ($stmtFr) {
-                $stmtFr->bind_param('isi', $approvedBy, $approvalNote, $sourceId);
+                $stmtFr->bind_param('isi', $approvedBy, $phSaveNote, $sourceId);
                 $stmtFr->execute();
                 $stmtFr->close();
             }
             $sqlForward = "UPDATE {$this->table} SET approve_role = 'qc', status = 'pending', approval_note = ? WHERE id = ?";
             $stmtForward = $this->db->prepare($sqlForward);
-            $dhNote = "Approved by Dept Head. Note: " . ($approvalNote ?? '');
-            $stmtForward->bind_param('si', $dhNote, $id);
+            $phNote = "Approved by Head of Purchase. Note: " . ($approvalNote ?? '');
+            $stmtForward->bind_param('si', $phNote, $id);
             return $stmtForward->execute();
         }
 
@@ -1456,19 +1508,144 @@ class ApprovalRequest extends Model
             return $stmtForward->execute();
         }
 
-        // Intermediate stages for project_other_costs (dept_head -> qc -> management)
+        // Intermediate stages for project_other_costs (dept_head -> purchase_head -> qc -> management)
         if ($sourceTable === 'project_other_costs' && strpos(strtolower($request['approve_role'] ?? ''), 'dept_head') === 0 && $status === 'approved' && !$isMgmtOverride) {
-            $stmtPoc = $this->db->prepare("UPDATE project_other_costs SET dept_head_status = 'approved', dept_head_approved_by = ?, dept_head_approval_note = ?, dept_head_approved_at = NOW() WHERE id = ?");
+            $reqCreatorId = (int)($request['requested_by'] ?? 0);
+            $isCreatorPH = false;
+            if ($reqCreatorId > 0) {
+                $uCr = $this->db->query("SELECT role_id, secondary_role_id FROM users WHERE id = {$reqCreatorId} LIMIT 1");
+                if ($uCr && $uRow = $uCr->fetch_assoc()) {
+                    $isCreatorPH = ((int)($uRow['role_id'] ?? 0) === 17 || (int)($uRow['secondary_role_id'] ?? 0) === 17);
+                }
+            }
+            if ($isSessionPurchaseHead) {
+                $phAutoNote = trim(($approvalNote ? $approvalNote . ' ' : '') . '(Auto-approved: Dept Head + Purchase Head)');
+                $stmtPoc = $this->db->prepare("UPDATE project_other_costs SET dept_head_status = 'approved', dept_head_approved_by = ?, dept_head_approval_note = ?, dept_head_approved_at = NOW(), purchase_head_status = 'approved', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ? WHERE id = ?");
+                if ($stmtPoc) {
+                    $stmtPoc->bind_param('isisi', $approvedBy, $approvalNote, $approvedBy, $phAutoNote, $sourceId);
+                    $stmtPoc->execute();
+                    $stmtPoc->close();
+                }
+                $nextPocRole = 'qc';
+                $dhNote = "Dept Head + Purchase Head Approved (Smart Auto-Pass). Note: " . ($approvalNote ?? '');
+            } else {
+                $nextPhSt = $isCreatorPH ? 'not_required' : 'pending';
+                $stmtPoc = $this->db->prepare("UPDATE project_other_costs SET dept_head_status = 'approved', dept_head_approved_by = ?, dept_head_approval_note = ?, dept_head_approved_at = NOW(), purchase_head_status = ? WHERE id = ?");
+                if ($stmtPoc) {
+                    $stmtPoc->bind_param('issi', $approvedBy, $approvalNote, $nextPhSt, $sourceId);
+                    $stmtPoc->execute();
+                    $stmtPoc->close();
+                }
+                $nextPocRole = ($nextPhSt === 'pending') ? 'purchase_head' : 'qc';
+                $dhNote = "Approved by Dept Head. Note: " . ($approvalNote ?? '');
+            }
+            $sqlForward = "UPDATE {$this->table} SET approve_role = ?, status = 'pending', approval_note = ? WHERE id = ?";
+            $stmtForward = $this->db->prepare($sqlForward);
+            $stmtForward->bind_param('ssi', $nextPocRole, $dhNote, $id);
+            return $stmtForward->execute();
+        }
+
+        if ($sourceTable === 'project_other_costs' && strtolower($request['approve_role'] ?? '') === 'purchase_head' && $status === 'approved' && !$isMgmtOverride) {
+            $phSaveNote = $approvalNote ?: 'Approved by Head of Purchase';
+            $stmtPoc = $this->db->prepare("UPDATE project_other_costs SET purchase_head_status = 'approved', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ? WHERE id = ?");
             if ($stmtPoc) {
-                $stmtPoc->bind_param('isi', $approvedBy, $approvalNote, $sourceId);
+                $stmtPoc->bind_param('isi', $approvedBy, $phSaveNote, $sourceId);
                 $stmtPoc->execute();
                 $stmtPoc->close();
             }
             $sqlForward = "UPDATE {$this->table} SET approve_role = 'qc', status = 'pending', approval_note = ? WHERE id = ?";
             $stmtForward = $this->db->prepare($sqlForward);
-            $dhNote = "Approved by Dept Head. Note: " . ($approvalNote ?? '');
-            $stmtForward->bind_param('si', $dhNote, $id);
+            $phNote = "Approved by Head of Purchase. Note: " . ($approvalNote ?? '');
+            $stmtForward->bind_param('si', $phNote, $id);
             return $stmtForward->execute();
+        }
+
+        // Intermediate Purchase Head stage for con_labor_requisitions, land_fund_requisitions, operational_fund_requests
+        if ($sourceTable === 'con_labor_requisitions' && strtolower($request['approve_role'] ?? '') === 'purchase_head' && $status === 'approved' && !$isMgmtOverride) {
+            $phSaveNote = $approvalNote ?: 'Approved by Head of Purchase';
+            $stmtLr = $this->db->prepare("UPDATE con_labor_requisitions SET purchase_head_status = 'approved', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ? WHERE id = ?");
+            if ($stmtLr) {
+                $stmtLr->bind_param('isi', $approvedBy, $phSaveNote, $sourceId);
+                $stmtLr->execute();
+                $stmtLr->close();
+            }
+            $sqlForward = "UPDATE {$this->table} SET approve_role = 'qc', status = 'pending', approval_note = ? WHERE id = ?";
+            $stmtForward = $this->db->prepare($sqlForward);
+            $phNote = "Approved by Head of Purchase. Note: " . ($approvalNote ?? '');
+            $stmtForward->bind_param('si', $phNote, $id);
+            return $stmtForward->execute();
+        }
+
+        if (in_array($sourceTable, ['land_fund_requisitions', 'con_land_requisitions'], true) && strtolower($request['approve_role'] ?? '') === 'purchase_head' && $status === 'approved' && !$isMgmtOverride) {
+            $phSaveNote = $approvalNote ?: 'Approved by Head of Purchase';
+            $stmtLand = $this->db->prepare("UPDATE land_fund_requisitions SET purchase_head_status = 'approved', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ? WHERE id = ?");
+            if ($stmtLand) {
+                $stmtLand->bind_param('isi', $approvedBy, $phSaveNote, $sourceId);
+                $stmtLand->execute();
+                $stmtLand->close();
+            }
+            $sqlForward = "UPDATE {$this->table} SET approve_role = 'operations', status = 'pending', approval_note = ? WHERE id = ?";
+            $stmtForward = $this->db->prepare($sqlForward);
+            $phNote = "Approved by Head of Purchase. Note: " . ($approvalNote ?? '');
+            $stmtForward->bind_param('si', $phNote, $id);
+            return $stmtForward->execute();
+        }
+
+        if ($sourceTable === 'operational_fund_requests' && strtolower($request['approve_role'] ?? '') === 'purchase_head' && $status === 'approved' && !$isMgmtOverride) {
+            $phSaveNote = $approvalNote ?: 'Approved by Head of Purchase';
+            $stmtOf = $this->db->prepare("UPDATE operational_fund_requests SET purchase_head_status = 'approved', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ? WHERE id = ?");
+            if ($stmtOf) {
+                $stmtOf->bind_param('isi', $approvedBy, $phSaveNote, $sourceId);
+                $stmtOf->execute();
+                $stmtOf->close();
+            }
+            $sqlForward = "UPDATE {$this->table} SET approve_role = 'management,site operator', status = 'pending', approval_note = ? WHERE id = ?";
+            $stmtForward = $this->db->prepare($sqlForward);
+            $phNote = "Approved by Head of Purchase. Note: " . ($approvalNote ?? '');
+            $stmtForward->bind_param('si', $phNote, $id);
+            return $stmtForward->execute();
+        }
+
+        // Purchase Head REJECT from /all-approval-requests: stamp purchase_head_status = 'rejected' on source table
+        if (strtolower($request['approve_role'] ?? '') === 'purchase_head' && $status === 'rejected' && in_array($sourceTable, ['fund_requisitions', 'project_other_costs', 'con_labor_requisitions', 'land_fund_requisitions', 'con_land_requisitions', 'operational_fund_requests'], true)) {
+            $phRejNote = $approvalNote ?: 'Rejected by Head of Purchase';
+            $physTable = ($sourceTable === 'con_land_requisitions') ? 'land_fund_requisitions' : $sourceTable;
+            if ($physTable === 'land_fund_requisitions') {
+                $stmtPhRej = $this->db->prepare("UPDATE land_fund_requisitions SET purchase_head_status = 'rejected', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ?, mgmt_status = 'Rejected' WHERE id = ?");
+            } elseif ($physTable === 'con_labor_requisitions') {
+                $stmtPhRej = $this->db->prepare("UPDATE con_labor_requisitions SET purchase_head_status = 'rejected', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ?, rejection_reason = ?, status = 'rejected' WHERE id = ?");
+            } else {
+                $stmtPhRej = $this->db->prepare("UPDATE {$physTable} SET purchase_head_status = 'rejected', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ?, status = 'rejected' WHERE id = ?");
+            }
+            if ($stmtPhRej) {
+                if ($physTable === 'con_labor_requisitions') {
+                    $stmtPhRej->bind_param('issi', $approvedBy, $phRejNote, $phRejNote, $sourceId);
+                } else {
+                    $stmtPhRej->bind_param('isi', $approvedBy, $phRejNote, $sourceId);
+                }
+                $stmtPhRej->execute();
+                $stmtPhRej->close();
+            }
+            $stmtArRej = $this->db->prepare("UPDATE {$this->table} SET status = 'rejected', approve_role = 'rejected', approved_by = ?, approved_at = NOW(), approval_note = ? WHERE id = ?");
+            if ($stmtArRej) {
+                $arRejMsg = "Rejected by Head of Purchase. Note: " . $phRejNote;
+                $stmtArRej->bind_param('isi', $approvedBy, $arRejMsg, $id);
+                return $stmtArRej->execute();
+            }
+        }
+
+        // Management Direct Override from /all-approval-requests: auto-backfill pending purchase_head_* on source table
+        if ($status === 'approved' && $isMgmtOverride && in_array($sourceTable, ['fund_requisitions', 'project_other_costs', 'con_labor_requisitions', 'land_fund_requisitions', 'con_land_requisitions', 'operational_fund_requests'], true)) {
+            $physTableOv = ($sourceTable === 'con_land_requisitions') ? 'land_fund_requisitions' : $sourceTable;
+            $escOvPhNote = $this->db->real_escape_string(($approvalNote ?: 'Approved by Management') . ' (Management Override)');
+            @$this->db->query("
+                UPDATE `{$physTableOv}`
+                SET purchase_head_status = IF(purchase_head_status = 'pending', 'approved', purchase_head_status),
+                    purchase_head_by = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND purchase_head_by IS NULL), " . (int)$approvedBy . ", purchase_head_by),
+                    purchase_head_at = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND purchase_head_at IS NULL), NOW(), purchase_head_at),
+                    purchase_head_note = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND (purchase_head_note IS NULL OR purchase_head_note = '')), '{$escOvPhNote}', purchase_head_note)
+                WHERE id = {$sourceId}
+            ");
         }
 
         if ($sourceTable === 'project_other_costs' && strtolower($request['approve_role'] ?? '') === 'qc' && $status === 'approved' && !$isMgmtOverride) {
@@ -1511,6 +1688,11 @@ class ApprovalRequest extends Model
                     $stmtPea->bind_param('isi', $approvedBy, $approvalNote, $sourceId);
                     $stmtPea->execute();
                     $stmtPea->close();
+                }
+                // Smart Auto-Pass: if Purchase Head (Role 17) approves as Dept Head, auto-stamp Purchase Head stage too
+                if ($peaStep === 'dept_head' && $isSessionPurchaseHead) {
+                    $escPhPeaNote = $this->db->real_escape_string(trim(($approvalNote ? $approvalNote . ' ' : '') . '(Auto-approved: Dept Head + Purchase Head)'));
+                    $this->db->query("UPDATE project_extra_assets SET purchase_head_status = 'approved', purchase_head_by = {$approvedBy}, purchase_head_at = NOW(), purchase_head_note = '{$escPhPeaNote}' WHERE id = {$sourceId}");
                 }
                 $this->syncMissingOfficeProcurements();
                 return true;
@@ -4900,7 +5082,7 @@ class ApprovalRequest extends Model
                     $approveRole = 'dept_head';
                     $status = 'pending';
                 } elseif ($frStatus === 'pending_qc') {
-                    $approveRole = 'qc';
+                    $approveRole = (($row['purchase_head_status'] ?? 'not_required') === 'pending') ? 'purchase_head' : 'qc';
                     $status = 'pending';
                 } elseif ($frStatus === 'pending') {
                     $approveRole = 'management';
@@ -4954,6 +5136,7 @@ class ApprovalRequest extends Model
             INNER JOIN fund_requisitions fr ON (ar.source_table = 'fund_requisitions' AND ar.source_id = fr.id)
             SET ar.approve_role = CASE 
                     WHEN fr.status = 'pending_dept' THEN 'dept_head'
+                    WHEN fr.status = 'pending_qc' AND fr.purchase_head_status = 'pending' THEN 'purchase_head'
                     WHEN fr.status = 'pending_qc' THEN 'qc'
                     WHEN fr.status = 'pending' THEN CASE WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head' ELSE 'management' END
                     WHEN fr.status = 'approved' THEN CASE WHEN ar.accounts_head_status = 'approved' THEN 'accounts' ELSE 'accounts_head' END
@@ -5181,6 +5364,7 @@ class ApprovalRequest extends Model
             INNER JOIN con_labor_requisitions lr ON (ar.source_table = 'con_labor_requisitions' AND ar.source_id = lr.id)
             SET ar.approve_role = CASE 
                     WHEN lr.status = 'pending' THEN 'pm'
+                    WHEN lr.status = 'payment_requested' AND lr.purchase_head_status = 'pending' THEN 'purchase_head'
                     WHEN lr.status = 'payment_requested' THEN 'qc'
                     WHEN lr.status IN ('qc_approved', 'pm_payment_approved') THEN CASE WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head' ELSE 'management' END
                     WHEN lr.status = 'management_approved' THEN CASE WHEN ar.accounts_head_status = 'approved' THEN 'accounts' ELSE 'accounts_head' END
@@ -5306,8 +5490,9 @@ class ApprovalRequest extends Model
             UPDATE approval_requests ar
             INNER JOIN project_other_costs poc ON (ar.source_table = 'project_other_costs' AND ar.source_id = poc.id)
             SET ar.approve_role = CASE 
-                    WHEN poc.status = 'rejected' OR poc.dept_head_status = 'rejected' THEN 'rejected'
+                    WHEN poc.status = 'rejected' OR poc.dept_head_status = 'rejected' OR poc.purchase_head_status = 'rejected' THEN 'rejected'
                     WHEN poc.status = 'pending' AND poc.dept_head_status = 'pending' THEN 'dept_head'
+                    WHEN poc.status = 'pending' AND poc.purchase_head_status = 'pending' THEN 'purchase_head'
                     WHEN poc.status = 'pending' THEN 'qc'
                     WHEN poc.status = 'qc_approved' THEN CASE WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head' ELSE 'management' END
                     WHEN poc.status = 'management_approved' THEN CASE WHEN ar.accounts_head_status = 'approved' THEN 'accounts' ELSE 'accounts_head' END
@@ -6076,7 +6261,7 @@ class ApprovalRequest extends Model
                     $approvalNote = !empty($row['mgmt_note']) ? $row['mgmt_note'] : null;
                 } else {
                     $status = 'pending';
-                    $approveRole = 'management';
+                    $approveRole = (($row['purchase_head_status'] ?? 'not_required') === 'pending') ? 'purchase_head' : 'management';
                     $approvedBy = null;
                     $approvedAt = null;
                     $approvalNote = null;
@@ -6111,6 +6296,7 @@ class ApprovalRequest extends Model
                     WHEN lfr.mgmt_status = 'Rejected' OR lfr.accounts_status = 'Rejected' THEN 'rejected'
                     WHEN lfr.accounts_status = 'Paid' THEN 'completed'
                     WHEN lfr.mgmt_status = 'Approved' THEN CASE WHEN ar.accounts_head_status = 'approved' THEN 'accounts' ELSE 'accounts_head' END
+                    WHEN lfr.purchase_head_status = 'pending' THEN 'purchase_head'
                     WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head'
                     ELSE 'management'
                 END,

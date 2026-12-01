@@ -119,6 +119,7 @@ class MyApprovalHistoryController extends Controller
                 'Accounts Head' => ['by' => 'ar.accounts_head_by', 'at' => 'ar.accounts_head_at'],
                 'Management' => ['by' => 't.approved_by', 'at' => 't.approved_at'],
                 'QC' => ['by' => 't.qc_approved_by', 'at' => 't.qc_approved_at'],
+                'Purchase Head' => ['by' => 't.purchase_head_by', 'at' => 't.purchase_head_at'],
                 'Dept Head' => ['by' => 't.dept_head_approved_by', 'at' => 't.dept_head_approved_at']
             ]
         );
@@ -132,6 +133,7 @@ class MyApprovalHistoryController extends Controller
                 'Accounts Head' => ['by' => 'ar.accounts_head_by', 'at' => 'ar.accounts_head_at'],
                 'Management' => ['by' => 't.management_approved_by', 'at' => 't.management_approved_at'],
                 'QC' => ['by' => 't.qc_approved_by', 'at' => 't.qc_approved_at'],
+                'Purchase Head' => ['by' => 't.purchase_head_by', 'at' => 't.purchase_head_at'],
                 'PM' => ['by' => 't.pm_approved_by', 'at' => 't.pm_approved_at']
             ]
         );
@@ -143,7 +145,8 @@ class MyApprovalHistoryController extends Controller
             [
                 'Accounts Head' => ['by' => 'ar.accounts_head_by', 'at' => 'ar.accounts_head_at'],
                 'Management' => ['by' => 't.approved_by', 'at' => 't.updated_at'],
-                'QC' => ['by' => 't.qc_approved_by_id', 'at' => 't.qc_approved_at']
+                'QC' => ['by' => 't.qc_approved_by_id', 'at' => 't.qc_approved_at'],
+                'Purchase Head' => ['by' => 't.purchase_head_approved_by_id', 'at' => 't.purchase_head_approved_at']
             ]
         );
         
@@ -156,6 +159,7 @@ class MyApprovalHistoryController extends Controller
                 'Accounts Head' => ['by' => 'ar.accounts_head_by', 'at' => 'ar.accounts_head_at'],
                 'Management' => ['by' => 't.management_apporved_by_id', 'at' => 't.management_apporved_at'],
                 'QC' => ['by' => 't.qc_audit_approved_id', 'at' => 't.qc_audit_approved_at'],
+                'Purchase Head' => ['by' => 't.purchase_head_by', 'at' => 't.purchase_head_at'],
                 'Dept Head' => ['by' => 't.dept_head_approved_by', 'at' => 't.dept_head_approved_at']
             ]
         );
@@ -168,6 +172,7 @@ class MyApprovalHistoryController extends Controller
                 'Accounts Head' => ['by' => 'ar.accounts_head_by', 'at' => 'ar.accounts_head_at'],
                 'Management' => ['by' => 't.approved_by', 'at' => 't.updated_at'],
                 'QC' => ['by' => 't.qc_approved_by_id', 'at' => 't.qc_approved_at'],
+                'Purchase Head' => ['by' => 't.purchase_head_approved_by_id', 'at' => 't.purchase_head_approved_at'],
                 'PM' => ['by' => 't.verified_by', 'at' => 't.verified_at']
             ]
         );

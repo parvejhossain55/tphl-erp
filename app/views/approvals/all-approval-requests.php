@@ -1058,9 +1058,9 @@
                                         $isActionableByMe = true;
                                         $canUserApprove = true;
                                     }
-                                } elseif ($isPurchaseUser) {
+                                } elseif ($isPurchaseUser || $userSecondaryRoleId === 17) {
                                     if ($isPendingStatus && in_array($reqApproveRole, ['purchase_head', 'purchase', 'purchase team leader', 'purchase_lead'])) {
-                                        if ($reqApproveRole === 'purchase_head' && $userRoleId !== 17) {
+                                        if ($reqApproveRole === 'purchase_head' && $userRoleId !== 17 && $userSecondaryRoleId !== 17) {
                                             $isActionableByMe = false;
                                             $canUserApprove = false;
                                         } else {

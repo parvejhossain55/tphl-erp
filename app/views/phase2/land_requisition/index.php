@@ -468,6 +468,33 @@ $canRequest = in_array($roleId, [1, 3, 14, 15, 20, 22, 32, 33]);
                                                     <?php endif; ?>
                                                 <?php endif; ?>
 
+                                                <!-- Head of Purchase Approval Action -->
+                                                <?php
+                                                $lrPhStatusRow = $row['purchase_head_status'] ?? 'not_required';
+                                                $isUserPHLand = in_array(17, [(int)$roleId, (int)($_SESSION['user']['secondary_role_id'] ?? 0), (int)($_SESSION['user']['primary_role_id'] ?? 0)], true);
+                                                if ($row['mgmt_status'] === 'Pending' && $lrPhStatusRow === 'pending'): ?>
+                                                    <?php if ($isUserPHLand || in_array((int)$roleId, [1, 3, 38], true)): ?>
+                                                        <form action="<?= $base_url ?>/con-land-requisitions/approve-purchase-head" method="POST" class="d-inline">
+                                                            <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
+                                                            <input type="hidden" name="status" value="approved">
+                                                            <button type="submit" class="btn btn-sm btn-success shadow-sm" onclick="return confirm('Approve as Head of Purchase?')">
+                                                                <i class="fa-solid fa-check me-1"></i>PH Approve
+                                                            </button>
+                                                        </form>
+                                                        <form action="<?= $base_url ?>/con-land-requisitions/approve-purchase-head" method="POST" class="d-inline">
+                                                            <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
+                                                            <input type="hidden" name="status" value="rejected">
+                                                            <button type="submit" class="btn btn-sm btn-outline-danger shadow-sm" onclick="return confirm('Reject as Head of Purchase?')">
+                                                                <i class="fa-solid fa-xmark me-1"></i>PH Reject
+                                                            </button>
+                                                        </form>
+                                                    <?php else: ?>
+                                                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle py-1 px-2" style="font-size:10px;">
+                                                            <i class="fa-solid fa-clock me-1"></i>Pending Purchase Head
+                                                        </span>
+                                                    <?php endif; ?>
+                                                <?php endif; ?>
+
                                                 <!-- Accounts Head Direct Approval / Waiting Action -->
                                                 <?php if ($row['mgmt_status'] === 'Approved' && $row['accounts_status'] === 'Pending' && !$isAhApprovedRow): ?>
                                                     <?php if ($canAhApproveRow && !empty($ahInfoRow['approval_request_id'])): ?>

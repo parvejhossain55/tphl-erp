@@ -449,6 +449,8 @@ class RequisitionRevisionController extends Controller
             $this->db->query("UPDATE approval_requests SET accounts_head_status = 'pending', status = 'pending', approve_role = 'accounts_head' WHERE source_table IN ({$inList}) AND source_id = {$sourceId}");
         } elseif ($stage === 'op_head') {
             $this->db->query("UPDATE approval_requests SET op_head_status = 'pending', status = 'pending', approve_role = 'operations' WHERE source_table IN ({$inList}) AND source_id = {$sourceId}");
+        } elseif ($stage === 'purchase_head') {
+            $this->db->query("UPDATE approval_requests SET status = 'pending', approve_role = 'purchase_head' WHERE source_table IN ({$inList}) AND source_id = {$sourceId}");
         } else {
             $this->db->query("UPDATE approval_requests SET status = 'pending' WHERE source_table IN ({$inList}) AND source_id = {$sourceId} AND status = 'rejected'");
         }
@@ -459,6 +461,9 @@ class RequisitionRevisionController extends Controller
                 if (($rec['dept_head_status'] ?? '') === 'rejected') {
                     return (bool)$this->db->query("UPDATE fund_requisitions SET status = 'pending_dept', dept_head_status = 'pending' WHERE id = {$sourceId}");
                 }
+                if (($rec['purchase_head_status'] ?? '') === 'rejected') {
+                    return (bool)$this->db->query("UPDATE fund_requisitions SET status = 'pending_qc', purchase_head_status = 'pending' WHERE id = {$sourceId}");
+                }
                 if (empty($rec['qc_approved_by'])) {
                     return (bool)$this->db->query("UPDATE fund_requisitions SET status = 'pending_qc' WHERE id = {$sourceId}");
                 }
@@ -467,6 +472,9 @@ class RequisitionRevisionController extends Controller
             case 'project_other_costs':
                 if (($rec['dept_head_status'] ?? '') === 'rejected') {
                     return (bool)$this->db->query("UPDATE project_other_costs SET status = 'pending', dept_head_status = 'pending' WHERE id = {$sourceId}");
+                }
+                if (($rec['purchase_head_status'] ?? '') === 'rejected') {
+                    return (bool)$this->db->query("UPDATE project_other_costs SET status = 'pending', purchase_head_status = 'pending' WHERE id = {$sourceId}");
                 }
                 if (strtolower($rec['op_head_status'] ?? '') === 'rejected') {
                     return (bool)$this->db->query("UPDATE project_other_costs SET status = 'qc_approved', op_head_status = 'pending' WHERE id = {$sourceId}");
@@ -478,6 +486,9 @@ class RequisitionRevisionController extends Controller
                 return (bool)$this->db->query("UPDATE project_other_costs SET status = '{$newSt}' WHERE id = {$sourceId}");
 
             case 'con_labor_requisitions':
+                if (($rec['purchase_head_status'] ?? '') === 'rejected') {
+                    return (bool)$this->db->query("UPDATE con_labor_requisitions SET status = 'payment_requested', purchase_head_status = 'pending', rejection_reason = NULL WHERE id = {$sourceId}");
+                }
                 $newSt = empty($rec['pm_approved_by']) ? 'pending' : (empty($rec['qc_approved_by']) ? 'payment_requested' : 'qc_approved');
                 return (bool)$this->db->query("UPDATE con_labor_requisitions SET status = '{$newSt}', rejection_reason = NULL WHERE id = {$sourceId}");
 
