@@ -4,6 +4,7 @@ class CentralStatementV2 extends Model
 {
     protected $db;
     private array $tableExistsCache = [];
+    private array $validBranchCache = [];
 
     public function __construct($db)
     {
@@ -23,6 +24,24 @@ class CentralStatementV2 extends Model
         $exists = ($res && $res->num_rows > 0);
         $this->tableExistsCache[$table] = $exists;
         return $exists;
+    }
+
+    /**
+     * Validate an optional UNION branch (columns + collations) with LIMIT 0 before appending.
+     * Guarantees no optional module can ever break the core Central Accounts V2 query.
+     */
+    private function isSqlBranchValid(string $key, string $branchSql): bool
+    {
+        if (array_key_exists($key, $this->validBranchCache)) {
+            return $this->validBranchCache[$key];
+        }
+        $res = @$this->db->query("SELECT * FROM ($branchSql) _v2_probe LIMIT 0");
+        $ok = ($res !== false);
+        if (!$ok) {
+            error_log("[CentralStatementV2] Skipped branch '{$key}': " . $this->db->error);
+        }
+        $this->validBranchCache[$key] = $ok;
+        return $ok;
     }
 
     /**
@@ -495,118 +514,122 @@ class CentralStatementV2 extends Model
 
         // 11. Project Other Costs (paid)
         if ($this->tableExists('project_other_costs')) {
-            $sql .= "
-            UNION ALL
-
-            SELECT
-                DATE(COALESCE(poc.payment_at, poc.updated_at)) AS txn_date,
-                'cash_out' AS flow_type,
-                'project_other_cost' AS category_key,
-                'Project Other Costs' AS category_label,
-                COALESCE(poc.project_id, 0) AS project_id,
-                COALESCE(p.name, 'General') AS project_name,
-                COALESCE(emp.office_branch_id, 0) AS branch_id,
-                COALESCE(ob.name, 'General') AS branch_name,
-                'cash' AS payment_mode,
-                CAST(COALESCE(NULLIF(poc.payment_amount, 0), NULLIF(poc.approved_amount, 0), poc.request_amount) AS DECIMAL(16,2)) AS amount,
-                COALESCE(NULLIF(poc.rcost_type, ''), emp.full_name, 'Project Other Cost') AS party_name,
-                CONCAT('POC-', poc.id) AS reference_no,
-                'project_other_costs' AS source_table,
-                poc.id AS source_id
-            FROM project_other_costs poc
-            LEFT JOIN projects p ON poc.project_id = p.id
-            LEFT JOIN users u ON poc.created_by_id = u.id
-            LEFT JOIN employees emp ON u.employee_id = emp.id
-            LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
-            WHERE poc.status = 'paid'
-              AND DATE(COALESCE(poc.payment_at, poc.updated_at)) BETWEEN '$s' AND '$e'
+            $b11 = "
+                SELECT
+                    DATE(COALESCE(poc.payment_at, poc.updated_at)) AS txn_date,
+                    'cash_out' AS flow_type,
+                    'project_other_cost' AS category_key,
+                    'Project Other Costs' AS category_label,
+                    COALESCE(poc.project_id, 0) AS project_id,
+                    CAST(COALESCE(p.name, 'General') AS CHAR) AS project_name,
+                    COALESCE(emp.office_branch_id, 0) AS branch_id,
+                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
+                    'cash' AS payment_mode,
+                    CAST(COALESCE(NULLIF(poc.payment_amount, 0), NULLIF(poc.approved_amount, 0), poc.request_amount) AS DECIMAL(16,2)) AS amount,
+                    COALESCE(NULLIF(CAST(poc.rcost_type AS CHAR), ''), CAST(emp.full_name AS CHAR), 'Project Other Cost') AS party_name,
+                    CONCAT('POC-', poc.id) AS reference_no,
+                    'project_other_costs' AS source_table,
+                    poc.id AS source_id
+                FROM project_other_costs poc
+                LEFT JOIN projects p ON poc.project_id = p.id
+                LEFT JOIN users u ON poc.created_by_id = u.id
+                LEFT JOIN employees emp ON u.employee_id = emp.id
+                LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
+                WHERE poc.status = 'paid'
+                  AND DATE(COALESCE(poc.payment_at, poc.updated_at)) BETWEEN '$s' AND '$e'
             ";
+            if ($this->isSqlBranchValid('project_other_costs', $sql . "\n UNION ALL \n" . $b11)) {
+                $sql .= "\n UNION ALL \n" . $b11;
+            }
         }
 
         // 12. SE Labor Bills (paid / partially_paid / labor_disbursed)
         if ($this->tableExists('con_labor_requisitions')) {
-            $sql .= "
-            UNION ALL
-
-            SELECT
-                DATE(COALESCE(clr.payment_date, clr.labor_disbursed_at, clr.updated_at)) AS txn_date,
-                'cash_out' AS flow_type,
-                'labor_requisition' AS category_key,
-                'SE Labor Bills' AS category_label,
-                COALESCE(clr.project_id, 0) AS project_id,
-                COALESCE(p.name, 'General') AS project_name,
-                COALESCE(emp.office_branch_id, 0) AS branch_id,
-                COALESCE(ob.name, 'General') AS branch_name,
-                {$this->normalizePaymentModeSql('clr.payment_method')} AS payment_mode,
-                CAST(COALESCE(NULLIF(clr.total_paid, 0), NULLIF(clr.paid_amount, 0), clr.approved_amount) AS DECIMAL(16,2)) AS amount,
-                COALESCE(emp.full_name, clr.labor_type, 'SE Labor Bill') AS party_name,
-                COALESCE(NULLIF(clr.requisition_no, ''), CONCAT('LAB-', clr.id)) AS reference_no,
-                'con_labor_requisitions' AS source_table,
-                clr.id AS source_id
-            FROM con_labor_requisitions clr
-            LEFT JOIN projects p ON clr.project_id = p.id
-            LEFT JOIN users u ON clr.requested_by = u.id
-            LEFT JOIN employees emp ON u.employee_id = emp.id
-            LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
-            WHERE clr.status IN ('paid', 'partially_paid', 'labor_disbursed')
-              AND DATE(COALESCE(clr.payment_date, clr.labor_disbursed_at, clr.updated_at)) BETWEEN '$s' AND '$e'
+            $b12 = "
+                SELECT
+                    DATE(COALESCE(clr.payment_date, clr.labor_disbursed_at, clr.updated_at)) AS txn_date,
+                    'cash_out' AS flow_type,
+                    'labor_requisition' AS category_key,
+                    'SE Labor Bills' AS category_label,
+                    COALESCE(clr.project_id, 0) AS project_id,
+                    CAST(COALESCE(p.name, 'General') AS CHAR) AS project_name,
+                    COALESCE(emp.office_branch_id, 0) AS branch_id,
+                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
+                    {$this->normalizePaymentModeSql('CAST(clr.payment_method AS CHAR)')} AS payment_mode,
+                    CAST(COALESCE(NULLIF(clr.total_paid, 0), NULLIF(clr.paid_amount, 0), clr.approved_amount) AS DECIMAL(16,2)) AS amount,
+                    COALESCE(CAST(emp.full_name AS CHAR), CAST(clr.labor_type AS CHAR), 'SE Labor Bill') AS party_name,
+                    COALESCE(NULLIF(CAST(clr.requisition_no AS CHAR), ''), CONCAT('LAB-', clr.id)) AS reference_no,
+                    'con_labor_requisitions' AS source_table,
+                    clr.id AS source_id
+                FROM con_labor_requisitions clr
+                LEFT JOIN projects p ON clr.project_id = p.id
+                LEFT JOIN users u ON clr.requested_by = u.id
+                LEFT JOIN employees emp ON u.employee_id = emp.id
+                LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
+                WHERE clr.status IN ('paid', 'partially_paid', 'labor_disbursed')
+                  AND DATE(COALESCE(clr.payment_date, clr.labor_disbursed_at, clr.updated_at)) BETWEEN '$s' AND '$e'
             ";
+            if ($this->isSqlBranchValid('con_labor_requisitions', $sql . "\n UNION ALL \n" . $b12)) {
+                $sql .= "\n UNION ALL \n" . $b12;
+            }
         }
 
         // 13. Advance Salaries (paid / deducted — payslips only pay reduced net_salary)
         if ($this->tableExists('advance_salaries')) {
-            $sql .= "
-            UNION ALL
-
-            SELECT
-                DATE(COALESCE(ads.approved_date, ads.updated_at)) AS txn_date,
-                'cash_out' AS flow_type,
-                'advance_salary' AS category_key,
-                'Advance Salaries' AS category_label,
-                0 AS project_id,
-                'General' AS project_name,
-                COALESCE(emp.office_branch_id, 0) AS branch_id,
-                COALESCE(ob.name, 'General') AS branch_name,
-                'bank' AS payment_mode,
-                CAST(ads.amount AS DECIMAL(16,2)) AS amount,
-                COALESCE(emp.full_name, 'Employee') AS party_name,
-                CONCAT('ADV-', ads.id) AS reference_no,
-                'advance_salaries' AS source_table,
-                ads.id AS source_id
-            FROM advance_salaries ads
-            LEFT JOIN employees emp ON ads.employee_id = emp.id
-            LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
-            WHERE ads.status IN ('paid', 'deducted')
-              AND DATE(COALESCE(ads.approved_date, ads.updated_at)) BETWEEN '$s' AND '$e'
+            $b13 = "
+                SELECT
+                    DATE(COALESCE(ads.approved_date, ads.updated_at)) AS txn_date,
+                    'cash_out' AS flow_type,
+                    'advance_salary' AS category_key,
+                    'Advance Salaries' AS category_label,
+                    0 AS project_id,
+                    'General' AS project_name,
+                    COALESCE(emp.office_branch_id, 0) AS branch_id,
+                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
+                    'bank' AS payment_mode,
+                    CAST(ads.amount AS DECIMAL(16,2)) AS amount,
+                    COALESCE(CAST(emp.full_name AS CHAR), 'Employee') AS party_name,
+                    CONCAT('ADV-', ads.id) AS reference_no,
+                    'advance_salaries' AS source_table,
+                    ads.id AS source_id
+                FROM advance_salaries ads
+                LEFT JOIN employees emp ON ads.employee_id = emp.id
+                LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
+                WHERE ads.status IN ('paid', 'deducted')
+                  AND DATE(COALESCE(ads.approved_date, ads.updated_at)) BETWEEN '$s' AND '$e'
             ";
+            if ($this->isSqlBranchValid('advance_salaries', $sql . "\n UNION ALL \n" . $b13)) {
+                $sql .= "\n UNION ALL \n" . $b13;
+            }
         }
 
         // 14. Sales Incentives (disbursed payments)
         if ($this->tableExists('project_incentive_payments')) {
-            $sql .= "
-            UNION ALL
-
-            SELECT
-                DATE(COALESCE(pip.payment_date, pip.created_at)) AS txn_date,
-                'cash_out' AS flow_type,
-                'sales_incentive' AS category_key,
-                'Sales Incentives' AS category_label,
-                0 AS project_id,
-                'General' AS project_name,
-                COALESCE(emp.office_branch_id, 0) AS branch_id,
-                COALESCE(ob.name, 'General') AS branch_name,
-                {$this->normalizePaymentModeSql('pip.payment_method')} AS payment_mode,
-                CAST(pip.payment_amount AS DECIMAL(16,2)) AS amount,
-                COALESCE(u.full_name, emp.full_name, 'Sales Executive') AS party_name,
-                COALESCE(NULLIF(pip.transaction_ref, ''), CONCAT('INC-', pip.id)) AS reference_no,
-                'project_incentive_payments' AS source_table,
-                pip.id AS source_id
-            FROM project_incentive_payments pip
-            LEFT JOIN users u ON pip.user_id = u.id
-            LEFT JOIN employees emp ON u.employee_id = emp.id
-            LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
-            WHERE DATE(COALESCE(pip.payment_date, pip.created_at)) BETWEEN '$s' AND '$e'
+            $b14 = "
+                SELECT
+                    DATE(COALESCE(pip.payment_date, pip.created_at)) AS txn_date,
+                    'cash_out' AS flow_type,
+                    'sales_incentive' AS category_key,
+                    'Sales Incentives' AS category_label,
+                    0 AS project_id,
+                    'General' AS project_name,
+                    COALESCE(emp.office_branch_id, 0) AS branch_id,
+                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
+                    {$this->normalizePaymentModeSql('CAST(pip.payment_method AS CHAR)')} AS payment_mode,
+                    CAST(pip.payment_amount AS DECIMAL(16,2)) AS amount,
+                    COALESCE(CAST(u.full_name AS CHAR), CAST(emp.full_name AS CHAR), 'Sales Executive') AS party_name,
+                    COALESCE(NULLIF(CAST(pip.transaction_ref AS CHAR), ''), CONCAT('INC-', pip.id)) AS reference_no,
+                    'project_incentive_payments' AS source_table,
+                    pip.id AS source_id
+                FROM project_incentive_payments pip
+                LEFT JOIN users u ON pip.user_id = u.id
+                LEFT JOIN employees emp ON u.employee_id = emp.id
+                LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
+                WHERE DATE(COALESCE(pip.payment_date, pip.created_at)) BETWEEN '$s' AND '$e'
             ";
+            if ($this->isSqlBranchValid('project_incentive_payments', $sql . "\n UNION ALL \n" . $b14)) {
+                $sql .= "\n UNION ALL \n" . $b14;
+            }
         }
 
         return $sql;
@@ -1226,27 +1249,22 @@ class CentralStatementV2 extends Model
 
         // 4. Bills In Approval Pipeline (Submitted / Verified / Pending — not yet final approved)
         $pendingApproval = ['count' => 0, 'amount' => 0.0, 'vendor' => 0.0, 'contractor' => 0.0, 'cashout' => 0.0];
-        $res4 = $this->db->query("
-            SELECT
-                (SELECT COUNT(*) FROM vendor_payment_requests WHERE status = 'Submitted' $billDateCond $billProjCond) +
-                (SELECT COUNT(*) FROM contractor_bill_requests WHERE status IN ('submitted', 'verified') $billDateCond $billProjCond) +
-                (SELECT COUNT(*) FROM cashout_requests WHERE status = 'pending' $billDateCond $billProjCond) AS cnt,
-                (SELECT COALESCE(SUM(net_payable), 0) FROM vendor_payment_requests WHERE status = 'Submitted' $billDateCond $billProjCond) AS v_amt,
-                (SELECT COALESCE(SUM(bill_amount), 0) FROM contractor_bill_requests WHERE status IN ('submitted', 'verified') $billDateCond $billProjCond) AS c_amt,
-                (SELECT COALESCE(SUM(request_amount), 0) FROM cashout_requests WHERE status = 'pending' $billDateCond $billProjCond) AS co_amt
-        ");
-        if ($res4 && ($r = $res4->fetch_assoc())) {
-            $v = (float)$r['v_amt'];
-            $c = (float)$r['c_amt'];
-            $co = (float)$r['co_amt'];
-            $pendingApproval = [
-                'count' => (int)$r['cnt'],
-                'amount' => $v + $c + $co,
-                'vendor' => $v,
-                'contractor' => $c,
-                'cashout' => $co,
-            ];
+        $r4v = @$this->db->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(net_payable), 0) AS amt FROM vendor_payment_requests WHERE status = 'Submitted' $billDateCond $billProjCond");
+        if ($r4v && ($rv = $r4v->fetch_assoc())) {
+            $pendingApproval['count'] += (int)$rv['cnt'];
+            $pendingApproval['vendor'] = (float)$rv['amt'];
         }
+        $r4c = @$this->db->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(bill_amount), 0) AS amt FROM contractor_bill_requests WHERE status IN ('submitted', 'verified') $billDateCond $billProjCond");
+        if ($r4c && ($rc = $r4c->fetch_assoc())) {
+            $pendingApproval['count'] += (int)$rc['cnt'];
+            $pendingApproval['contractor'] = (float)$rc['amt'];
+        }
+        $r4co = @$this->db->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(request_amount), 0) AS amt FROM cashout_requests WHERE status = 'pending' $billDateCond $billProjCond");
+        if ($r4co && ($rco = $r4co->fetch_assoc())) {
+            $pendingApproval['count'] += (int)$rco['cnt'];
+            $pendingApproval['cashout'] = (float)$rco['amt'];
+        }
+        $pendingApproval['amount'] = $pendingApproval['vendor'] + $pendingApproval['contractor'] + $pendingApproval['cashout'];
 
         return [
             'pending_verification' => $pendingVerify,
