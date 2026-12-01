@@ -279,8 +279,11 @@ $showPaymentForm = $canPayReq && $isApproved && $dueAmount > 0;
                 <?php
                 $ofPhStatus = $request['purchase_head_status'] ?? 'not_required';
                 $isUserPHOf = in_array(17, [(int)($_SESSION['user']['role_id'] ?? 0), (int)($_SESSION['user']['secondary_role_id'] ?? 0), (int)($_SESSION['user']['primary_role_id'] ?? 0)], true);
+                $isTopMgmtOf = in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 38], true);
+                $showPhFormOf = ($isPending && $ofPhStatus === 'pending' && ($isUserPHOf || $isTopMgmtOf));
+                $canShowMainApproveOf = ($isPending && $canApproveReq && ($ofPhStatus !== 'pending' || $isTopMgmtOf));
                 ?>
-                <?php if ($isPending && $ofPhStatus === 'pending' && ($isUserPHOf || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 38], true))): ?>
+                <?php if ($showPhFormOf): ?>
                     <form action="<?= $base_url ?>/con-fund-request-purchase-head-approve/<?= $request['id'] ?>" method="POST" class="mb-3">
                         <div class="mb-2">
                             <label class="form-label text-white small">Head of Purchase Note (Optional)</label>
@@ -298,7 +301,7 @@ $showPaymentForm = $canPayReq && $isApproved && $dueAmount > 0;
                         </div>
                     </form>
                 <?php endif; ?>
-                <?php if ($isPending && $canApproveReq): ?>
+                <?php if ($canShowMainApproveOf): ?>
                     <!-- Approve Form with Amount -->
                     <form action="<?= $base_url ?>/con-fund-request-approve/<?= $request['id'] ?>" method="POST" class="mb-3">
                         <div class="mb-2">
@@ -317,10 +320,10 @@ $showPaymentForm = $canPayReq && $isApproved && $dueAmount > 0;
                         <i class="bi bi-info-circle me-1"></i>
                         You can adjust the approved amount before approving.
                     </div>
-                <?php elseif ($isPending && !$canApproveReq): ?>
+                <?php elseif ($isPending && !$showPhFormOf): ?>
                     <div class="alert mb-0 py-2 small" style="background: rgba(255,255,255,0.2); border: none; color: white;">
                         <i class="bi bi-hourglass-split me-1"></i>
-                        Waiting for approval. Only Admin/Super Admin/Operation can approve.
+                        <?= ($ofPhStatus === 'pending') ? 'Waiting for Head of Purchase (Role 17) approval first.' : 'Waiting for approval. Only Admin/Super Admin/Operation can approve.' ?>
                     </div>
                 <?php elseif ($isApproved): ?>
                     <div class="alert mb-0 py-2 small" style="background: rgba(255,255,255,0.2); border: none; color: white;">

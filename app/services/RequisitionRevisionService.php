@@ -544,6 +544,9 @@ class RequisitionRevisionService
                 break;
 
             case 'land_fund_requisitions':
+                if (($rec['purchase_head_status'] ?? '') === 'rejected') {
+                    return ['is_rejected' => true, 'stage' => 'purchase_head', 'stage_label' => 'Head of Purchase', 'reason' => trim($rec['purchase_head_note'] ?? '')];
+                }
                 if (($rec['mgmt_status'] ?? '') === 'Rejected' || ($rec['accounts_status'] ?? '') === 'Rejected') {
                     $lbl = ($rec['mgmt_status'] ?? '') === 'Rejected' ? 'Management' : 'Accounts';
                     return ['is_rejected' => true, 'stage' => strtolower($lbl), 'stage_label' => $lbl, 'reason' => trim($rec['mgmt_note'] ?? '')];

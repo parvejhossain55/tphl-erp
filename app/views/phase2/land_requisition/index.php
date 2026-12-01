@@ -435,7 +435,9 @@ $canRequest = in_array($roleId, [1, 3, 14, 15, 20, 22, 32, 33]);
                                                     $isOpHeadApprovedRow = !empty($ahInfoRow['is_op_head_approved']);
                                                     $landOverrideStage = '';
                                                     if ($isMgmt) {
-                                                        if (($row['qc_status'] ?? 'Not Required') === 'Pending') {
+                                                        if (($row['purchase_head_status'] ?? 'not_required') === 'pending') {
+                                                            $landOverrideStage = 'Head of Purchase';
+                                                        } elseif (($row['qc_status'] ?? 'Not Required') === 'Pending') {
                                                             $landOverrideStage = 'QC & Internal Audit';
                                                         } elseif (!$isOpHeadApprovedRow) {
                                                             $landOverrideStage = 'Head of Operation';
@@ -452,7 +454,7 @@ $canRequest = in_array($roleId, [1, 3, 14, 15, 20, 22, 32, 33]);
                                                                 data-override-stage="<?= htmlspecialchars($landOverrideStage, ENT_QUOTES, 'UTF-8') ?>">
                                                             <i class="fa-light fa-check-double me-1"></i>Approve (Mgmt)
                                                         </button>
-                                                    <?php elseif ($isOpHead && ($row['qc_status'] ?? 'Not Required') !== 'Pending'): ?>
+                                                    <?php elseif ($isOpHead && ($row['purchase_head_status'] ?? 'not_required') !== 'pending' && ($row['qc_status'] ?? 'Not Required') !== 'Pending'): ?>
                                                         <?php if (!$isOpHeadApprovedRow): ?>
                                                             <button type="button" class="btn btn-sm btn-outline-success" 
                                                                     data-bs-toggle="modal" data-bs-target="#mgmtApproveModal"
