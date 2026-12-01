@@ -215,15 +215,19 @@ class CentralStatementV2Controller extends Controller
             $intervalMode = 'auto';
         }
 
+        $isAllTime = ($period === 'all_time');
+        $alertStart = $isAllTime ? null : $startDate;
+        $alertEnd = $isAllTime ? null : $endDate;
+
         $branches = $this->model->getBranches();
         $projects = $this->model->getProjects();
         $categoriesMeta = $this->model->getCategoriesMeta();
-        $alerts = $this->model->getExecutiveAlerts();
+        $alerts = $this->model->getExecutiveAlerts($alertStart, $alertEnd, $filters);
 
         $overview = $this->model->getOverviewData($startDate, $endDate, $filters, $intervalMode);
         $branchData = $this->model->getBranchPerformance($startDate, $endDate, $filters);
         $projectData = $this->model->getProjectCategoryBreakdown($startDate, $endDate, $filters);
-        $emiCostData = $this->model->getEmiVsProjectCost($startDate, $endDate, $filters, $emiScope);
+        $emiCostData = $this->model->getEmiVsProjectCost($startDate, $endDate, $filters, $emiScope, $isAllTime);
 
         $appliedChips = $this->buildAppliedChips($periodLabel, $filters, $branches, $projects, $categoriesMeta);
 
@@ -261,10 +265,18 @@ class CentralStatementV2Controller extends Controller
 
         $overrideStart = !empty($_GET['row_start']) ? $_GET['row_start'] : $startDate;
         $overrideEnd = !empty($_GET['row_end']) ? $_GET['row_end'] : $endDate;
+        $mode = $_GET['mode'] ?? 'posted';
 
-        $result = $this->model->getDrilldownTransactions($overrideStart, $overrideEnd, $filters, 300);
+        if ($mode === 'pending_verification') {
+            $pvStart = ($period === 'all_time' && empty($_GET['row_start'])) ? null : $overrideStart;
+            $pvEnd = ($period === 'all_time' && empty($_GET['row_end'])) ? null : $overrideEnd;
+            $result = $this->model->getPendingVerificationTransactions($pvStart, $pvEnd, $filters, 500);
+        } else {
+            $result = $this->model->getDrilldownTransactions($overrideStart, $overrideEnd, $filters, 300);
+        }
         echo json_encode([
             'status' => 'success',
+            'mode' => $mode,
             'start_date' => $overrideStart,
             'end_date' => $overrideEnd,
             'data' => $result,
@@ -282,11 +294,12 @@ class CentralStatementV2Controller extends Controller
         $activeTab = $_GET['tab'] ?? 'overview';
         $emiScope = ($_GET['emi_scope'] ?? 'emi') === 'all_project' ? 'all_project' : 'emi';
 
+        $isAllTime = ($period === 'all_time');
         $overview = $this->model->getOverviewData($startDate, $endDate, $filters, $_GET['interval'] ?? 'auto');
         $branchData = $this->model->getBranchPerformance($startDate, $endDate, $filters);
         $projectData = $this->model->getProjectCategoryBreakdown($startDate, $endDate, $filters);
-        $emiCostData = $this->model->getEmiVsProjectCost($startDate, $endDate, $filters, $emiScope);
-        $alerts = $this->model->getExecutiveAlerts();
+        $emiCostData = $this->model->getEmiVsProjectCost($startDate, $endDate, $filters, $emiScope, $isAllTime);
+        $alerts = $this->model->getExecutiveAlerts($isAllTime ? null : $startDate, $isAllTime ? null : $endDate, $filters);
 
         $branches = $this->model->getBranches();
         $projects = $this->model->getProjects();
@@ -316,6 +329,7 @@ class CentralStatementV2Controller extends Controller
             ['Total Cash Out - Paid (BDT)', $s['cash_out'], 'Closing Cash in Hand (BDT)', $s['closing_cash']],
             ['Net Cash Movement (BDT)', $s['net_movement'], 'Pending Verification (BDT)', $alerts['pending_verification']['amount']],
             ['Overdue EMI (BDT)', $alerts['overdue_emi']['amount'], 'Unpaid Approved Bills (BDT)', $alerts['unpaid_payables']['amount']],
+            ['Pending Approval Bills (BDT)', $alerts['pending_approval_bills']['amount'] ?? 0, '', ''],
         ];
         foreach ($kpis as $k) {
             $sheet1->setCellValue("A{$row}", $k[0]);
@@ -629,11 +643,12 @@ class CentralStatementV2Controller extends Controller
         $activeTab = $_GET['tab'] ?? 'overview';
         $emiScope = ($_GET['emi_scope'] ?? 'emi') === 'all_project' ? 'all_project' : 'emi';
 
+        $isAllTime = ($period === 'all_time');
         $overview = $this->model->getOverviewData($startDate, $endDate, $filters, $_GET['interval'] ?? 'auto');
         $branchData = $this->model->getBranchPerformance($startDate, $endDate, $filters);
         $projectData = $this->model->getProjectCategoryBreakdown($startDate, $endDate, $filters);
-        $emiCostData = $this->model->getEmiVsProjectCost($startDate, $endDate, $filters, $emiScope);
-        $alerts = $this->model->getExecutiveAlerts();
+        $emiCostData = $this->model->getEmiVsProjectCost($startDate, $endDate, $filters, $emiScope, $isAllTime);
+        $alerts = $this->model->getExecutiveAlerts($isAllTime ? null : $startDate, $isAllTime ? null : $endDate, $filters);
 
         $branches = $this->model->getBranches();
         $projects = $this->model->getProjects();
