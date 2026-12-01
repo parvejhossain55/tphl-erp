@@ -214,8 +214,8 @@ class FundRequisitionController extends Controller {
      * Check if a user is authorized to view a specific fund requisition
      */
     private function canUserViewRequisition(array $req, int $userId, int $roleId, array $deptHeadDeptIds = []): bool {
-        // Management (1, 3, 33, 34, 35), Accounts (6, 30), Operation Head (20, 32), QC & Internal Audit (13, 24, 25)
-        if (in_array($roleId, [1, 3, 33, 34, 35, 6, 30, 20, 32, 13, 24, 25], true)) {
+        // Management (1, 3, 33, 34, 35, 38), Accounts (6, 30), Operation Head (20, 32), QC & Internal Audit (13, 24, 25)
+        if (in_array($roleId, [1, 3, 33, 34, 35, 38, 6, 30, 20, 32, 13, 24, 25], true)) {
             return true;
         }
 
@@ -294,8 +294,8 @@ class FundRequisitionController extends Controller {
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $isPurchaseHeadUser = $this->isUserPurchaseHead($userId);
 
-        // Management (1, 3, 33, 34, 35), Accounts (6, 30), Operation Head (20, 32), QC & Internal Audit (13, 24, 25), Purchase Head (17) see everything
-        $allAccessRoles = [1, 3, 33, 34, 35, 6, 30, 20, 32, 13, 24, 25, 17];
+        // Management (1, 3, 33, 34, 35, 38), Accounts (6, 30), Operation Head (20, 32), QC & Internal Audit (13, 24, 25), Purchase Head (17) see everything
+        $allAccessRoles = [1, 3, 33, 34, 35, 38, 6, 30, 20, 32, 13, 24, 25, 17];
         $isAllAccess = in_array($roleId, $allAccessRoles, true) || $isPurchaseHeadUser;
         $deptHeadDeptIds = $this->getUserDeptHeadDepartmentIds($userId);
         $deptHeadCond = !empty($deptHeadDeptIds) ? "fr.department_id IN (" . implode(',', $deptHeadDeptIds) . ")" : "0";

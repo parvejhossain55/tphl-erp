@@ -20,9 +20,11 @@ class LandRequisitionController extends Controller {
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
 
         // Fetch query based on role
-        // Management (role 1, 3, 33), Operation Head (role 20, 32), Accounts (role 6, 30), Land/PM (14, 15, 22)
+        // Management (role 1, 3, 33, 38), Operation Head (role 20, 32), Accounts (role 6, 30), Purchase Head (17), Land/PM (14, 15, 22)
+        $secRoleId = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
+        $isPHLand = ($roleId === 17 || $secRoleId === 17);
         $where = "1=1";
-        if (!in_array($roleId, [1, 2, 3, 14, 15, 20, 22, 32, 33, 6, 30])) {
+        if (!in_array($roleId, [1, 2, 3, 14, 15, 17, 20, 22, 32, 33, 38, 6, 30]) && !$isPHLand) {
             $where = "lfr.requested_by = $userId";
         }
 
@@ -78,7 +80,7 @@ class LandRequisitionController extends Controller {
         $projects = $projResult ? $projResult->fetch_all(MYSQLI_ASSOC) : [];
 
         // Fetch land acquisitions with detailed financial breakdown for dropdown & modal widgets
-        $projectFilter = in_array($roleId, [1, 3, 14, 15, 20, 22, 32, 33, 6, 30]) ? "1=1" : "(p.landman_id = $userId OR la.created_by = $userId)";
+        $projectFilter = (in_array($roleId, [1, 3, 14, 15, 17, 20, 22, 32, 33, 38, 6, 30]) || $isPHLand) ? "1=1" : "(p.landman_id = $userId OR la.created_by = $userId)";
         $acqFinResult = $this->db->query("
             SELECT la.id, la.project_id, la.land_project_name, la.land_owner_name, la.land_receiver_name, la.media_broker_info, la.total_amount,
                    COALESCE(NULLIF(TRIM(la.land_project_name), ''), p.name, 'Tentative Land Deal') as effective_project_name,
