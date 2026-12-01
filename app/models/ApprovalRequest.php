@@ -4307,7 +4307,7 @@ class ApprovalRequest extends Model
                     $pendingForText = 'Management Approved';
                 }
             } else if ($sourceTable === 'project_extra_assets') {
-                $peaSql = "SELECT payment_status, paid_amount, paid_at, reporting_user_id, dept_head_status, it_head_status, operations_status, purchase_head_status, qc_audit_status, mgmt_status, overall_status FROM project_extra_assets WHERE id = ? LIMIT 1";
+                $peaSql = "SELECT payment_status, paid_amount, paid_at, reporting_user_id, dept_head_status, it_head_status, operations_status, purchase_head_status, qc_audit_status, mgmt_status, overall_status, workflow_stage, opo_id FROM project_extra_assets WHERE id = ? LIMIT 1";
                 $peaStmt = $this->db->prepare($peaSql);
                 if ($peaStmt) {
                     $peaStmt->bind_param("i", $sourceId);
@@ -4355,7 +4355,7 @@ class ApprovalRequest extends Model
                             $row['status'] = 'pending';
                             $pendingStageLabel = 'Pending Operations';
                             $pendingForText = 'Operations Head';
-                        } elseif (in_array($peaRow['workflow_stage'] ?? '', ['cst_pending', 'cst_revision'], true)) {
+                        } elseif (in_array($peaRow['workflow_stage'] ?? '', ['cst_pending', 'cst_revision'], true) || ($opStatus === 'approved' && empty($peaRow['opo_id']))) {
                             $row['approve_role'] = 'cst_pending';
                             $row['status'] = 'pending';
                             $pendingStageLabel = 'Pending CST';
@@ -5226,7 +5226,7 @@ class ApprovalRequest extends Model
                         $approveRole = 'it_head';
                     } elseif (($row['operations_status'] ?? 'pending') === 'pending') {
                         $approveRole = 'operations';
-                    } elseif (in_array($row['workflow_stage'] ?? '', ['cst_pending', 'cst_revision'], true)) {
+                    } elseif (in_array($row['workflow_stage'] ?? '', ['cst_pending', 'cst_revision'], true) || (($row['operations_status'] ?? '') === 'approved' && empty($row['opo_id']))) {
                         $approveRole = 'cst_pending';
                     } elseif (($row['purchase_head_status'] ?? 'pending') === 'pending') {
                         $approveRole = 'purchase_head';
@@ -5276,7 +5276,7 @@ class ApprovalRequest extends Model
                     WHEN pea.dept_head_status = 'pending' THEN IF(pea.reporting_user_id IS NOT NULL AND pea.reporting_user_id > 0, CONCAT('dept_head_', pea.reporting_user_id), 'dept_head')
                     WHEN pea.it_head_status = 'pending' THEN 'it_head'
                     WHEN pea.operations_status = 'pending' THEN 'operations'
-                    WHEN pea.workflow_stage IN ('cst_pending', 'cst_revision') THEN 'cst_pending'
+                    WHEN pea.workflow_stage IN ('cst_pending', 'cst_revision') OR (pea.operations_status = 'approved' AND (pea.opo_id IS NULL OR pea.opo_id = 0)) THEN 'cst_pending'
                     WHEN pea.purchase_head_status = 'pending' THEN 'purchase_head'
                     WHEN pea.qc_audit_status = 'pending' THEN 'qc'
                     WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head'

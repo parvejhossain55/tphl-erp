@@ -698,7 +698,7 @@ class AssetManagementController extends Controller
                 $canApprove = true; $step = 'it_head';
             } elseif ($isOperations && in_array($rowDhStatus, ['approved', 'not_required']) && in_array($rowItStatus, ['approved', 'not_required']) && ($req['operations_status'] ?? 'pending') === 'pending') {
                 $canApprove = true; $step = 'operations';
-            } elseif ($isPurchaseHead && ($req['operations_status'] ?? '') === 'approved' && ($req['purchase_head_status'] ?? 'pending') === 'pending') {
+            } elseif ($isPurchaseHead && ($req['operations_status'] ?? '') === 'approved' && !empty($req['opo_id']) && !in_array($req['workflow_stage'] ?? '', ['cst_pending', 'cst_revision'], true) && ($req['purchase_head_status'] ?? 'pending') === 'pending') {
                 $canApprove = true; $step = 'purchase_head';
             } elseif ($isQcAudit && ($req['purchase_head_status'] ?? '') === 'approved' && ($req['qc_audit_status'] ?? 'pending') === 'pending') {
                 $canApprove = true; $step = 'qc_audit';
@@ -1086,6 +1086,16 @@ class AssetManagementController extends Controller
             }
 
             $selectedVendorId = !empty($_POST['vendor_id']) ? (int)$_POST['vendor_id'] : null;
+
+            // Block Purchase Head from approving before CST & OPO are generated (unless Top Management override)
+            if ($step === 'purchase_head' && !in_array((int)$roleId, [1, 3, 38], true)) {
+                $curReqCheck = $this->model->findExtraPurchase($id);
+                if ($curReqCheck && (empty($curReqCheck['opo_id']) || in_array($curReqCheck['workflow_stage'] ?? '', ['cst_pending', 'cst_revision'], true))) {
+                    setError('CST & Office Procurement Order (OPO) must be generated before Purchase Head can approve this stage.');
+                    header("Location: " . $GLOBALS['base_url'] . "/asset-extra-purchase/" . $id);
+                    exit;
+                }
+            }
 
             if ($this->model->approveStep($id, $step, $status, $userId, $note, $document, $selectedVendorId)) {
                 // Smart Auto-Pass: if Purchase Head (Role 17) approves as Dept Head, auto-stamp Purchase Head stage too
