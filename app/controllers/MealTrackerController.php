@@ -40,10 +40,10 @@ class MealTrackerController extends Controller
 
         // Allowed: Admin (1, 3), HR (4), Operation (20, 32)
         $hasAccess = in_array($userRoleId, [1, 3, 4, 20, 32])
-            || (strpos($userRoleName, 'admin') !== false)
+            || (trim($userRoleName) !== 'executive - admin' && strpos($userRoleName, 'admin') !== false)
             || (strpos($userRoleName, 'operation') !== false)
             || (strpos($userRoleName, 'hr') !== false)
-            || hasPermission(['Hr Manage', 'HRM Management', 'Operation manage']);
+            || hasPermission(['Hr Manage', 'HRM Management', 'Operation manage', 'Meal Management']);
 
         if (!$hasAccess) {
             if ($isJson) {
