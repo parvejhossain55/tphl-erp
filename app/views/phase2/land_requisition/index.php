@@ -472,7 +472,13 @@ $canRequest = in_array($roleId, [1, 3, 14, 15, 20, 22, 32, 33]);
                                                 <?php
                                                 $lrPhStatusRow = $row['purchase_head_status'] ?? 'not_required';
                                                 $isUserPHLand = in_array(17, [(int)$roleId, (int)($_SESSION['user']['secondary_role_id'] ?? 0), (int)($_SESSION['user']['primary_role_id'] ?? 0)], true);
-                                                if ($row['mgmt_status'] === 'Pending' && $lrPhStatusRow === 'pending'): ?>
+                                                $isCreatorSelfLand = ((int)($row['requested_by'] ?? 0) === (int)($_SESSION['user']['id'] ?? 0));
+                                                $canPhApproveLandRow = ($row['mgmt_status'] === 'Pending' && ($row['accounts_status'] ?? '') !== 'Paid' && empty($row['purchase_head_by']) && in_array($lrPhStatusRow, ['pending', 'not_required'], true) && !$isCreatorSelfLand);
+                                                if ($lrPhStatusRow === 'approved'): ?>
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle py-1 px-2" style="font-size:10px;">
+                                                        <i class="fa-solid fa-check me-1"></i>PH Approved
+                                                    </span>
+                                                <?php elseif ($canPhApproveLandRow): ?>
                                                     <?php if ($isUserPHLand || in_array((int)$roleId, [1, 3, 38], true)): ?>
                                                         <form action="<?= $base_url ?>/con-land-requisitions/approve-purchase-head" method="POST" class="d-inline">
                                                             <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
@@ -488,7 +494,7 @@ $canRequest = in_array($roleId, [1, 3, 14, 15, 20, 22, 32, 33]);
                                                                 <i class="fa-solid fa-xmark me-1"></i>PH Reject
                                                             </button>
                                                         </form>
-                                                    <?php else: ?>
+                                                    <?php elseif ($lrPhStatusRow === 'pending'): ?>
                                                         <span class="badge bg-warning-subtle text-warning border border-warning-subtle py-1 px-2" style="font-size:10px;">
                                                             <i class="fa-solid fa-clock me-1"></i>Pending Purchase Head
                                                         </span>

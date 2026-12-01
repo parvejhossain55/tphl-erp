@@ -3647,6 +3647,9 @@ class ApprovalRequest extends Model
             } elseif (in_array($appRole, ['hr', 'hr_head'])) {
                 $pendingStageLabel = 'Pending HR Approval';
                 $pendingForText = 'HR Head';
+            } elseif ($appRole === 'cst_pending') {
+                $pendingStageLabel = 'Pending CST';
+                $pendingForText = 'CST Assignee';
             } elseif ($appRole === 'purchase_head') {
                 $pendingStageLabel = 'Pending Purchase Head';
                 $pendingForText = 'Head of Purchase';
@@ -4352,6 +4355,11 @@ class ApprovalRequest extends Model
                             $row['status'] = 'pending';
                             $pendingStageLabel = 'Pending Operations';
                             $pendingForText = 'Operations Head';
+                        } elseif (in_array($peaRow['workflow_stage'] ?? '', ['cst_pending', 'cst_revision'], true)) {
+                            $row['approve_role'] = 'cst_pending';
+                            $row['status'] = 'pending';
+                            $pendingStageLabel = 'Pending CST';
+                            $pendingForText = 'CST Submission / OPO';
                         } elseif ($phStatus === 'pending') {
                             $row['approve_role'] = 'purchase_head';
                             $row['status'] = 'pending';
@@ -5218,6 +5226,8 @@ class ApprovalRequest extends Model
                         $approveRole = 'it_head';
                     } elseif (($row['operations_status'] ?? 'pending') === 'pending') {
                         $approveRole = 'operations';
+                    } elseif (in_array($row['workflow_stage'] ?? '', ['cst_pending', 'cst_revision'], true)) {
+                        $approveRole = 'cst_pending';
                     } elseif (($row['purchase_head_status'] ?? 'pending') === 'pending') {
                         $approveRole = 'purchase_head';
                     } elseif (($row['qc_audit_status'] ?? 'pending') === 'pending') {
@@ -5266,6 +5276,7 @@ class ApprovalRequest extends Model
                     WHEN pea.dept_head_status = 'pending' THEN IF(pea.reporting_user_id IS NOT NULL AND pea.reporting_user_id > 0, CONCAT('dept_head_', pea.reporting_user_id), 'dept_head')
                     WHEN pea.it_head_status = 'pending' THEN 'it_head'
                     WHEN pea.operations_status = 'pending' THEN 'operations'
+                    WHEN pea.workflow_stage IN ('cst_pending', 'cst_revision') THEN 'cst_pending'
                     WHEN pea.purchase_head_status = 'pending' THEN 'purchase_head'
                     WHEN pea.qc_audit_status = 'pending' THEN 'qc'
                     WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head'
