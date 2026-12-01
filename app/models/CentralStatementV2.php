@@ -3,10 +3,26 @@
 class CentralStatementV2 extends Model
 {
     protected $db;
+    private array $tableExistsCache = [];
 
     public function __construct($db)
     {
         $this->db = $db;
+    }
+
+    /**
+     * Safely check whether a table exists in the current database (cached per request)
+     */
+    private function tableExists(string $table): bool
+    {
+        if (array_key_exists($table, $this->tableExistsCache)) {
+            return $this->tableExistsCache[$table];
+        }
+        $safe = $this->db->real_escape_string($table);
+        $res = @$this->db->query("SHOW TABLES LIKE '$safe'");
+        $exists = ($res && $res->num_rows > 0);
+        $this->tableExistsCache[$table] = $exists;
+        return $exists;
     }
 
     /**
@@ -69,17 +85,17 @@ class CentralStatementV2 extends Model
                 UNION ALL
                 SELECT MAX(DATE(COALESCE(disbursed_at, payslip_month, updated_at))) AS d FROM payslips WHERE status = 'paid'
                 UNION ALL
-                SELECT MIN(DATE(paid_at)) AS d FROM fund_requisitions WHERE status IN ('paid', 'partially_paid')
+                SELECT MIN(DATE(COALESCE(paid_at, updated_at))) AS d FROM fund_requisitions WHERE status IN ('paid', 'partially_paid')
                 UNION ALL
-                SELECT MAX(DATE(paid_at)) AS d FROM fund_requisitions WHERE status IN ('paid', 'partially_paid')
+                SELECT MAX(DATE(COALESCE(paid_at, updated_at))) AS d FROM fund_requisitions WHERE status IN ('paid', 'partially_paid')
                 UNION ALL
                 SELECT MIN(DATE(accounts_paid_at)) AS d FROM land_fund_requisitions WHERE mgmt_status = 'Approved' AND accounts_status = 'Paid'
                 UNION ALL
                 SELECT MAX(DATE(accounts_paid_at)) AS d FROM land_fund_requisitions WHERE mgmt_status = 'Approved' AND accounts_status = 'Paid'
                 UNION ALL
-                SELECT MIN(DATE(paid_at)) AS d FROM project_extra_assets WHERE payment_status = 'paid'
+                SELECT MIN(DATE(COALESCE(paid_at, updated_at))) AS d FROM project_extra_assets WHERE (payment_status = 'paid' OR overall_status = 'paid')
                 UNION ALL
-                SELECT MAX(DATE(paid_at)) AS d FROM project_extra_assets WHERE payment_status = 'paid'
+                SELECT MAX(DATE(COALESCE(paid_at, updated_at))) AS d FROM project_extra_assets WHERE (payment_status = 'paid' OR overall_status = 'paid')
                 UNION ALL
                 SELECT MIN(DATE(transaction_date)) AS d FROM management_cashout WHERE payment_status = 'paid'
                 UNION ALL
@@ -88,6 +104,40 @@ class CentralStatementV2 extends Model
                 SELECT MIN(DATE(atx.payment_date)) AS d FROM adjustment_transactions atx INNER JOIN expense_adjustments ea ON atx.adjustment_id = ea.id WHERE ea.status IN ('approved', 'partially_paid', 'fully_paid')
                 UNION ALL
                 SELECT MAX(DATE(atx.payment_date)) AS d FROM adjustment_transactions atx INNER JOIN expense_adjustments ea ON atx.adjustment_id = ea.id WHERE ea.status IN ('approved', 'partially_paid', 'fully_paid')
+        ";
+        if ($this->tableExists('project_other_costs')) {
+            $q .= "
+                UNION ALL
+                SELECT MIN(DATE(COALESCE(payment_at, updated_at))) AS d FROM project_other_costs WHERE status = 'paid'
+                UNION ALL
+                SELECT MAX(DATE(COALESCE(payment_at, updated_at))) AS d FROM project_other_costs WHERE status = 'paid'
+            ";
+        }
+        if ($this->tableExists('con_labor_requisitions')) {
+            $q .= "
+                UNION ALL
+                SELECT MIN(DATE(COALESCE(payment_date, labor_disbursed_at, updated_at))) AS d FROM con_labor_requisitions WHERE status IN ('paid', 'partially_paid', 'labor_disbursed')
+                UNION ALL
+                SELECT MAX(DATE(COALESCE(payment_date, labor_disbursed_at, updated_at))) AS d FROM con_labor_requisitions WHERE status IN ('paid', 'partially_paid', 'labor_disbursed')
+            ";
+        }
+        if ($this->tableExists('advance_salaries')) {
+            $q .= "
+                UNION ALL
+                SELECT MIN(DATE(COALESCE(approved_date, updated_at))) AS d FROM advance_salaries WHERE status IN ('paid', 'deducted')
+                UNION ALL
+                SELECT MAX(DATE(COALESCE(approved_date, updated_at))) AS d FROM advance_salaries WHERE status IN ('paid', 'deducted')
+            ";
+        }
+        if ($this->tableExists('project_incentive_payments')) {
+            $q .= "
+                UNION ALL
+                SELECT MIN(DATE(COALESCE(payment_date, created_at))) AS d FROM project_incentive_payments
+                UNION ALL
+                SELECT MAX(DATE(COALESCE(payment_date, created_at))) AS d FROM project_incentive_payments
+            ";
+        }
+        $q .= "
             ) t WHERE d IS NOT NULL AND d >= '2020-01-01'
         ";
         $res = $this->db->query($q);
@@ -123,6 +173,10 @@ class CentralStatementV2 extends Model
             'cashout' => ['label' => 'Cashout & Utilities', 'type' => 'cash_out'],
             'management_cashout' => ['label' => 'Management Cash Out', 'type' => 'cash_out'],
             'expense_adjustment' => ['label' => 'Expense Adjustments', 'type' => 'cash_out'],
+            'project_other_cost' => ['label' => 'Project Other Costs', 'type' => 'cash_out'],
+            'labor_requisition' => ['label' => 'SE Labor Bills', 'type' => 'cash_out'],
+            'advance_salary' => ['label' => 'Advance Salaries', 'type' => 'cash_out'],
+            'sales_incentive' => ['label' => 'Sales Incentives', 'type' => 'cash_out'],
         ];
     }
 
@@ -146,7 +200,7 @@ class CentralStatementV2 extends Model
         $s = $this->db->real_escape_string($startDate);
         $e = $this->db->real_escape_string($endDate);
 
-        return "
+        $sql = "
             /* 1. Client Collections (lead_payments - verified only) */
             SELECT
                 DATE(lp.payment_date) AS txn_date,
@@ -310,7 +364,7 @@ class CentralStatementV2 extends Model
 
             /* 6. Fund Requisitions */
             SELECT
-                DATE(fr.paid_at) AS txn_date,
+                DATE(COALESCE(fr.paid_at, fr.updated_at)) AS txn_date,
                 'cash_out' AS flow_type,
                 'fund_requisitions' AS category_key,
                 'Fund Requisitions' AS category_label,
@@ -330,7 +384,7 @@ class CentralStatementV2 extends Model
             LEFT JOIN employees emp ON u.employee_id = emp.id
             LEFT JOIN office_branches ob ON COALESCE(fr.office_branch_id, emp.office_branch_id) = ob.id
             WHERE fr.status IN ('paid', 'partially_paid')
-              AND DATE(fr.paid_at) BETWEEN '$s' AND '$e'
+              AND DATE(COALESCE(fr.paid_at, fr.updated_at)) BETWEEN '$s' AND '$e'
 
             UNION ALL
 
@@ -364,7 +418,7 @@ class CentralStatementV2 extends Model
 
             /* 8. Office Procurement & Assets (net of return_amount if purchased) */
             SELECT
-                DATE(pea.paid_at) AS txn_date,
+                DATE(COALESCE(pea.paid_at, pea.updated_at)) AS txn_date,
                 'cash_out' AS flow_type,
                 'office_procurement_assets' AS category_key,
                 'Procurement & Assets' AS category_label,
@@ -373,7 +427,7 @@ class CentralStatementV2 extends Model
                 COALESCE(pea.office_branch_id, emp.office_branch_id, 0) AS branch_id,
                 COALESCE(ob.name, 'General') AS branch_name,
                 {$this->normalizePaymentModeSql('pea.payment_method')} AS payment_mode,
-                CAST(GREATEST(0, COALESCE(pea.paid_amount, 0) - CASE WHEN pea.overall_status = 'purchased' THEN COALESCE(pea.return_amount, 0) ELSE 0 END) AS DECIMAL(16,2)) AS amount,
+                CAST(GREATEST(0, COALESCE(NULLIF(pea.paid_amount, 0), pea.total_price, 0) - CASE WHEN pea.overall_status = 'purchased' THEN COALESCE(pea.return_amount, 0) ELSE 0 END) AS DECIMAL(16,2)) AS amount,
                 COALESCE(NULLIF(pea.vendor_name, ''), pea.item_name, 'Procurement') AS party_name,
                 COALESCE(NULLIF(pea.invoice_no, ''), CONCAT('PEA-', pea.id)) AS reference_no,
                 'project_extra_assets' AS source_table,
@@ -383,8 +437,8 @@ class CentralStatementV2 extends Model
             LEFT JOIN users u ON pea.requested_by = u.id
             LEFT JOIN employees emp ON u.employee_id = emp.id
             LEFT JOIN office_branches ob ON COALESCE(pea.office_branch_id, emp.office_branch_id) = ob.id
-            WHERE pea.payment_status = 'paid'
-              AND DATE(pea.paid_at) BETWEEN '$s' AND '$e'
+            WHERE (pea.payment_status = 'paid' OR pea.overall_status = 'paid')
+              AND DATE(COALESCE(pea.paid_at, pea.updated_at)) BETWEEN '$s' AND '$e'
 
             UNION ALL
 
@@ -438,6 +492,124 @@ class CentralStatementV2 extends Model
             WHERE ea.status IN ('approved', 'partially_paid', 'fully_paid')
               AND DATE(atx.payment_date) BETWEEN '$s' AND '$e'
         ";
+
+        // 11. Project Other Costs (paid)
+        if ($this->tableExists('project_other_costs')) {
+            $sql .= "
+            UNION ALL
+
+            SELECT
+                DATE(COALESCE(poc.payment_at, poc.updated_at)) AS txn_date,
+                'cash_out' AS flow_type,
+                'project_other_cost' AS category_key,
+                'Project Other Costs' AS category_label,
+                COALESCE(poc.project_id, 0) AS project_id,
+                COALESCE(p.name, 'General') AS project_name,
+                COALESCE(emp.office_branch_id, 0) AS branch_id,
+                COALESCE(ob.name, 'General') AS branch_name,
+                'cash' AS payment_mode,
+                CAST(COALESCE(NULLIF(poc.payment_amount, 0), NULLIF(poc.approved_amount, 0), poc.request_amount) AS DECIMAL(16,2)) AS amount,
+                COALESCE(NULLIF(poc.rcost_type, ''), emp.full_name, 'Project Other Cost') AS party_name,
+                CONCAT('POC-', poc.id) AS reference_no,
+                'project_other_costs' AS source_table,
+                poc.id AS source_id
+            FROM project_other_costs poc
+            LEFT JOIN projects p ON poc.project_id = p.id
+            LEFT JOIN users u ON poc.created_by_id = u.id
+            LEFT JOIN employees emp ON u.employee_id = emp.id
+            LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
+            WHERE poc.status = 'paid'
+              AND DATE(COALESCE(poc.payment_at, poc.updated_at)) BETWEEN '$s' AND '$e'
+            ";
+        }
+
+        // 12. SE Labor Bills (paid / partially_paid / labor_disbursed)
+        if ($this->tableExists('con_labor_requisitions')) {
+            $sql .= "
+            UNION ALL
+
+            SELECT
+                DATE(COALESCE(clr.payment_date, clr.labor_disbursed_at, clr.updated_at)) AS txn_date,
+                'cash_out' AS flow_type,
+                'labor_requisition' AS category_key,
+                'SE Labor Bills' AS category_label,
+                COALESCE(clr.project_id, 0) AS project_id,
+                COALESCE(p.name, 'General') AS project_name,
+                COALESCE(emp.office_branch_id, 0) AS branch_id,
+                COALESCE(ob.name, 'General') AS branch_name,
+                {$this->normalizePaymentModeSql('clr.payment_method')} AS payment_mode,
+                CAST(COALESCE(NULLIF(clr.total_paid, 0), NULLIF(clr.paid_amount, 0), clr.approved_amount) AS DECIMAL(16,2)) AS amount,
+                COALESCE(emp.full_name, clr.labor_type, 'SE Labor Bill') AS party_name,
+                COALESCE(NULLIF(clr.requisition_no, ''), CONCAT('LAB-', clr.id)) AS reference_no,
+                'con_labor_requisitions' AS source_table,
+                clr.id AS source_id
+            FROM con_labor_requisitions clr
+            LEFT JOIN projects p ON clr.project_id = p.id
+            LEFT JOIN users u ON clr.requested_by = u.id
+            LEFT JOIN employees emp ON u.employee_id = emp.id
+            LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
+            WHERE clr.status IN ('paid', 'partially_paid', 'labor_disbursed')
+              AND DATE(COALESCE(clr.payment_date, clr.labor_disbursed_at, clr.updated_at)) BETWEEN '$s' AND '$e'
+            ";
+        }
+
+        // 13. Advance Salaries (paid / deducted — payslips only pay reduced net_salary)
+        if ($this->tableExists('advance_salaries')) {
+            $sql .= "
+            UNION ALL
+
+            SELECT
+                DATE(COALESCE(ads.approved_date, ads.updated_at)) AS txn_date,
+                'cash_out' AS flow_type,
+                'advance_salary' AS category_key,
+                'Advance Salaries' AS category_label,
+                0 AS project_id,
+                'General' AS project_name,
+                COALESCE(emp.office_branch_id, 0) AS branch_id,
+                COALESCE(ob.name, 'General') AS branch_name,
+                'bank' AS payment_mode,
+                CAST(ads.amount AS DECIMAL(16,2)) AS amount,
+                COALESCE(emp.full_name, 'Employee') AS party_name,
+                CONCAT('ADV-', ads.id) AS reference_no,
+                'advance_salaries' AS source_table,
+                ads.id AS source_id
+            FROM advance_salaries ads
+            LEFT JOIN employees emp ON ads.employee_id = emp.id
+            LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
+            WHERE ads.status IN ('paid', 'deducted')
+              AND DATE(COALESCE(ads.approved_date, ads.updated_at)) BETWEEN '$s' AND '$e'
+            ";
+        }
+
+        // 14. Sales Incentives (disbursed payments)
+        if ($this->tableExists('project_incentive_payments')) {
+            $sql .= "
+            UNION ALL
+
+            SELECT
+                DATE(COALESCE(pip.payment_date, pip.created_at)) AS txn_date,
+                'cash_out' AS flow_type,
+                'sales_incentive' AS category_key,
+                'Sales Incentives' AS category_label,
+                0 AS project_id,
+                'General' AS project_name,
+                COALESCE(emp.office_branch_id, 0) AS branch_id,
+                COALESCE(ob.name, 'General') AS branch_name,
+                {$this->normalizePaymentModeSql('pip.payment_method')} AS payment_mode,
+                CAST(pip.payment_amount AS DECIMAL(16,2)) AS amount,
+                COALESCE(u.full_name, emp.full_name, 'Sales Executive') AS party_name,
+                COALESCE(NULLIF(pip.transaction_ref, ''), CONCAT('INC-', pip.id)) AS reference_no,
+                'project_incentive_payments' AS source_table,
+                pip.id AS source_id
+            FROM project_incentive_payments pip
+            LEFT JOIN users u ON pip.user_id = u.id
+            LEFT JOIN employees emp ON u.employee_id = emp.id
+            LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
+            WHERE DATE(COALESCE(pip.payment_date, pip.created_at)) BETWEEN '$s' AND '$e'
+            ";
+        }
+
+        return $sql;
     }
 
     /**
@@ -757,7 +929,7 @@ class CentralStatementV2 extends Model
     /**
      * Tab 4: EMI vs Project Cost & Receivables/Payables
      */
-    public function getEmiVsProjectCost(string $startDate, string $endDate, array $filters, string $scope = 'emi'): array
+    public function getEmiVsProjectCost(string $startDate, string $endDate, array $filters, string $scope = 'emi', bool $isAllTime = false): array
     {
         $unionSql = $this->buildNormalizedEventsSql($startDate, $endDate);
         $f = $filters;
@@ -783,13 +955,18 @@ class CentralStatementV2 extends Model
         ";
         $res = $this->db->query($sql);
 
-        // Overdue EMI per project (live from emi_schedules)
+        $s = $this->db->real_escape_string($startDate);
+        $e = $this->db->real_escape_string($endDate);
+        $emiDateCond = $isAllTime ? "" : " AND DATE(es.due_date) BETWEEN '$s' AND '$e'";
+        $billDateCond = $isAllTime ? "" : " AND DATE(created_at) BETWEEN '$s' AND '$e'";
+
+        // Overdue EMI per project (scoped to selected date range unless all_time)
         $overdueMap = [];
         $ovRes = $this->db->query("
             SELECT COALESCE(lb.project_id, 0) AS pid, COUNT(*) AS cnt, COALESCE(SUM(es.emi_amount), 0) AS amt
             FROM emi_schedules es
             INNER JOIN lead_bookings lb ON es.lead_booking_id = lb.id
-            WHERE es.status = 'pending' AND es.due_date < CURDATE()
+            WHERE es.status = 'pending' AND es.due_date < CURDATE() $emiDateCond
             GROUP BY lb.project_id
         ");
         if ($ovRes) {
@@ -798,18 +975,18 @@ class CentralStatementV2 extends Model
             }
         }
 
-        // Unpaid approved bills per project
+        // Unpaid approved bills per project (scoped to selected date range unless all_time)
         $unpaidMap = [];
         $upRes = $this->db->query("
             SELECT pid, SUM(due_amt) AS amt FROM (
                 SELECT COALESCE(project_id, 0) AS pid, COALESCE(due_amount, 0) AS due_amt
-                FROM vendor_payment_requests WHERE status IN ('Approved', 'Partially_Paid')
+                FROM vendor_payment_requests WHERE status IN ('Approved', 'Partially_Paid') $billDateCond
                 UNION ALL
                 SELECT COALESCE(project_id, 0) AS pid, COALESCE(due_amount, 0) AS due_amt
-                FROM contractor_bill_requests WHERE status IN ('approved', 'partially_paid')
+                FROM contractor_bill_requests WHERE status IN ('approved', 'partially_paid') $billDateCond
                 UNION ALL
                 SELECT COALESCE(project_id, 0) AS pid, COALESCE(due_amount, 0) AS due_amt
-                FROM cashout_requests WHERE status IN ('approved', 'partially_paid')
+                FROM cashout_requests WHERE status IN ('approved', 'partially_paid') $billDateCond
             ) u GROUP BY pid
         ");
         if ($upRes) {
@@ -910,25 +1087,115 @@ class CentralStatementV2 extends Model
     }
 
     /**
-     * Real-time Executive Alerts: Pending Verification Receipts & Approved Unpaid Payables
+     * Normalized SQL for Pending Verification client receipts (lead_payments)
      */
-    public function getExecutiveAlerts(): array
+    private function buildPendingVerificationSql(?string $startDate = null, ?string $endDate = null): string
     {
+        $dateCond = '';
+        if (!empty($startDate) && !empty($endDate)) {
+            $s = $this->db->real_escape_string($startDate);
+            $e = $this->db->real_escape_string($endDate);
+            $dateCond = " AND DATE(lp.payment_date) BETWEEN '$s' AND '$e'";
+        }
+
+        return "
+            SELECT
+                DATE(lp.payment_date) AS txn_date,
+                'cash_in' AS flow_type,
+                CASE
+                    WHEN lp.payment_type = 'booking_money' THEN 'booking_money'
+                    WHEN lp.payment_type = 'emi' OR lp.payment_type = 'emi_due_settlement' THEN 'emi'
+                    WHEN lp.payment_type = 'registration' THEN 'registration'
+                    WHEN lp.payment_type = 'development_charge' THEN 'development_charge'
+                    WHEN lp.payment_type = 'land_share' THEN 'land_share'
+                    WHEN lp.payment_type = 'shop_service_charge' THEN 'shop_service_charge'
+                    ELSE 'other_receipts'
+                END AS category_key,
+                CASE
+                    WHEN lp.payment_type = 'booking_money' THEN 'Booking Money'
+                    WHEN lp.payment_type = 'emi' OR lp.payment_type = 'emi_due_settlement' THEN 'EMI'
+                    WHEN lp.payment_type = 'registration' THEN 'Registration Fee'
+                    WHEN lp.payment_type = 'development_charge' THEN 'Development Charge'
+                    WHEN lp.payment_type = 'land_share' THEN 'Land Share'
+                    WHEN lp.payment_type = 'shop_service_charge' THEN 'Shop Service Charge'
+                    ELSE 'Other Receipts'
+                END AS category_label,
+                COALESCE(lb.project_id, 0) AS project_id,
+                COALESCE(p.name, 'General') AS project_name,
+                COALESCE(lp.office_branch_id, emp.office_branch_id, 0) AS branch_id,
+                COALESCE(ob.name, 'General') AS branch_name,
+                {$this->normalizePaymentModeSql('lp.payment_method')} AS payment_mode,
+                CAST(lp.amount AS DECIMAL(16,2)) AS amount,
+                COALESCE(l.full_name, 'Client') AS party_name,
+                COALESCE(NULLIF(lp.transaction_ref, ''), NULLIF(lp.cheque_no, ''), CONCAT('RCPT-', lp.id)) AS reference_no,
+                'lead_payments' AS source_table,
+                lp.id AS source_id,
+                COALESCE(lp.booking_id, 0) AS booking_id
+            FROM lead_payments lp
+            LEFT JOIN lead_bookings lb ON lp.booking_id = lb.id
+            LEFT JOIN leads l ON lb.lead_id = l.id
+            LEFT JOIN projects p ON lb.project_id = p.id
+            LEFT JOIN users u ON lp.created_by = u.id
+            LEFT JOIN employees emp ON u.employee_id = emp.id
+            LEFT JOIN office_branches ob ON COALESCE(lp.office_branch_id, emp.office_branch_id) = ob.id
+            WHERE lp.is_trashed = 0
+              AND lp.verification_status = 'pending'
+              $dateCond
+        ";
+    }
+
+    /**
+     * Real-time Executive Alerts: Pending Verification Receipts, Approved Unpaid Payables & Overdue EMI
+     * Filtered by selected date range (when provided) and active filters (project, branch, etc.)
+     */
+    public function getExecutiveAlerts(?string $startDate = null, ?string $endDate = null, array $filters = []): array
+    {
+        $hasRange = (!empty($startDate) && !empty($endDate));
+        $s = $hasRange ? $this->db->real_escape_string($startDate) : null;
+        $e = $hasRange ? $this->db->real_escape_string($endDate) : null;
+
+        // Extract selected project IDs for payables & overdue EMI scoping
+        $allowedPids = [];
+        if (!empty($filters['project_ids']) && is_array($filters['project_ids'])) {
+            foreach ($filters['project_ids'] as $p) {
+                if ($p === 'general' || $p === 0 || $p === '0') {
+                    $allowedPids[] = 0;
+                } elseif (is_numeric($p) && (int)$p > 0) {
+                    $allowedPids[] = (int)$p;
+                }
+            }
+        } elseif (!empty($filters['project_id'])) {
+            if ($filters['project_id'] === 'general') {
+                $allowedPids[] = 0;
+            } elseif (is_numeric($filters['project_id'])) {
+                $allowedPids[] = (int)$filters['project_id'];
+            }
+        }
+        $allowedPids = array_values(array_unique($allowedPids));
+        $projInSql = !empty($allowedPids) ? implode(',', $allowedPids) : '';
+
+        // 1. Pending Verification (uses exact same normalized query + filters as drawer)
         $pendingVerify = ['count' => 0, 'amount' => 0.0];
-        $res1 = $this->db->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS amt FROM lead_payments WHERE is_trashed = 0 AND verification_status = 'pending'");
+        $pvSql = $this->buildPendingVerificationSql($startDate, $endDate);
+        $pvWhere = $this->buildWhereClause($filters);
+        $res1 = $this->db->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS amt FROM ($pvSql) evt WHERE $pvWhere");
         if ($res1 && ($r = $res1->fetch_assoc())) {
             $pendingVerify = ['count' => (int)$r['cnt'], 'amount' => (float)$r['amt']];
         }
 
+        // 2. Unpaid Approved Bills (scoped by date range & project filter)
+        $billDateCond = $hasRange ? " AND DATE(created_at) BETWEEN '$s' AND '$e'" : "";
+        $billProjCond = $projInSql !== '' ? " AND COALESCE(project_id, 0) IN ($projInSql)" : "";
+
         $unpaidBills = ['count' => 0, 'amount' => 0.0, 'vendor' => 0.0, 'contractor' => 0.0, 'cashout' => 0.0];
         $res2 = $this->db->query("
             SELECT
-                (SELECT COUNT(*) FROM vendor_payment_requests WHERE status IN ('Approved', 'Partially_Paid')) +
-                (SELECT COUNT(*) FROM contractor_bill_requests WHERE status IN ('approved', 'partially_paid')) +
-                (SELECT COUNT(*) FROM cashout_requests WHERE status IN ('approved', 'partially_paid')) AS cnt,
-                (SELECT COALESCE(SUM(due_amount), 0) FROM vendor_payment_requests WHERE status IN ('Approved', 'Partially_Paid')) AS v_amt,
-                (SELECT COALESCE(SUM(due_amount), 0) FROM contractor_bill_requests WHERE status IN ('approved', 'partially_paid')) AS c_amt,
-                (SELECT COALESCE(SUM(due_amount), 0) FROM cashout_requests WHERE status IN ('approved', 'partially_paid')) AS co_amt
+                (SELECT COUNT(*) FROM vendor_payment_requests WHERE status IN ('Approved', 'Partially_Paid') $billDateCond $billProjCond) +
+                (SELECT COUNT(*) FROM contractor_bill_requests WHERE status IN ('approved', 'partially_paid') $billDateCond $billProjCond) +
+                (SELECT COUNT(*) FROM cashout_requests WHERE status IN ('approved', 'partially_paid') $billDateCond $billProjCond) AS cnt,
+                (SELECT COALESCE(SUM(due_amount), 0) FROM vendor_payment_requests WHERE status IN ('Approved', 'Partially_Paid') $billDateCond $billProjCond) AS v_amt,
+                (SELECT COALESCE(SUM(due_amount), 0) FROM contractor_bill_requests WHERE status IN ('approved', 'partially_paid') $billDateCond $billProjCond) AS c_amt,
+                (SELECT COALESCE(SUM(due_amount), 0) FROM cashout_requests WHERE status IN ('approved', 'partially_paid') $billDateCond $billProjCond) AS co_amt
         ");
         if ($res2 && ($r = $res2->fetch_assoc())) {
             $v = (float)$r['v_amt'];
@@ -943,16 +1210,82 @@ class CentralStatementV2 extends Model
             ];
         }
 
+        // 3. Overdue EMI (scoped by date range & project filter)
+        $emiDateCond = $hasRange ? " AND DATE(es.due_date) BETWEEN '$s' AND '$e'" : "";
+        $emiProjCond = $projInSql !== '' ? " AND COALESCE(lb.project_id, 0) IN ($projInSql)" : "";
         $overdueEmi = ['count' => 0, 'amount' => 0.0];
-        $res3 = $this->db->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(emi_amount), 0) AS amt FROM emi_schedules WHERE status = 'pending' AND due_date < CURDATE()");
+        $res3 = $this->db->query("
+            SELECT COUNT(*) AS cnt, COALESCE(SUM(es.emi_amount), 0) AS amt
+            FROM emi_schedules es
+            INNER JOIN lead_bookings lb ON es.lead_booking_id = lb.id
+            WHERE es.status = 'pending' AND es.due_date < CURDATE() $emiDateCond $emiProjCond
+        ");
         if ($res3 && ($r = $res3->fetch_assoc())) {
             $overdueEmi = ['count' => (int)$r['cnt'], 'amount' => (float)$r['amt']];
+        }
+
+        // 4. Bills In Approval Pipeline (Submitted / Verified / Pending — not yet final approved)
+        $pendingApproval = ['count' => 0, 'amount' => 0.0, 'vendor' => 0.0, 'contractor' => 0.0, 'cashout' => 0.0];
+        $res4 = $this->db->query("
+            SELECT
+                (SELECT COUNT(*) FROM vendor_payment_requests WHERE status = 'Submitted' $billDateCond $billProjCond) +
+                (SELECT COUNT(*) FROM contractor_bill_requests WHERE status IN ('submitted', 'verified') $billDateCond $billProjCond) +
+                (SELECT COUNT(*) FROM cashout_requests WHERE status = 'pending' $billDateCond $billProjCond) AS cnt,
+                (SELECT COALESCE(SUM(net_payable), 0) FROM vendor_payment_requests WHERE status = 'Submitted' $billDateCond $billProjCond) AS v_amt,
+                (SELECT COALESCE(SUM(bill_amount), 0) FROM contractor_bill_requests WHERE status IN ('submitted', 'verified') $billDateCond $billProjCond) AS c_amt,
+                (SELECT COALESCE(SUM(request_amount), 0) FROM cashout_requests WHERE status = 'pending' $billDateCond $billProjCond) AS co_amt
+        ");
+        if ($res4 && ($r = $res4->fetch_assoc())) {
+            $v = (float)$r['v_amt'];
+            $c = (float)$r['c_amt'];
+            $co = (float)$r['co_amt'];
+            $pendingApproval = [
+                'count' => (int)$r['cnt'],
+                'amount' => $v + $c + $co,
+                'vendor' => $v,
+                'contractor' => $c,
+                'cashout' => $co,
+            ];
         }
 
         return [
             'pending_verification' => $pendingVerify,
             'unpaid_payables' => $unpaidBills,
             'overdue_emi' => $overdueEmi,
+            'pending_approval_bills' => $pendingApproval,
+        ];
+    }
+
+    /**
+     * Drill-down itemized Pending Verification transactions for Slide-Over Drawer
+     */
+    public function getPendingVerificationTransactions(?string $startDate, ?string $endDate, array $filters, int $limit = 500): array
+    {
+        $pvSql = $this->buildPendingVerificationSql($startDate, $endDate);
+        $whereSql = $this->buildWhereClause($filters);
+        $limit = max(1, min(5000, $limit));
+
+        $sql = "
+            SELECT *
+            FROM ($pvSql) evt
+            WHERE $whereSql
+            ORDER BY txn_date DESC, source_id DESC
+            LIMIT $limit
+        ";
+        $res = $this->db->query($sql);
+        $rows = [];
+        $totalIn = 0.0;
+        if ($res) {
+            while ($r = $res->fetch_assoc()) {
+                $totalIn += (float)$r['amount'];
+                $rows[] = $r;
+            }
+        }
+        return [
+            'rows' => $rows,
+            'total_in' => $totalIn,
+            'total_out' => 0.0,
+            'count' => count($rows),
         ];
     }
 
