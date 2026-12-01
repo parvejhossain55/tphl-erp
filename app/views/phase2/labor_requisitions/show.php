@@ -556,7 +556,7 @@ $steps[] = [
             $lrPhStatus = $req['purchase_head_status'] ?? 'not_required';
             $isUserPHLabor = in_array(17, [(int)($_SESSION['user']['role_id'] ?? 0), (int)($_SESSION['user']['secondary_role_id'] ?? 0), (int)($_SESSION['user']['primary_role_id'] ?? 0)], true);
             $isMgmtPHLabor = in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 38], true);
-            if ($st === 'payment_requested' && $lrPhStatus === 'pending' && ($isUserPHLabor || $isMgmtPHLabor)): ?>
+            if (in_array($st, ['payment_requested', 'qc_approved', 'pm_payment_approved', 'management_approved'], true) && in_array($lrPhStatus, ['pending', 'not_required'], true) && empty($req['purchase_head_by']) && ($isUserPHLabor || $isMgmtPHLabor) && (int)($req['requested_by'] ?? 0) !== (int)($_SESSION['user']['id'] ?? 0)): ?>
             <div class="card custom-card mb-3 border border-success border-opacity-50">
                 <div class="card-header bg-success-transparent">
                     <div class="card-title fs-13 text-success"><i class="fa-solid fa-clipboard-check me-2"></i> Head of Purchase Review &amp; Approval</div>
@@ -576,9 +576,11 @@ $steps[] = [
                                 <i class="fa-solid fa-rotate-left me-1"></i> Send Back for Review
                             </button>
                         <?php endif; ?>
+                        <?php if ($st === 'payment_requested'): ?>
                         <button class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#phLaborRejectModal">
                             <i class="fa-solid fa-xmark me-1"></i> Reject
                         </button>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
@@ -1172,7 +1174,7 @@ $steps[] = [
 <?php endif; ?>
 
 <!-- QC Approve Modal (Strictly Role 24 & Super Admin) -->
-<?php if ($st === 'payment_requested' && ($req['purchase_head_status'] ?? 'not_required') === 'pending' && ($isUserPHLabor || $isMgmtPHLabor)): ?>
+<?php if (in_array($st, ['payment_requested', 'qc_approved', 'pm_payment_approved', 'management_approved'], true) && in_array($lrPhStatus ?? ($req['purchase_head_status'] ?? 'not_required'), ['pending', 'not_required'], true) && empty($req['purchase_head_by']) && ($isUserPHLabor || $isMgmtPHLabor)): ?>
 <div class="modal fade" id="phLaborApproveModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered"><form action="<?php echo $base; ?>/con-labor-req-purchase-head-approve/<?php echo $req['id']; ?>" method="POST">
         <div class="modal-content">

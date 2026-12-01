@@ -382,6 +382,13 @@ class LandRequisitionController extends Controller {
             exit;
         }
 
+        $landRow = $this->db->query("SELECT mgmt_status, accounts_status FROM land_fund_requisitions WHERE id = {$id} LIMIT 1")->fetch_assoc();
+        if (!$landRow || ($landRow['accounts_status'] ?? '') === 'Paid' || ($landRow['mgmt_status'] ?? '') === 'Rejected' || ($status === 'rejected' && ($landRow['mgmt_status'] ?? '') === 'Approved')) {
+            setError('Cannot modify this land requisition at its current status.');
+            header("Location: " . $GLOBALS['base_url'] . "/con-land-requisitions");
+            exit;
+        }
+
         if ($status === 'approved') {
             $saveNote = $note !== '' ? $note : ($isPH ? 'Approved by Head of Purchase' : 'Approved by Management (On behalf of Purchase Head)');
             $stmt = $this->db->prepare("UPDATE land_fund_requisitions SET purchase_head_status = 'approved', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ? WHERE id = ?");

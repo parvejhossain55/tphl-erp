@@ -1273,18 +1273,26 @@ class FundRequisitionController extends Controller {
             exit;
         }
 
+        if ($status === 'rejected' && ($req['status'] ?? '') !== 'pending_qc') {
+            setError('Head of Purchase can only reject a requisition while it is pending before QC approval.');
+            header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions/view/" . $id);
+            exit;
+        }
+
         if ($status === 'approved') {
             $noteToSave = $approval_note !== '' ? $approval_note : ($isPurchaseHead ? 'Approved by Head of Purchase' : 'Approved by Management (On behalf of Purchase Head)');
+            // Preserve current status if requisition is already at/past pending_qc (supports retroactive Purchase Head sign-off on pre-update records)
+            $nextStatusFr = ($req['status'] === 'pending_dept') ? 'pending_qc' : $req['status'];
             $stmt = $this->db->prepare("
                 UPDATE fund_requisitions
                 SET purchase_head_status = 'approved',
                     purchase_head_by = ?,
                     purchase_head_at = CURRENT_TIMESTAMP,
                     purchase_head_note = ?,
-                    status = 'pending_qc'
+                    status = ?
                 WHERE id = ?
             ");
-            $stmt->bind_param("isi", $sessionUserId, $noteToSave, $id);
+            $stmt->bind_param("issi", $sessionUserId, $noteToSave, $nextStatusFr, $id);
         } else {
             $noteToSave = $approval_note !== '' ? $approval_note : 'Rejected by Head of Purchase';
             $stmt = $this->db->prepare("
@@ -1302,7 +1310,9 @@ class FundRequisitionController extends Controller {
         if ($stmt->execute()) {
             require_once __DIR__ . '/../../services/RequisitionRevisionService.php';
             (new \RequisitionRevisionService($this->db))->markResolved('fund_requisitions', (int)$id);
-            $this->syncApprovalRequest($id);
+            if ($status === 'rejected' || in_array($req['status'], ['pending_dept', 'pending_qc'], true)) {
+                $this->syncApprovalRequest($id);
+            }
 
             try {
                 require_once __DIR__ . '/../../core/MailServiceForPHPMailer.php';
@@ -1315,7 +1325,7 @@ class FundRequisitionController extends Controller {
                     'requester_name' => $reqUser['full_name'] ?? 'Unknown',
                     'amount' => $req['amount'] ?? 0
                 ];
-                if ($status === 'approved') {
+                if ($status === 'approved' && ($req['status'] ?? '') === 'pending_qc') {
                     $qcRes = $this->db->query("SELECT full_name, email FROM users WHERE role_id = 24 AND email != '' AND email IS NOT NULL");
                     $qcList = [];
                     if ($qcRes) {
@@ -1324,14 +1334,20 @@ class FundRequisitionController extends Controller {
                     if (!empty($qcList)) {
                         $mailService->sendRequisitionNotificationBatch($qcList, 'Pending QC & Internal Audit Head Approval', 'Fund Requisition', $reqDetails, $link);
                     }
-                } elseif (!empty($reqUser['email'])) {
+                } elseif ($status === 'rejected' && !empty($reqUser['email'])) {
                     $mailService->sendRequisitionNotification($reqUser['email'], $reqUser['full_name'] ?? 'Requester', 'Rejected by Head of Purchase', 'Fund Requisition', $reqDetails, $link);
                 }
             } catch (\Throwable $t) {
                 error_log("Fund requisition Purchase Head email error: " . $t->getMessage());
             }
 
-            setSuccess($status === 'approved' ? 'Approved by Head of Purchase. Forwarded to QC & Internal Audit.' : 'Rejected by Head of Purchase.');
+            if ($status === 'approved') {
+                setSuccess(($req['status'] ?? '') === 'pending_qc'
+                    ? 'Approved by Head of Purchase. Forwarded to QC & Internal Audit.'
+                    : 'Head of Purchase approval recorded successfully.');
+            } else {
+                setSuccess('Rejected by Head of Purchase.');
+            }
         } else {
             setError('Failed to update Purchase Head status: ' . $this->db->error);
         }

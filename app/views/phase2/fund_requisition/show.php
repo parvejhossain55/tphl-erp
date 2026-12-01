@@ -740,7 +740,26 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                                         <h6 class="fw-bold fs-13 mb-0 text-muted">Head of Purchase Approval</h6>
                                         <span class="badge bg-light text-muted border fs-10">N/A</span>
                                     </div>
-                                    <p class="fs-12 text-muted mb-0 mt-1">Not required (self-created by Purchase Head or pre-update record).</p>
+                                    <p class="fs-12 text-muted mb-0 mt-1">Not yet recorded (pre-update record or self-created by Purchase Head).</p>
+                                    <?php
+                                    $canRetroPhFr = ($isUserPurchaseHead || in_array($sessionRoleId, [1, 3, 38], true))
+                                        && empty($req['purchase_head_by'])
+                                        && ($req['dept_head_status'] ?? 'not_required') !== 'pending'
+                                        && !in_array($req['status'], ['pending_dept', 'rejected', 'paid', 'partially_paid'], true)
+                                        && (int)($req['requested_by'] ?? 0) !== (int)$sessionUserId;
+                                    if ($canRetroPhFr):
+                                    ?>
+                                        <div class="d-flex flex-wrap gap-2 mt-2">
+                                            <button class="btn btn-sm btn-success shadow-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#phApproveModal">
+                                                <i class="fa-solid fa-check me-1"></i> Approve as Purchase Head
+                                            </button>
+                                            <?php if ($req['status'] === 'pending_qc'): ?>
+                                                <button class="btn btn-sm btn-danger shadow-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#phRejectModal">
+                                                    <i class="fa-solid fa-xmark me-1"></i> Reject
+                                                </button>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
                             <?php endif; ?>
                         </div>
@@ -1463,7 +1482,7 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
     </div>
 </div>
 
-<?php if (($isUserPurchaseHead || in_array($sessionRoleId, [1, 3, 38], true)) && $phStatusVal === 'pending' && ($req['dept_head_status'] ?? 'not_required') !== 'pending' && !in_array($req['status'], ['paid', 'partially_paid'], true)): ?>
+<?php if (($isUserPurchaseHead || in_array($sessionRoleId, [1, 3, 38], true)) && in_array($phStatusVal, ['pending', 'not_required'], true) && empty($req['purchase_head_by']) && ($req['dept_head_status'] ?? 'not_required') !== 'pending' && !in_array($req['status'], ['pending_dept', 'rejected', 'paid', 'partially_paid'], true)): ?>
 <div class="modal fade" id="phApproveModal" tabindex="-1">
     <div class="modal-dialog"><form action="<?php echo $base; ?>/fund-requisitions/approve-purchase-head" method="POST">
         <div class="modal-content">

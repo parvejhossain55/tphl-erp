@@ -567,7 +567,14 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                 $roleNameLc = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
                 $creatorReportingUserId = (int)($request['creator_reporting_user_id'] ?? 0);
                 $canDeptHeadApprove = ($request['dept_head_status'] === 'pending' && ($userId == $creatorReportingUserId));
-                $canPurchaseHeadApprove = ($request['status'] == 'pending' && $request['dept_head_status'] !== 'pending' && $phStatusVal === 'pending' && $isUserPurchaseHead);
+                $canPurchaseHeadApprove = (
+                    ($request['dept_head_status'] ?? 'not_required') !== 'pending'
+                    && !in_array($request['status'], ['paid', 'rejected'], true)
+                    && empty($request['purchase_head_by'])
+                    && in_array($phStatusVal, ['pending', 'not_required'], true)
+                    && $isUserPurchaseHead
+                    && (int)($request['created_by_id'] ?? 0) !== (int)$userId
+                );
                 $canQCApprove = ($request['status'] == 'pending' && $request['dept_head_status'] !== 'pending' && $phStatusVal !== 'pending' && in_array($roleId, [13, 24, 25]));
                 $reqAmt = (float)($request['approved_amount'] ?? $request['request_amount'] ?? 0);
                 $isOver1Lac = ($reqAmt > 10000);
@@ -648,9 +655,11 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                                                 <i class="fa-solid fa-rotate-left me-1"></i> Send Back for Review
                                             </button>
                                         <?php endif; ?>
-                                        <button type="submit" name="action" value="reject" class="btn btn-danger flex-grow-1" onclick="return confirm('Reject this request as Head of Purchase?');">
-                                            <i class="bi bi-x-circle me-1"></i> Reject
-                                        </button>
+                                        <?php if (($request['status'] ?? '') === 'pending'): ?>
+                                            <button type="submit" name="action" value="reject" class="btn btn-danger flex-grow-1" onclick="return confirm('Reject this request as Head of Purchase?');">
+                                                <i class="bi bi-x-circle me-1"></i> Reject
+                                            </button>
+                                        <?php endif; ?>
                                     </div>
                                 </form>
                             <?php endif; ?>

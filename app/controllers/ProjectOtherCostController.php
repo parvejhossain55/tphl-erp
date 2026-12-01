@@ -354,6 +354,11 @@ class ProjectOtherCostController extends Controller
             }
 
             $action = $_POST['action'] ?? (($_POST['purchase_head_status'] ?? $_POST['status'] ?? 'approved') === 'rejected' ? 'reject' : 'approve');
+            if ($action === 'reject' && ($request['status'] ?? '') !== 'pending') {
+                setError("Head of Purchase can only reject a request while it is pending before QC approval.");
+                header("Location: " . $GLOBALS['base_url'] . "/project-other-costs/review/" . $id);
+                exit();
+            }
             $note = trim($_POST['purchase_head_note'] ?? $_POST['note'] ?? '');
 
             if ($action === 'reject') {
@@ -376,8 +381,10 @@ class ProjectOtherCostController extends Controller
             if ($this->otherCostModel->update($id, $data)) {
                 require_once __DIR__ . '/../services/RequisitionRevisionService.php';
                 (new \RequisitionRevisionService($this->db))->markResolved('project_other_costs', (int)$id);
-                $this->syncToApprovalRequests($id);
-                setSuccess($action === 'reject' ? "Request rejected by Head of Purchase." : "Request approved by Head of Purchase. Forwarded to QC & Internal Audit.");
+                if ($action === 'reject' || ($request['status'] ?? '') === 'pending') {
+                    $this->syncToApprovalRequests($id);
+                }
+                setSuccess($action === 'reject' ? "Request rejected by Head of Purchase." : "Request approved by Head of Purchase.");
             } else {
                 setError("Failed to update Purchase Head status.");
             }
