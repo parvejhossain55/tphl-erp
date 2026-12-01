@@ -535,8 +535,41 @@ $steps[] = [
             </div>
             <?php endif; ?>
 
-            <!-- STEP 4: QC Approve Payment (status=payment_requested, strictly Role 24 & Admin) -->
-            <?php if ($st === 'payment_requested' && $isQC): ?>
+            <!-- STEP 3.5: Head of Purchase Approval (status=payment_requested, purchase_head_status=pending) -->
+            <?php
+            $lrPhStatus = $req['purchase_head_status'] ?? 'not_required';
+            $isUserPHLabor = in_array(17, [(int)($_SESSION['user']['role_id'] ?? 0), (int)($_SESSION['user']['secondary_role_id'] ?? 0), (int)($_SESSION['user']['primary_role_id'] ?? 0)], true);
+            $isMgmtPHLabor = in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 38], true);
+            if ($st === 'payment_requested' && $lrPhStatus === 'pending' && ($isUserPHLabor || $isMgmtPHLabor)): ?>
+            <div class="card custom-card mb-3 border border-success border-opacity-50">
+                <div class="card-header bg-success-transparent">
+                    <div class="card-title fs-13 text-success"><i class="fa-solid fa-clipboard-check me-2"></i> Head of Purchase Review &amp; Approval</div>
+                </div>
+                <div class="card-body">
+                    <p class="fs-13 text-muted mb-2">Head of Purchase (Role 17) verification is required before forwarding to QC &amp; Internal Audit.</p>
+                    <div class="p-2 rounded mb-3 bg-light border d-flex justify-content-between align-items-center">
+                        <span class="text-muted fs-12 fw-semibold">Requested Amount:</span>
+                        <span class="fs-16 fw-bold text-dark">৳ <?= number_format($req['total_amount'], 2) ?></span>
+                    </div>
+                    <div class="action-btn-group d-flex flex-wrap gap-2">
+                        <button class="btn btn-success btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#phLaborApproveModal">
+                            <i class="fa-solid fa-check me-1"></i> Purchase Head Approve &amp; Forward to QC
+                        </button>
+                        <?php if (!empty($revCanSendBack) && empty($revIsOpen)): ?>
+                            <button type="button" class="btn btn-warning text-dark btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#sendBackReviewModal_con_labor_requisitions">
+                                <i class="fa-solid fa-rotate-left me-1"></i> Send Back for Review
+                            </button>
+                        <?php endif; ?>
+                        <button class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#phLaborRejectModal">
+                            <i class="fa-solid fa-xmark me-1"></i> Reject
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <!-- STEP 4: QC Approve Payment (status=payment_requested, strictly Role 24 & Admin, after Purchase Head) -->
+            <?php if ($st === 'payment_requested' && $lrPhStatus !== 'pending' && $isQC): ?>
             <div class="card custom-card mb-3 border border-teal border-opacity-50" style="border-color:#20c997!important">
                 <div class="card-header" style="background:rgba(32,201,151,.1)">
                     <div class="card-title fs-13" style="color:#20c997"><i class="fa-solid fa-magnifying-glass-check me-2"></i> QC & Internal Audit Head Review & Approval</div>
@@ -1123,6 +1156,43 @@ $steps[] = [
 <?php endif; ?>
 
 <!-- QC Approve Modal (Strictly Role 24 & Super Admin) -->
+<?php if ($st === 'payment_requested' && ($req['purchase_head_status'] ?? 'not_required') === 'pending' && ($isUserPHLabor || $isMgmtPHLabor)): ?>
+<div class="modal fade" id="phLaborApproveModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered"><form action="<?php echo $base; ?>/con-labor-req-purchase-head-approve/<?php echo $req['id']; ?>" method="POST">
+        <div class="modal-content">
+            <div class="modal-header bg-success-transparent"><h5 class="modal-title text-success"><i class="fa-solid fa-check me-2"></i>Head of Purchase Approval</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="mb-0">
+                    <label class="form-label fw-semibold">Approval Note (Optional)</label>
+                    <textarea name="purchase_head_note" class="form-control" rows="3" placeholder="Enter Head of Purchase remarks..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-success"><i class="fa-solid fa-check me-1"></i>Approve &amp; Forward to QC</button>
+            </div>
+        </div>
+    </form></div>
+</div>
+<div class="modal fade" id="phLaborRejectModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered"><form action="<?php echo $base; ?>/con-labor-req-purchase-head-reject/<?php echo $req['id']; ?>" method="POST">
+        <div class="modal-content">
+            <div class="modal-header bg-danger-transparent"><h5 class="modal-title text-danger"><i class="fa-solid fa-xmark me-2"></i>Reject as Head of Purchase</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="mb-0">
+                    <label class="form-label fw-semibold">Rejection Reason <span class="text-danger">*</span></label>
+                    <textarea name="rejection_reason" class="form-control" rows="3" required placeholder="Explain why this labor requisition is rejected..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-danger"><i class="fa-solid fa-xmark me-1"></i>Confirm Reject</button>
+            </div>
+        </div>
+    </form></div>
+</div>
+<?php endif; ?>
+
 <?php if ($st === 'payment_requested' && $isQC): ?>
 <div class="modal fade" id="qcApproveModal" tabindex="-1">
     <div class="modal-dialog"><form action="<?php echo $base; ?>/con-labor-req-qc-approve/<?php echo $req['id']; ?>" method="POST">
@@ -1250,6 +1320,8 @@ $laborOverrideStage = '';
 if (!empty($isMgmtUserLabor)) {
     if ($st === 'pending') {
         $laborOverrideStage = 'PM / Dept Head';
+    } elseif ($st === 'payment_requested' && ($req['purchase_head_status'] ?? 'not_required') === 'pending') {
+        $laborOverrideStage = 'Head of Purchase';
     } elseif (in_array($st, ['pm_approved', 'work_completed', 'payment_requested'], true)) {
         $laborOverrideStage = 'QC & Internal Audit';
     } elseif (!$isOpHeadApprovedLabor) {

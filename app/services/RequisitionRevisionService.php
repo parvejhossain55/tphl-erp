@@ -450,9 +450,12 @@ class RequisitionRevisionService
 
         switch ($moduleTable) {
             case 'fund_requisitions':
-                if (($rec['status'] ?? '') === 'rejected' || ($rec['dept_head_status'] ?? '') === 'rejected') {
+                if (($rec['status'] ?? '') === 'rejected' || ($rec['dept_head_status'] ?? '') === 'rejected' || ($rec['purchase_head_status'] ?? '') === 'rejected') {
                     if (($rec['dept_head_status'] ?? '') === 'rejected') {
                         return ['is_rejected' => true, 'stage' => 'dept_head', 'stage_label' => 'Department Head', 'reason' => trim($rec['dept_head_approval_note'] ?? '')];
+                    }
+                    if (($rec['purchase_head_status'] ?? '') === 'rejected') {
+                        return ['is_rejected' => true, 'stage' => 'purchase_head', 'stage_label' => 'Head of Purchase', 'reason' => trim($rec['purchase_head_note'] ?? '')];
                     }
                     if (empty($rec['qc_approved_by']) && !empty($rec['qc_approval_note'])) {
                         return ['is_rejected' => true, 'stage' => 'qc', 'stage_label' => 'QC & Internal Audit', 'reason' => trim($rec['qc_approval_note'] ?? '')];
@@ -462,9 +465,12 @@ class RequisitionRevisionService
                 break;
 
             case 'project_other_costs':
-                if (($rec['status'] ?? '') === 'rejected' || ($rec['dept_head_status'] ?? '') === 'rejected') {
+                if (($rec['status'] ?? '') === 'rejected' || ($rec['dept_head_status'] ?? '') === 'rejected' || ($rec['purchase_head_status'] ?? '') === 'rejected') {
                     if (($rec['dept_head_status'] ?? '') === 'rejected') {
                         return ['is_rejected' => true, 'stage' => 'dept_head', 'stage_label' => 'Department Head', 'reason' => trim($rec['dept_head_approval_note'] ?? '')];
+                    }
+                    if (($rec['purchase_head_status'] ?? '') === 'rejected') {
+                        return ['is_rejected' => true, 'stage' => 'purchase_head', 'stage_label' => 'Head of Purchase', 'reason' => trim($rec['purchase_head_note'] ?? '')];
                     }
                     if (strtolower($rec['op_head_status'] ?? '') === 'rejected') {
                         return ['is_rejected' => true, 'stage' => 'op_head', 'stage_label' => 'Operation Head', 'reason' => trim($rec['op_head_note'] ?? '')];
@@ -480,7 +486,10 @@ class RequisitionRevisionService
                 break;
 
             case 'con_labor_requisitions':
-                if (($rec['status'] ?? '') === 'rejected') {
+                if (($rec['status'] ?? '') === 'rejected' || ($rec['purchase_head_status'] ?? '') === 'rejected') {
+                    if (($rec['purchase_head_status'] ?? '') === 'rejected') {
+                        return ['is_rejected' => true, 'stage' => 'purchase_head', 'stage_label' => 'Head of Purchase', 'reason' => trim($rec['purchase_head_note'] ?? ($rec['rejection_reason'] ?? ''))];
+                    }
                     $st = empty($rec['pm_approved_by']) ? ['pm', 'Dept. Head / PM'] : (empty($rec['qc_approved_by']) ? ['qc', 'QC & Internal Audit'] : ['mgmt', 'Management']);
                     return ['is_rejected' => true, 'stage' => $st[0], 'stage_label' => $st[1], 'reason' => trim($rec['rejection_reason'] ?? '')];
                 }

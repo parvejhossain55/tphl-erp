@@ -276,6 +276,28 @@ $showPaymentForm = $canPayReq && $isApproved && $dueAmount > 0;
                 </h6>
             </div>
             <div class="card__body">
+                <?php
+                $ofPhStatus = $request['purchase_head_status'] ?? 'not_required';
+                $isUserPHOf = in_array(17, [(int)($_SESSION['user']['role_id'] ?? 0), (int)($_SESSION['user']['secondary_role_id'] ?? 0), (int)($_SESSION['user']['primary_role_id'] ?? 0)], true);
+                ?>
+                <?php if ($isPending && $ofPhStatus === 'pending' && ($isUserPHOf || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 38], true))): ?>
+                    <form action="<?= $base_url ?>/con-fund-request-purchase-head-approve/<?= $request['id'] ?>" method="POST" class="mb-3">
+                        <div class="mb-2">
+                            <label class="form-label text-white small">Head of Purchase Note (Optional)</label>
+                            <textarea name="purchase_head_note" class="form-control form-control-sm" rows="2" placeholder="Enter remarks..."></textarea>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button type="submit" name="action" value="approve" class="btn btn-light flex-grow-1 fw-bold"
+                                    onclick="return confirm('Approve as Head of Purchase?')">
+                                <i class="bi bi-check-circle me-1"></i> Purchase Head Approve
+                            </button>
+                            <button type="submit" name="action" value="reject" class="btn btn-danger fw-bold"
+                                    onclick="return confirm('Reject as Head of Purchase?')">
+                                <i class="bi bi-x-circle me-1"></i> Reject
+                            </button>
+                        </div>
+                    </form>
+                <?php endif; ?>
                 <?php if ($isPending && $canApproveReq): ?>
                     <!-- Approve Form with Amount -->
                     <form action="<?= $base_url ?>/con-fund-request-approve/<?= $request['id'] ?>" method="POST" class="mb-3">

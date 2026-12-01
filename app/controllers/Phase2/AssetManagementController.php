@@ -1088,6 +1088,14 @@ class AssetManagementController extends Controller
             $selectedVendorId = !empty($_POST['vendor_id']) ? (int)$_POST['vendor_id'] : null;
 
             if ($this->model->approveStep($id, $step, $status, $userId, $note, $document, $selectedVendorId)) {
+                // Smart Auto-Pass: if Purchase Head (Role 17) approves as Dept Head, auto-stamp Purchase Head stage too
+                $secRoleIdPea = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
+                $priRoleIdPea = (int)($_SESSION['user']['primary_role_id'] ?? 0);
+                $isApproverPHPea = in_array(17, [(int)$roleId, $secRoleIdPea, $priRoleIdPea], true);
+                if ($step === 'dept_head' && $status === 'approved' && $isApproverPHPea) {
+                    $escPhAutoNote = $this->db->real_escape_string(trim(($note !== '' ? $note . ' ' : '') . '(Auto-approved: Dept Head + Purchase Head)'));
+                    $this->db->query("UPDATE project_extra_assets SET purchase_head_status = 'approved', purchase_head_by = {$userId}, purchase_head_at = NOW(), purchase_head_note = '{$escPhAutoNote}' WHERE id = " . (int)$id);
+                }
                 if ($status === 'approved') {
                     require_once __DIR__ . '/../../services/RequisitionRevisionService.php';
                     (new \RequisitionRevisionService($this->db))->markResolved('project_extra_assets', (int)$id);

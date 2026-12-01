@@ -126,7 +126,8 @@ class QcAuditController extends Controller
             LEFT JOIN projects p ON p.id = vpr.project_id 
             LEFT JOIN vendors v ON v.id = vpr.vendor_id 
             LEFT JOIN users u ON u.id = vpr.created_by 
-            WHERE vpr.status IN ('pending', 'submitted', 'Draft', 'Submitted') 
+            WHERE vpr.status IN ('pending', 'submitted', 'Draft', 'Submitted') AND vpr.purchase_head_approved_by_id IS NOT NULL
+            AND vpr.purchase_head_approved_by_id IS NOT NULL
             ORDER BY vpr.created_at DESC LIMIT 10
         ")->fetch_all(MYSQLI_ASSOC);
         
@@ -136,7 +137,8 @@ class QcAuditController extends Controller
             LEFT JOIN projects p ON p.id = cbr.project_id 
             LEFT JOIN users u2 ON u2.id = cbr.operator_id 
             LEFT JOIN users u ON u.id = cbr.created_by 
-            WHERE cbr.status IN ('pending', 'submitted', 'verified', 'draft') 
+            WHERE cbr.status IN ('pending', 'submitted', 'verified', 'draft') AND cbr.purchase_head_approved_by_id IS NOT NULL
+            AND cbr.purchase_head_approved_by_id IS NOT NULL 
             ORDER BY cbr.created_at DESC LIMIT 10
         ")->fetch_all(MYSQLI_ASSOC);
 

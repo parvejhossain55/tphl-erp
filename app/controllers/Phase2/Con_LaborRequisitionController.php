@@ -25,6 +25,11 @@ class Con_LaborRequisitionController extends Controller
     // 24 = QC & Internal Audit Head, 3 = Management, 6/30 = Accounts, 1 = Admin
     private function isSiteEngineer() { return in_array($this->userRole, [12, 1]); }
     private function isPM()           { return in_array($this->userRole, [15, 22, 1]); }
+    private function isPurchaseHead() {
+        $sec = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
+        $pri = (int)($_SESSION['user']['primary_role_id'] ?? 0);
+        return in_array(17, [(int)$this->userRole, $sec, $pri], true);
+    }
     private function isQC()           { return in_array($this->userRole, [24, 1]); }
     private function isManagement()   {
         $roleName = strtolower($_SESSION['user']['role_name'] ?? '');
@@ -278,6 +283,12 @@ class Con_LaborRequisitionController extends Controller
         $reqRow = $this->model->find((int)$id);
         $this->model->pmApprove((int)$id, $this->userId, $note);
 
+        // Smart Auto-Pass: if PM approver is also Purchase Head (Role 17), stamp Purchase Head too
+        if ($this->isPurchaseHead()) {
+            $phAutoNote = trim(($note !== '' ? $note . ' ' : '') . '(Auto-approved: Dept Head + Purchase Head)');
+            $this->model->purchaseHeadApprove((int)$id, $this->userId, $phAutoNote);
+        }
+
         require_once __DIR__ . '/../../models/Con_ApprovalLog.php';
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $userName = $_SESSION['user']['full_name'] ?? 'User';
@@ -342,6 +353,74 @@ class Con_LaborRequisitionController extends Controller
     }
 
     // =========================================================================
+    // HEAD OF PURCHASE APPROVE / REJECT (Role 17 or Top Management)
+    // =========================================================================
+    public function purchaseHeadApprove($id)
+    {
+        $isMgmt = in_array((int)$this->userRole, [1, 3, 38], true);
+        if (in_array((int)$this->userRole, [33, 34, 35], true) || (!$this->isPurchaseHead() && !$isMgmt)) {
+            $_SESSION['error'] = 'Access denied. Only Head of Purchase (Role 17) or Top Management can approve this stage.';
+            $this->back($id);
+        }
+        $req = $this->model->find((int)$id);
+        if (!$req) { $_SESSION['error'] = 'Requisition not found.'; $this->back($id); }
+
+        $note = trim($_POST['purchase_head_note'] ?? $_POST['note'] ?? '');
+        if ($note === '') {
+            $note = $this->isPurchaseHead() ? 'Approved by Head of Purchase' : 'Approved by Management (On behalf of Purchase Head)';
+        }
+        $this->model->purchaseHeadApprove((int)$id, $this->userId, $note);
+
+        require_once __DIR__ . '/../../models/Con_ApprovalLog.php';
+        $logModel = new \Con_ApprovalLog($this->db);
+        $logModel->logConstructionApproval(
+            'con_labor_requisitions',
+            (int)$id,
+            'Head of Purchase Approval',
+            'approved',
+            isset($req['project_id']) ? (int)$req['project_id'] : null,
+            (float)($req['total_amount'] ?? 0),
+            $note
+        );
+
+        require_once __DIR__ . '/../../services/RequisitionRevisionService.php';
+        (new \RequisitionRevisionService($this->db))->markResolved('con_labor_requisitions', (int)$id);
+        $this->syncToApprovalRequests((int)$id);
+        $_SESSION['success'] = 'Labor Requisition approved by Head of Purchase. Forwarded to QC & Internal Audit.';
+        $this->back($id);
+    }
+
+    public function purchaseHeadReject($id)
+    {
+        $isMgmt = in_array((int)$this->userRole, [1, 3, 38], true);
+        if (in_array((int)$this->userRole, [33, 34, 35], true) || (!$this->isPurchaseHead() && !$isMgmt)) {
+            $_SESSION['error'] = 'Access denied.';
+            $this->back($id);
+        }
+        $req = $this->model->find((int)$id);
+        if (!$req) { $_SESSION['error'] = 'Requisition not found.'; $this->back($id); }
+
+        $reason = trim($_POST['rejection_reason'] ?? $_POST['purchase_head_note'] ?? 'Rejected by Head of Purchase');
+        $this->model->purchaseHeadReject((int)$id, $this->userId, $reason);
+
+        require_once __DIR__ . '/../../models/Con_ApprovalLog.php';
+        $logModel = new \Con_ApprovalLog($this->db);
+        $logModel->logConstructionApproval(
+            'con_labor_requisitions',
+            (int)$id,
+            'Head of Purchase Approval',
+            'rejected',
+            isset($req['project_id']) ? (int)$req['project_id'] : null,
+            (float)($req['total_amount'] ?? 0),
+            $reason
+        );
+
+        $this->syncToApprovalRequests((int)$id, 'rejected', null, $reason);
+        $_SESSION['error'] = 'Labor Requisition rejected by Head of Purchase.';
+        $this->back($id);
+    }
+
+    // =========================================================================
     // QC APPROVE / REJECT (Strictly Role 24 & Super Admin)
     // =========================================================================
     public function qcApprove($id)
@@ -349,6 +428,11 @@ class Con_LaborRequisitionController extends Controller
         if (!$this->isQC()) { $_SESSION['error'] = 'Access denied.'; $this->back($id); }
         $req = $this->model->find((int)$id);
         if (!$req) { $_SESSION['error'] = 'Requisition not found.'; $this->back($id); }
+
+        if (($req['purchase_head_status'] ?? 'not_required') === 'pending' && !in_array((int)$this->userRole, [1, 3, 38], true)) {
+            $_SESSION['error'] = 'Head of Purchase approval is required before QC & Internal Audit approval.';
+            $this->back($id);
+        }
 
         $qcAmount = isset($_POST['qc_approved_amount']) && $_POST['qc_approved_amount'] !== '' 
             ? (float)$_POST['qc_approved_amount'] 
@@ -462,6 +546,11 @@ class Con_LaborRequisitionController extends Controller
                 $this->model->pmApprove((int)$id, $this->userId, ($note ?: 'Approved') . ' (On behalf of Dept. Head)');
                 $_SESSION['success'] = 'Dept. Head stage approved by Management. Ready for next stage.';
                 $this->back($id);
+            } elseif ($req['status'] === 'payment_requested' && ($req['purchase_head_status'] ?? 'not_required') === 'pending') {
+                $this->model->purchaseHeadApprove((int)$id, $this->userId, ($note ?: 'Approved') . ' (On behalf of Purchase Head)');
+                $this->syncToApprovalRequests((int)$id);
+                $_SESSION['success'] = 'Head of Purchase stage approved by Management. Forwarded to QC & Internal Audit.';
+                $this->back($id);
             } elseif (in_array($req['status'], ['pm_approved', 'work_completed', 'payment_requested'], true)) {
                 $this->db->query("UPDATE con_labor_requisitions SET status = 'qc_approved', qc_approved_by = {$this->userId}, qc_approved_at = NOW(), qc_approved_amount = {$finalApprovedAmount}, qc_remarks = '{$escSingleNote} (On behalf of QC)' WHERE id = " . (int)$id);
                 $this->syncToApprovalRequests((int)$id);
@@ -485,7 +574,11 @@ class Con_LaborRequisitionController extends Controller
                 UPDATE con_labor_requisitions
                 SET pm_approved_by = COALESCE(pm_approved_by, {$this->userId}),
                     pm_approved_at = COALESCE(pm_approved_at, NOW()),
-                    pm_remarks = COALESCE(NULLIF(pm_remarks, ''), '{$escBypassNote}'),
+                    pm_note = COALESCE(NULLIF(pm_note, ''), '{$escBypassNote}'),
+                    purchase_head_status = IF(purchase_head_status = 'pending', 'approved', purchase_head_status),
+                    purchase_head_by = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND purchase_head_by IS NULL), {$this->userId}, purchase_head_by),
+                    purchase_head_at = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND purchase_head_at IS NULL), NOW(), purchase_head_at),
+                    purchase_head_note = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND (purchase_head_note IS NULL OR purchase_head_note = '')), '{$escBypassNote}', purchase_head_note),
                     qc_approved_by = COALESCE(qc_approved_by, {$this->userId}),
                     qc_approved_at = COALESCE(qc_approved_at, NOW()),
                     qc_approved_amount = COALESCE(NULLIF(qc_approved_amount, 0), {$finalApprovedAmount}),
@@ -608,7 +701,7 @@ class Con_LaborRequisitionController extends Controller
                     if ($lrStatus === 'pending') {
                         $targetRole = 'pm';
                     } elseif ($lrStatus === 'payment_requested') {
-                        $targetRole = 'qc';
+                        $targetRole = (($req['purchase_head_status'] ?? 'not_required') === 'pending') ? 'purchase_head' : 'qc';
                     } elseif (in_array($lrStatus, ['qc_approved', 'pm_payment_approved'])) {
                         $targetRole = 'management';
                     }
@@ -618,7 +711,7 @@ class Con_LaborRequisitionController extends Controller
                 }
             } else {
                 $status = ($action === 'approved' || $action === 'paid') ? 'approved' : (($action === 'partially_paid') ? 'partially_paid' : (($action === 'rejected') ? 'rejected' : 'pending'));
-                $appRole = ($action === 'paid') ? 'completed' : (($action === 'rejected') ? 'rejected' : (($action === 'approved' || $action === 'partially_paid') ? 'accounts' : ($lrStatus === 'payment_requested' ? 'qc' : ($lrStatus === 'pending' ? 'pm' : 'management'))));
+                $appRole = ($action === 'paid') ? 'completed' : (($action === 'rejected') ? 'rejected' : (($action === 'approved' || $action === 'partially_paid') ? 'accounts' : ($lrStatus === 'payment_requested' ? ((($req['purchase_head_status'] ?? 'not_required') === 'pending') ? 'purchase_head' : 'qc') : ($lrStatus === 'pending' ? 'pm' : 'management'))));
                 $appAmt = ($status === 'approved' || $status === 'partially_paid') ? ($approvedAmount ?: $appAmount) : $appAmount;
                 $appBy  = ($status !== 'pending') ? $this->userId : null;
                 $appAt  = ($status !== 'pending') ? date('Y-m-d H:i:s') : null;
@@ -841,6 +934,8 @@ class Con_LaborRequisitionController extends Controller
 
         $hasAnyApproval = (($req['status'] ?? '') !== 'pending')
             || !empty($req['pm_approved_by'])
+            || ($req['purchase_head_status'] ?? '') === 'approved'
+            || !empty($req['purchase_head_by'])
             || !empty($req['qc_approved_by'])
             || !empty($req['management_approved_by']);
 
