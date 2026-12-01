@@ -653,8 +653,7 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                             <?php endif; ?>
                         </div>
 
-                        <!-- Step 2.25: Head of Purchase Approval -->
-                        <?php if ($phStatusVal !== 'not_required' || !empty($req['purchase_head_by'])): ?>
+                        <!-- Step 2.25: Head of Purchase Approval (Always visible on all requisitions) -->
                         <div class="d-flex gap-3 mb-4 position-relative align-items-start">
                             <?php if ($phStatusVal === 'approved'): ?>
                                 <div class="avatar avatar-sm bg-success text-white rounded-circle flex-shrink-0 z-1 fs-12">
@@ -724,17 +723,27 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                                         </div>
                                     <?php endif; ?>
                                 </div>
-                            <?php else: ?>
+                            <?php elseif ($req['status'] === 'pending_dept' || ($req['dept_head_status'] ?? '') === 'pending'): ?>
                                 <div class="avatar avatar-sm bg-light text-muted rounded-circle flex-shrink-0 z-1 fs-12 border">
                                     <i class="fa-solid fa-hourglass-start"></i>
                                 </div>
                                 <div>
-                                    <h6 class="fw-bold fs-13 mb-0 text-muted">Head of Purchase Approval</h6>
-                                    <p class="fs-12 text-muted mb-0 mt-1">Pending Department Head approval first.</p>
+                                    <h6 class="fw-bold fs-13 mb-0 text-dark">Pending Head of Purchase Approval</h6>
+                                    <p class="fs-12 text-muted mb-0 mt-1">Will be enabled after Department Head approval.</p>
+                                </div>
+                            <?php else: ?>
+                                <div class="avatar avatar-sm bg-light text-muted rounded-circle flex-shrink-0 z-1 fs-12 border">
+                                    <i class="fa-solid fa-minus"></i>
+                                </div>
+                                <div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <h6 class="fw-bold fs-13 mb-0 text-muted">Head of Purchase Approval</h6>
+                                        <span class="badge bg-light text-muted border fs-10">N/A</span>
+                                    </div>
+                                    <p class="fs-12 text-muted mb-0 mt-1">Not required (self-created by Purchase Head or pre-update record).</p>
                                 </div>
                             <?php endif; ?>
                         </div>
-                        <?php endif; ?>
 
                         <!-- Step 2.5: QC & Internal Audit Head Approval -->
                         <div class="d-flex gap-3 mb-4 position-relative align-items-start">
