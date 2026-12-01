@@ -37,8 +37,14 @@ $statusColors = [
     'paid'         => 'bg-success text-white',
     'rejected'     => 'bg-danger text-white'
 ];
+$phStatusVal = $req['purchase_head_status'] ?? 'not_required';
+$isUserPurchaseHead = in_array(17, [(int)$sessionRoleId, (int)($_SESSION['user']['secondary_role_id'] ?? 0), (int)($_SESSION['user']['primary_role_id'] ?? 0)], true);
 $statusClass = $statusColors[$req['status']] ?? 'bg-secondary text-white';
-$statusLabel = ($req['status'] === 'pending_dept') ? 'Pending Dept Head' : (($req['status'] === 'pending_qc') ? 'Pending QC Head' : (($req['status'] === 'pending') ? 'Pending Management' : ucwords(str_replace('_', ' ', $req['status']))));
+$statusLabel = ($req['status'] === 'pending_dept')
+    ? 'Pending Dept Head'
+    : (($req['status'] === 'pending_qc')
+        ? (($phStatusVal === 'pending') ? 'Pending Head of Purchase' : 'Pending QC Head')
+        : (($req['status'] === 'pending') ? 'Pending Management' : ucwords(str_replace('_', ' ', $req['status']))));
 
 // Management / Operation Head approval breakdown (who approved how much)
 $mgmtApprovals = (isset($mgmtApprovals) && is_array($mgmtApprovals)) ? $mgmtApprovals : [];
@@ -143,12 +149,14 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                 ($req['status'] ?? '') !== $initialExpectedFrStatus ||
                 ($req['dept_head_status'] ?? '') === 'approved' ||
                 !empty($req['dept_head_approved_by']) ||
+                ($req['purchase_head_status'] ?? '') === 'approved' ||
+                !empty($req['purchase_head_by']) ||
                 !empty($req['qc_approved_by']) ||
                 in_array($req['status'] ?? '', ['approved', 'partially_approved', 'paid', 'partially_paid', 'rejected'], true) ||
                 !empty($req['approved_by']) ||
                 !empty($req['paid_by'])
             );
-            $canEditReq = (!$isRequisitionApproved || $isFrRevOpen || ($requisition['status'] ?? '') === 'rejected' || ($requisition['dept_head_status'] ?? '') === 'rejected') && ($isOwner || in_array($sessionRoleId, [1, 3], true));
+            $canEditReq = (!$isRequisitionApproved || $isFrRevOpen || ($req['status'] ?? '') === 'rejected' || ($req['dept_head_status'] ?? '') === 'rejected' || ($req['purchase_head_status'] ?? '') === 'rejected') && ($isOwner || in_array($sessionRoleId, [1, 3], true));
             $canDeleteReq = !$isRequisitionApproved && ($isOwner || $isAdmin);
             if ($canEditReq):
             ?>
@@ -645,9 +653,100 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                             <?php endif; ?>
                         </div>
 
+                        <!-- Step 2.25: Head of Purchase Approval -->
+                        <?php if ($phStatusVal !== 'not_required' || !empty($req['purchase_head_by'])): ?>
+                        <div class="d-flex gap-3 mb-4 position-relative align-items-start">
+                            <?php if ($phStatusVal === 'approved'): ?>
+                                <div class="avatar avatar-sm bg-success text-white rounded-circle flex-shrink-0 z-1 fs-12">
+                                    <i class="fa-solid fa-check"></i>
+                                </div>
+                                <div>
+                                    <div class="d-flex align-items-center flex-wrap gap-2">
+                                        <h6 class="fw-bold fs-13 mb-0 text-dark">Head of Purchase Approved</h6>
+                                        <?php if (!empty($req['dept_head_approved_by']) && (int)$req['dept_head_approved_by'] === (int)($req['purchase_head_by'] ?? 0)): ?>
+                                            <span class="badge bg-success-transparent text-success fs-10">Dept Head + Purchase Head Approved</span>
+                                        <?php else: ?>
+                                            <span class="badge bg-success-transparent text-success fs-10">Approved</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <p class="fs-12 text-muted mb-0 mt-1">
+                                        Approved by <strong><?php echo htmlspecialchars($req['purchase_head_by_name'] ?? 'Head of Purchase'); ?></strong>
+                                        <?php if (!empty($req['purchase_head_at'])): ?>
+                                            on <?php echo date('d M, Y h:i A', strtotime($req['purchase_head_at'])); ?>
+                                        <?php endif; ?>
+                                    </p>
+                                    <?php if (!empty($req['purchase_head_note'])): ?>
+                                        <div class="fs-11 text-muted bg-light p-2 rounded mt-1 border-start border-2 border-success">
+                                            <em>"<?php echo htmlspecialchars($req['purchase_head_note']); ?>"</em>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            <?php elseif ($phStatusVal === 'rejected'): ?>
+                                <div class="avatar avatar-sm bg-danger text-white rounded-circle flex-shrink-0 z-1 fs-12">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </div>
+                                <div>
+                                    <h6 class="fw-bold fs-13 mb-0 text-danger">Rejected by Head of Purchase</h6>
+                                    <p class="fs-12 text-muted mb-0 mt-1">
+                                        By <strong><?php echo htmlspecialchars($req['purchase_head_by_name'] ?? 'Head of Purchase'); ?></strong>
+                                        <?php if (!empty($req['purchase_head_at'])): ?>
+                                            on <?php echo date('d M, Y h:i A', strtotime($req['purchase_head_at'])); ?>
+                                        <?php endif; ?>
+                                    </p>
+                                    <?php if (!empty($req['purchase_head_note'])): ?>
+                                        <div class="fs-11 text-danger bg-danger-transparent p-2 rounded mt-1">
+                                            <em>"<?php echo htmlspecialchars($req['purchase_head_note']); ?>"</em>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            <?php elseif ($req['status'] === 'pending_qc' && $phStatusVal === 'pending' && ($req['dept_head_status'] ?? 'not_required') !== 'pending'): ?>
+                                <div class="avatar avatar-sm bg-warning text-dark rounded-circle flex-shrink-0 z-1 fs-12">
+                                    <i class="fa-solid fa-clock"></i>
+                                </div>
+                                <div>
+                                    <h6 class="fw-bold fs-13 mb-0 text-dark">Pending Head of Purchase Approval</h6>
+                                    <p class="fs-12 text-muted mb-0 mt-1">
+                                        Awaiting approval from Head of Purchase (Role 17) before QC &amp; Internal Audit.
+                                    </p>
+                                    <?php if ($isUserPurchaseHead || in_array($sessionRoleId, [1, 3, 38], true)): ?>
+                                        <div class="d-flex flex-wrap gap-2 mt-2">
+                                            <button class="btn btn-sm btn-success shadow-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#phApproveModal">
+                                                <i class="fa-solid fa-check me-1"></i> Approve as Purchase Head
+                                            </button>
+                                            <?php if (!$isFrRevOpen): ?>
+                                            <button type="button" class="btn btn-sm btn-warning text-dark shadow-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#sendBackReviewModal_fund_requisitions">
+                                                <i class="fa-solid fa-rotate-left me-1"></i> Send Back for Review
+                                            </button>
+                                            <?php endif; ?>
+                                            <button class="btn btn-sm btn-danger shadow-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#phRejectModal">
+                                                <i class="fa-solid fa-xmark me-1"></i> Reject
+                                            </button>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            <?php else: ?>
+                                <div class="avatar avatar-sm bg-light text-muted rounded-circle flex-shrink-0 z-1 fs-12 border">
+                                    <i class="fa-solid fa-hourglass-start"></i>
+                                </div>
+                                <div>
+                                    <h6 class="fw-bold fs-13 mb-0 text-muted">Head of Purchase Approval</h6>
+                                    <p class="fs-12 text-muted mb-0 mt-1">Pending Department Head approval first.</p>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                        <?php endif; ?>
+
                         <!-- Step 2.5: QC & Internal Audit Head Approval -->
                         <div class="d-flex gap-3 mb-4 position-relative align-items-start">
-                            <?php if ($req['status'] === 'pending_qc'): ?>
+                            <?php if ($req['status'] === 'pending_qc' && $phStatusVal === 'pending'): ?>
+                                <div class="avatar avatar-sm bg-light text-muted rounded-circle flex-shrink-0 z-1 fs-12 border">
+                                    <i class="fa-solid fa-hourglass-start"></i>
+                                </div>
+                                <div>
+                                    <h6 class="fw-bold fs-13 mb-0 text-muted">QC &amp; Internal Audit Head Approval</h6>
+                                    <p class="fs-12 text-muted mb-0 mt-1">Waiting for Head of Purchase approval first.</p>
+                                </div>
+                            <?php elseif ($req['status'] === 'pending_qc'): ?>
                                 <div class="avatar avatar-sm bg-warning text-dark rounded-circle flex-shrink-0 z-1 fs-12">
                                     <i class="fa-solid fa-clock"></i>
                                 </div>
@@ -1355,6 +1454,51 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
     </div>
 </div>
 
+<?php if (($isUserPurchaseHead || in_array($sessionRoleId, [1, 3, 38], true)) && $phStatusVal === 'pending' && ($req['dept_head_status'] ?? 'not_required') !== 'pending' && !in_array($req['status'], ['paid', 'partially_paid'], true)): ?>
+<div class="modal fade" id="phApproveModal" tabindex="-1">
+    <div class="modal-dialog"><form action="<?php echo $base; ?>/fund-requisitions/approve-purchase-head" method="POST">
+        <div class="modal-content">
+            <div class="modal-header bg-success bg-opacity-10"><h5 class="modal-title text-success"><i class="fa-solid fa-check me-1"></i> Head of Purchase Approval</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="id" value="<?php echo $req['id']; ?>">
+                <input type="hidden" name="status" value="approved">
+                <div class="mb-3 p-3 bg-light rounded border">
+                    <small class="text-muted d-block fs-11 text-uppercase fw-semibold">Requested Amount</small>
+                    <div class="fs-15 text-dark fw-bold mt-1">&#2547; <?php echo number_format($req['amount'], 2); ?></div>
+                </div>
+                <div class="mb-0">
+                    <label class="form-label fw-semibold">Approval Note (Optional)</label>
+                    <textarea name="approval_note" class="form-control" rows="3" placeholder="Enter Head of Purchase remarks..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-success"><i class="fa-solid fa-check me-1"></i> Approve &amp; Forward to QC</button>
+            </div>
+        </div>
+    </form></div>
+</div>
+<div class="modal fade" id="phRejectModal" tabindex="-1">
+    <div class="modal-dialog"><form action="<?php echo $base; ?>/fund-requisitions/approve-purchase-head" method="POST">
+        <div class="modal-content">
+            <div class="modal-header bg-danger bg-opacity-10"><h5 class="modal-title text-danger"><i class="fa-solid fa-xmark me-1"></i> Reject as Head of Purchase</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="id" value="<?php echo $req['id']; ?>">
+                <input type="hidden" name="status" value="rejected">
+                <div class="mb-0">
+                    <label class="form-label fw-semibold">Rejection Reason <span class="text-danger">*</span></label>
+                    <textarea name="approval_note" class="form-control" rows="3" required placeholder="Explain why this requisition is rejected..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-danger"><i class="fa-solid fa-xmark me-1"></i> Confirm Reject</button>
+            </div>
+        </div>
+    </form></div>
+</div>
+<?php endif; ?>
+
 <?php 
 $canApproveQc = in_array($sessionRoleId, [24, 1, 3]);
 $canShowQcModal = $canApproveQc && (!in_array($req['status'], ['paid', 'partially_paid']) && ($req['status'] === 'pending_qc' || !empty($req['qc_approved_by'])));
@@ -1519,6 +1663,8 @@ $frOverrideStage = '';
 if ($isAdmin) {
     if ($req['status'] === 'pending_dept' || ($hasDeptHeadStep && ($req['dept_head_status'] ?? 'pending') === 'pending')) {
         $frOverrideStage = 'Department Head';
+    } elseif ($phStatusVal === 'pending') {
+        $frOverrideStage = 'Head of Purchase';
     } elseif ($req['status'] === 'pending_qc' || empty($req['qc_approved_by'])) {
         $frOverrideStage = 'QC & Internal Audit';
     } elseif (!$isOpHeadApproved) {

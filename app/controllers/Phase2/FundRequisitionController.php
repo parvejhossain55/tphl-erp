@@ -86,7 +86,11 @@ class FundRequisitionController extends Controller {
             'dept_head_approved_by' => "INT(11) NULL DEFAULT NULL AFTER dept_head_status",
             'dept_head_approved_at' => "TIMESTAMP NULL DEFAULT NULL AFTER dept_head_approved_by",
             'dept_head_approval_note' => "TEXT NULL DEFAULT NULL AFTER dept_head_approved_at",
-            'qc_approved_by' => "INT(11) NULL DEFAULT NULL AFTER dept_head_approval_note",
+            'purchase_head_status' => "ENUM('not_required','pending','approved','rejected') NOT NULL DEFAULT 'not_required' AFTER dept_head_approval_note",
+            'purchase_head_by' => "INT(11) NULL DEFAULT NULL AFTER purchase_head_status",
+            'purchase_head_at' => "DATETIME NULL DEFAULT NULL AFTER purchase_head_by",
+            'purchase_head_note' => "TEXT NULL DEFAULT NULL AFTER purchase_head_at",
+            'qc_approved_by' => "INT(11) NULL DEFAULT NULL AFTER purchase_head_note",
             'qc_approved_at' => "TIMESTAMP NULL DEFAULT NULL AFTER qc_approved_by",
             'qc_approval_note' => "TEXT NULL DEFAULT NULL AFTER qc_approved_at",
             'qc_approved_amount' => "DECIMAL(12,2) NULL DEFAULT NULL AFTER qc_approval_note",
@@ -223,10 +227,16 @@ class FundRequisitionController extends Controller {
         // Any approver/payer who already acted on this requisition can always view it
         if (
             (int)($req['dept_head_approved_by'] ?? 0) === $userId ||
+            (int)($req['purchase_head_by'] ?? 0) === $userId ||
             (int)($req['qc_approved_by'] ?? 0) === $userId ||
             (int)($req['approved_by'] ?? 0) === $userId ||
             (int)($req['paid_by'] ?? 0) === $userId
         ) {
+            return true;
+        }
+
+        // Purchase Head (Role 17 primary/secondary) can view requisitions at/past Purchase Head stage
+        if ($this->isUserPurchaseHead($userId)) {
             return true;
         }
 
@@ -252,13 +262,41 @@ class FundRequisitionController extends Controller {
         return false;
     }
 
+    private function isUserPurchaseHead(int $userId = 0): bool {
+        if ($userId <= 0 || $userId === (int)($_SESSION['user']['id'] ?? 0)) {
+            $r1 = (int)($_SESSION['user']['role_id'] ?? 0);
+            $r2 = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
+            $r3 = (int)($_SESSION['user']['primary_role_id'] ?? 0);
+            if (in_array(17, [$r1, $r2, $r3], true)) {
+                return true;
+            }
+            $userId = (int)($_SESSION['user']['id'] ?? 0);
+        }
+        if ($userId <= 0) return false;
+        $res = $this->db->query("SELECT role_id, secondary_role_id FROM users WHERE id = {$userId} LIMIT 1");
+        if ($res && $row = $res->fetch_assoc()) {
+            return ((int)($row['role_id'] ?? 0) === 17 || (int)($row['secondary_role_id'] ?? 0) === 17);
+        }
+        return false;
+    }
+
+    private function isCreatorPurchaseHead(int $creatorUserId): bool {
+        if ($creatorUserId <= 0) return false;
+        $res = $this->db->query("SELECT role_id, secondary_role_id FROM users WHERE id = {$creatorUserId} LIMIT 1");
+        if ($res && $row = $res->fetch_assoc()) {
+            return ((int)($row['role_id'] ?? 0) === 17 || (int)($row['secondary_role_id'] ?? 0) === 17);
+        }
+        return false;
+    }
+
     public function index() {
         $userId = (int)($_SESSION['user']['id'] ?? 0);
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
+        $isPurchaseHeadUser = $this->isUserPurchaseHead($userId);
 
-        // Management (1, 3, 33, 34, 35), Accounts (6, 30), Operation Head (20, 32), QC & Internal Audit (13, 24, 25) see everything
-        $allAccessRoles = [1, 3, 33, 34, 35, 6, 30, 20, 32, 13, 24, 25];
-        $isAllAccess = in_array($roleId, $allAccessRoles, true);
+        // Management (1, 3, 33, 34, 35), Accounts (6, 30), Operation Head (20, 32), QC & Internal Audit (13, 24, 25), Purchase Head (17) see everything
+        $allAccessRoles = [1, 3, 33, 34, 35, 6, 30, 20, 32, 13, 24, 25, 17];
+        $isAllAccess = in_array($roleId, $allAccessRoles, true) || $isPurchaseHeadUser;
         $deptHeadDeptIds = $this->getUserDeptHeadDepartmentIds($userId);
         $deptHeadCond = !empty($deptHeadDeptIds) ? "fr.department_id IN (" . implode(',', $deptHeadDeptIds) . ")" : "0";
 
@@ -268,6 +306,7 @@ class FundRequisitionController extends Controller {
         // Requisitions approved by the current user at any stage
         $approvedByMeSql = "(
             (fr.dept_head_approved_by = $userId AND fr.dept_head_status = 'approved')
+            OR (fr.purchase_head_by = $userId AND fr.purchase_head_status = 'approved')
             OR (fr.qc_approved_by = $userId AND fr.status <> 'rejected')
             OR (fr.approved_by = $userId AND fr.status IN ('approved', 'partially_approved', 'paid', 'partially_paid'))
         )";
@@ -279,6 +318,7 @@ class FundRequisitionController extends Controller {
             $userConditions = [
                 "fr.requested_by = $userId",
                 "fr.dept_head_approved_by = $userId",
+                "fr.purchase_head_by = $userId",
                 "fr.qc_approved_by = $userId",
                 "fr.approved_by = $userId",
                 "fr.paid_by = $userId",
@@ -304,16 +344,19 @@ class FundRequisitionController extends Controller {
         } elseif ($viewMode === 'approved_by_me') {
             $where .= " AND $approvedByMeSql";
         } elseif ($viewMode === 'my_pending') {
-            if (in_array($roleId, [20, 32], true)) {
+            if ($isPurchaseHeadUser) {
+                // Purchase Head: pending Purchase Head approval OR Dept Head approval for Purchase Dept subordinates
+                $where .= " AND ((fr.status = 'pending_qc' AND fr.purchase_head_status = 'pending' AND fr.dept_head_status <> 'pending') OR (fr.status = 'pending_dept' AND (e_req.reporting_user_id = $userId OR $deptHeadCond)))";
+            } elseif (in_array($roleId, [20, 32], true)) {
                 // Operation Head: management-pending items (up to 10 Thousand) OR dept_pending requests under them
                 $where .= " AND ((fr.status IN ('pending', 'partially_approved', 'partially_paid') AND fr.amount <= 10000) OR (fr.status = 'pending_dept' AND (e_req.reporting_user_id = $userId OR $deptHeadCond)))";
             } elseif (in_array($roleId, [13, 24, 25], true)) {
-                // QC & Internal Audit: show only QC-pending items
-                $where .= " AND fr.status = 'pending_qc'";
+                // QC & Internal Audit: show only QC-pending items (already cleared by Purchase Head)
+                $where .= " AND fr.status = 'pending_qc' AND fr.purchase_head_status <> 'pending'";
             } elseif (in_array($roleId, [6, 30], true)) {
                 // Accounts: show only approved (ready for payment)
                 $where .= " AND fr.status IN ('approved', 'partially_approved', 'partially_paid')";
-            } elseif (in_array($roleId, [1, 3, 33, 34, 35], true)) {
+            } elseif (in_array($roleId, [1, 3, 33, 34, 35, 38], true)) {
                 // Management: show pending items across all review stages
                 $where .= " AND fr.status IN ('pending_dept', 'pending_qc', 'pending', 'partially_approved', 'partially_paid')";
             } else {
@@ -401,6 +444,8 @@ class FundRequisitionController extends Controller {
                    u_dept_app.full_name as dept_head_approved_by_name,
                    des_dept_app.name as dept_head_approved_by_designation_name,
                    dept_dept_app.name as dept_head_approved_by_department_name,
+                   u_ph_app.full_name as purchase_head_by_name,
+                   des_ph_app.name as purchase_head_by_designation_name,
                    u_qc_app.full_name as qc_approved_by_name,
                    des_qc_app.name as qc_approved_by_designation_name,
                    u_boss.full_name as reporting_boss_name,
@@ -421,6 +466,8 @@ class FundRequisitionController extends Controller {
             LEFT JOIN users u_dept_app ON fr.dept_head_approved_by = u_dept_app.id
             LEFT JOIN designations des_dept_app ON u_dept_app.designation_id = des_dept_app.id
             LEFT JOIN departments dept_dept_app ON des_dept_app.department_id = dept_dept_app.id
+            LEFT JOIN users u_ph_app ON fr.purchase_head_by = u_ph_app.id
+            LEFT JOIN designations des_ph_app ON u_ph_app.designation_id = des_ph_app.id
             LEFT JOIN users u_qc_app ON fr.qc_approved_by = u_qc_app.id
             LEFT JOIN designations des_qc_app ON u_qc_app.designation_id = des_qc_app.id
             LEFT JOIN users u_boss ON e_req.reporting_user_id = u_boss.id
@@ -512,8 +559,18 @@ class FundRequisitionController extends Controller {
                    OR (fr.status = 'pending_dept' AND (e.reporting_user_id = $userId OR $deptHeadCond))
             ");
             if ($resMgmt) $pendingActionCount = (int)($resMgmt->fetch_assoc()['total'] ?? 0);
+        } elseif ($isPurchaseHeadUser) {
+            $resPh = $this->db->query("
+                SELECT COUNT(DISTINCT fr.id) AS total
+                FROM fund_requisitions fr
+                LEFT JOIN users u ON fr.requested_by = u.id
+                LEFT JOIN employees e ON (e.user_id = u.id OR e.id = u.employee_id)
+                WHERE (fr.status = 'pending_qc' AND fr.purchase_head_status = 'pending' AND fr.dept_head_status <> 'pending')
+                   OR (fr.status = 'pending_dept' AND (e.reporting_user_id = $userId OR $deptHeadCond))
+            ");
+            if ($resPh) $pendingActionCount = (int)($resPh->fetch_assoc()['total'] ?? 0);
         } elseif (in_array($roleId, [13, 24, 25], true)) {
-            $resQc = $this->db->query("SELECT COUNT(*) AS total FROM fund_requisitions WHERE status = 'pending_qc'");
+            $resQc = $this->db->query("SELECT COUNT(*) AS total FROM fund_requisitions WHERE status = 'pending_qc' AND purchase_head_status <> 'pending'");
             if ($resQc) $pendingActionCount = (int)($resQc->fetch_assoc()['total'] ?? 0);
         } elseif (in_array($roleId, [6, 30], true)) {
             $resAccts = $this->db->query("SELECT COUNT(*) AS total FROM fund_requisitions WHERE status IN ('approved', 'partially_approved', 'partially_paid')");
@@ -641,6 +698,8 @@ class FundRequisitionController extends Controller {
                    u_dept_app.full_name AS dept_head_approved_by_name,
                    des_dept_app.name AS dept_head_approved_by_designation_name,
                    dept_dept_app.name AS dept_head_approved_by_department_name,
+                   u_ph_app.full_name AS purchase_head_by_name,
+                   des_ph_app.name AS purchase_head_by_designation_name,
                    u_qc_app.full_name AS qc_approved_by_name,
                    des_qc_app.name AS qc_approved_by_designation_name,
                    u_boss.full_name AS reporting_boss_name,
@@ -663,6 +722,8 @@ class FundRequisitionController extends Controller {
             LEFT JOIN users u_dept_app ON fr.dept_head_approved_by = u_dept_app.id
             LEFT JOIN designations des_dept_app ON u_dept_app.designation_id = des_dept_app.id
             LEFT JOIN departments dept_dept_app ON des_dept_app.department_id = dept_dept_app.id
+            LEFT JOIN users u_ph_app ON fr.purchase_head_by = u_ph_app.id
+            LEFT JOIN designations des_ph_app ON u_ph_app.designation_id = des_ph_app.id
             LEFT JOIN users u_qc_app ON fr.qc_approved_by = u_qc_app.id
             LEFT JOIN designations des_qc_app ON u_qc_app.designation_id = des_qc_app.id
             LEFT JOIN users u_boss ON e_req.reporting_user_id = u_boss.id
@@ -913,23 +974,32 @@ class FundRequisitionController extends Controller {
 
         $isDeptHead = (int)($empData['is_dept_head'] ?? 0);
         $reportingUserId = !empty($empData['reporting_user_id']) ? (int)$empData['reporting_user_id'] : null;
+        $isCreatorPH = $this->isCreatorPurchaseHead($requested_by);
 
-        if ($isDeptHead === 0 && !empty($reportingUserId)) {
+        if ($isCreatorPH) {
+            // Self-Creation Auto-Skip: Purchase Head (Role 17) skips Dept Head & Purchase Head stages
+            $isDeptApprovalRequired = 0;
+            $deptHeadStatus = 'not_required';
+            $purchaseHeadStatus = 'not_required';
+            $status = 'pending_qc';
+        } elseif ($isDeptHead === 0 && !empty($reportingUserId)) {
             $isDeptApprovalRequired = 1;
             $deptHeadStatus = 'pending';
+            $purchaseHeadStatus = 'pending';
             $status = 'pending_dept';
         } else {
             $isDeptApprovalRequired = 0;
             $deptHeadStatus = 'not_required';
+            $purchaseHeadStatus = 'pending';
             $status = 'pending_qc';
         }
 
         $stmt = $this->db->prepare("
             INSERT INTO fund_requisitions 
-            (department_id, project_id, requested_by, requisition_type, category, amount, purpose, receipt_path, status, is_dept_approval_required, dept_head_status, account_id, location, purpose_to_visit, mode_of_transport)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (department_id, project_id, requested_by, requisition_type, category, amount, purpose, receipt_path, status, is_dept_approval_required, dept_head_status, purchase_head_status, account_id, location, purpose_to_visit, mode_of_transport)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        $stmt->bind_param("iiissdsssisisss", $department_id, $project_id, $requested_by, $requisition_type, $category, $amount, $purpose, $receipt_path, $status, $isDeptApprovalRequired, $deptHeadStatus, $account_id, $location, $purpose_to_visit, $mode_of_transport);
+        $stmt->bind_param("iiissdsssississs", $department_id, $project_id, $requested_by, $requisition_type, $category, $amount, $purpose, $receipt_path, $status, $isDeptApprovalRequired, $deptHeadStatus, $purchaseHeadStatus, $account_id, $location, $purpose_to_visit, $mode_of_transport);
 
         if ($stmt->execute()) {
             $newReqId = $stmt->insert_id;
@@ -958,6 +1028,17 @@ class FundRequisitionController extends Controller {
                         if (!empty($bossInfo['email'])) {
                             $emailSent = $mailService->sendRequisitionNotification($bossInfo['email'], $bossInfo['full_name'], 'Pending Department Head Approval', 'Fund Requisition', $reqDetails, $link);
                         }
+                    }
+                } elseif ($purchaseHeadStatus === 'pending') {
+                    $phRes = $this->db->query("SELECT full_name, email FROM users WHERE (role_id = 17 OR secondary_role_id = 17) AND email != '' AND email IS NOT NULL");
+                    $phList = [];
+                    if ($phRes) {
+                        while ($ph = $phRes->fetch_assoc()) {
+                            $phList[] = $ph;
+                        }
+                    }
+                    if (!empty($phList)) {
+                        $mailService->sendRequisitionNotificationBatch($phList, 'Pending Head of Purchase Approval', 'Fund Requisition', $reqDetails, $link);
                     }
                 } else {
                     $qcRes = $this->db->query("SELECT full_name, email FROM users WHERE role_id = 24 AND email != '' AND email IS NOT NULL");
@@ -1034,17 +1115,51 @@ class FundRequisitionController extends Controller {
 
         $newDeptStatus = ($status === 'approved') ? 'approved' : 'rejected';
         $newMainStatus = ($status === 'approved') ? 'pending_qc' : 'rejected';
+        $isApproverPH = $this->isUserPurchaseHead($sessionUserId);
+        $isCreatorPH = $this->isCreatorPurchaseHead((int)($req['requested_by'] ?? 0));
 
-        $stmt = $this->db->prepare("
-            UPDATE fund_requisitions 
-            SET dept_head_status = ?, 
-                dept_head_approved_by = ?, 
-                dept_head_approval_note = ?, 
-                dept_head_approved_at = CURRENT_TIMESTAMP,
-                status = ?
-            WHERE id = ?
-        ");
-        $stmt->bind_param("sissi", $newDeptStatus, $sessionUserId, $approval_note, $newMainStatus, $id);
+        if ($newDeptStatus === 'approved' && $isApproverPH) {
+            // Smart Auto-Pass: Purchase Dept's Dept Head IS Purchase Head (Role 17) — single approval marks both!
+            $phAutoNote = trim(($approval_note !== '' ? $approval_note . ' ' : '') . '(Auto-approved: Dept Head + Purchase Head)');
+            $stmt = $this->db->prepare("
+                UPDATE fund_requisitions 
+                SET dept_head_status = 'approved', 
+                    dept_head_approved_by = ?, 
+                    dept_head_approval_note = ?, 
+                    dept_head_approved_at = CURRENT_TIMESTAMP,
+                    purchase_head_status = 'approved',
+                    purchase_head_by = ?,
+                    purchase_head_at = CURRENT_TIMESTAMP,
+                    purchase_head_note = ?,
+                    status = 'pending_qc'
+                WHERE id = ?
+            ");
+            $stmt->bind_param("isisi", $sessionUserId, $approval_note, $sessionUserId, $phAutoNote, $id);
+        } elseif ($newDeptStatus === 'approved') {
+            $nextPhStatus = $isCreatorPH ? 'not_required' : 'pending';
+            $stmt = $this->db->prepare("
+                UPDATE fund_requisitions 
+                SET dept_head_status = 'approved', 
+                    dept_head_approved_by = ?, 
+                    dept_head_approval_note = ?, 
+                    dept_head_approved_at = CURRENT_TIMESTAMP,
+                    purchase_head_status = ?,
+                    status = 'pending_qc'
+                WHERE id = ?
+            ");
+            $stmt->bind_param("issi", $sessionUserId, $approval_note, $nextPhStatus, $id);
+        } else {
+            $stmt = $this->db->prepare("
+                UPDATE fund_requisitions 
+                SET dept_head_status = 'rejected', 
+                    dept_head_approved_by = ?, 
+                    dept_head_approval_note = ?, 
+                    dept_head_approved_at = CURRENT_TIMESTAMP,
+                    status = 'rejected'
+                WHERE id = ?
+            ");
+            $stmt->bind_param("isi", $sessionUserId, $approval_note, $id);
+        }
 
         if ($stmt->execute()) {
             require_once __DIR__ . '/../../services/RequisitionRevisionService.php';
@@ -1067,15 +1182,28 @@ class FundRequisitionController extends Controller {
 
             $emailSent = false;
             if ($newDeptStatus === 'approved') {
-                $qcRes = $this->db->query("SELECT full_name, email FROM users WHERE role_id = 24 AND email != '' AND email IS NOT NULL");
-                $qcList = [];
-                if ($qcRes) {
-                    while ($qc = $qcRes->fetch_assoc()) {
-                        $qcList[] = $qc;
+                if (!$isApproverPH && !$isCreatorPH) {
+                    $phRes = $this->db->query("SELECT full_name, email FROM users WHERE (role_id = 17 OR secondary_role_id = 17) AND email != '' AND email IS NOT NULL");
+                    $phList = [];
+                    if ($phRes) {
+                        while ($ph = $phRes->fetch_assoc()) {
+                            $phList[] = $ph;
+                        }
                     }
-                }
-                if (!empty($qcList)) {
-                    $mailService->sendRequisitionNotificationBatch($qcList, 'Pending QC & Internal Audit Head Approval', 'Fund Requisition', $reqDetails, $link);
+                    if (!empty($phList)) {
+                        $mailService->sendRequisitionNotificationBatch($phList, 'Pending Head of Purchase Approval', 'Fund Requisition', $reqDetails, $link);
+                    }
+                } else {
+                    $qcRes = $this->db->query("SELECT full_name, email FROM users WHERE role_id = 24 AND email != '' AND email IS NOT NULL");
+                    $qcList = [];
+                    if ($qcRes) {
+                        while ($qc = $qcRes->fetch_assoc()) {
+                            $qcList[] = $qc;
+                        }
+                    }
+                    if (!empty($qcList)) {
+                        $mailService->sendRequisitionNotificationBatch($qcList, 'Pending QC & Internal Audit Head Approval', 'Fund Requisition', $reqDetails, $link);
+                    }
                 }
             } else if ($newDeptStatus === 'rejected') {
                 $reqEmailRes = $this->db->query("SELECT email FROM users WHERE id = {$req['requested_by']}");
@@ -1088,16 +1216,127 @@ class FundRequisitionController extends Controller {
             }
             // --- Email Notification End ---
 
-            if ($emailSent) {
+            if ($newDeptStatus === 'approved' && $isApproverPH) {
+                setSuccess("Approved as Dept Head + Purchase Head (Smart Auto-Pass). Forwarded to QC & Internal Audit.");
+            } elseif ($emailSent) {
                 setSuccess("Department Head status updated: " . $newDeptStatus . ". Notification sent.");
             } else {
-                setSuccess("Department Head status updated: " . $newDeptStatus . " (No email was sent).");
+                setSuccess("Department Head status updated: " . $newDeptStatus . ".");
             }
         } else {
             setError("Failed to update status: " . $this->db->error);
         }
 
         $referer = $_SERVER['HTTP_REFERER'] ?? ($GLOBALS['base_url'] . "/fund-requisitions");
+        header("Location: " . $referer);
+        exit;
+    }
+
+    public function approvePurchaseHead() {
+        $sessionUserId = (int)($_SESSION['user']['id'] ?? 0);
+        $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
+        $isPurchaseHead = $this->isUserPurchaseHead($sessionUserId);
+        $isManagement = in_array($roleId, [1, 3, 38], true);
+
+        if (in_array($roleId, [33, 34, 35], true) || (!$isPurchaseHead && !$isManagement)) {
+            setError('Only Head of Purchase (Role 17) or Top Management can approve this stage.');
+            header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions");
+            exit;
+        }
+
+        $id = (int)($_POST['id'] ?? 0);
+        $status = $_POST['status'] ?? 'approved';
+        $approval_note = trim($_POST['approval_note'] ?? '');
+
+        if (!$id || !in_array($status, ['approved', 'rejected'], true)) {
+            setError('Invalid request or status.');
+            header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions");
+            exit;
+        }
+
+        $req = $this->db->query("SELECT * FROM fund_requisitions WHERE id = {$id}")->fetch_assoc();
+        if (!$req) {
+            setError('Requisition not found.');
+            header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions");
+            exit;
+        }
+
+        if (in_array($req['status'], ['paid', 'partially_paid'], true)) {
+            setError('Cannot modify an already paid requisition.');
+            header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions/view/" . $id);
+            exit;
+        }
+
+        if (($req['dept_head_status'] ?? 'not_required') === 'pending' && !$isManagement) {
+            setError('Department Head approval is required before Purchase Head approval.');
+            header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions/view/" . $id);
+            exit;
+        }
+
+        if ($status === 'approved') {
+            $noteToSave = $approval_note !== '' ? $approval_note : ($isPurchaseHead ? 'Approved by Head of Purchase' : 'Approved by Management (On behalf of Purchase Head)');
+            $stmt = $this->db->prepare("
+                UPDATE fund_requisitions
+                SET purchase_head_status = 'approved',
+                    purchase_head_by = ?,
+                    purchase_head_at = CURRENT_TIMESTAMP,
+                    purchase_head_note = ?,
+                    status = 'pending_qc'
+                WHERE id = ?
+            ");
+            $stmt->bind_param("isi", $sessionUserId, $noteToSave, $id);
+        } else {
+            $noteToSave = $approval_note !== '' ? $approval_note : 'Rejected by Head of Purchase';
+            $stmt = $this->db->prepare("
+                UPDATE fund_requisitions
+                SET purchase_head_status = 'rejected',
+                    purchase_head_by = ?,
+                    purchase_head_at = CURRENT_TIMESTAMP,
+                    purchase_head_note = ?,
+                    status = 'rejected'
+                WHERE id = ?
+            ");
+            $stmt->bind_param("isi", $sessionUserId, $noteToSave, $id);
+        }
+
+        if ($stmt->execute()) {
+            require_once __DIR__ . '/../../services/RequisitionRevisionService.php';
+            (new \RequisitionRevisionService($this->db))->markResolved('fund_requisitions', (int)$id);
+            $this->syncApprovalRequest($id);
+
+            try {
+                require_once __DIR__ . '/../../core/MailServiceForPHPMailer.php';
+                $mailService = new \MailService($this->db);
+                $link = $GLOBALS['base_url'] . "/fund-requisitions/view/" . $id;
+                $reqUserRes = $this->db->query("SELECT full_name, email FROM users WHERE id = " . (int)$req['requested_by']);
+                $reqUser = ($reqUserRes && $reqUserRes->num_rows > 0) ? $reqUserRes->fetch_assoc() : [];
+                $reqDetails = [
+                    'title' => $req['purpose'] ?? 'Fund Requisition',
+                    'requester_name' => $reqUser['full_name'] ?? 'Unknown',
+                    'amount' => $req['amount'] ?? 0
+                ];
+                if ($status === 'approved') {
+                    $qcRes = $this->db->query("SELECT full_name, email FROM users WHERE role_id = 24 AND email != '' AND email IS NOT NULL");
+                    $qcList = [];
+                    if ($qcRes) {
+                        while ($qc = $qcRes->fetch_assoc()) $qcList[] = $qc;
+                    }
+                    if (!empty($qcList)) {
+                        $mailService->sendRequisitionNotificationBatch($qcList, 'Pending QC & Internal Audit Head Approval', 'Fund Requisition', $reqDetails, $link);
+                    }
+                } elseif (!empty($reqUser['email'])) {
+                    $mailService->sendRequisitionNotification($reqUser['email'], $reqUser['full_name'] ?? 'Requester', 'Rejected by Head of Purchase', 'Fund Requisition', $reqDetails, $link);
+                }
+            } catch (\Throwable $t) {
+                error_log("Fund requisition Purchase Head email error: " . $t->getMessage());
+            }
+
+            setSuccess($status === 'approved' ? 'Approved by Head of Purchase. Forwarded to QC & Internal Audit.' : 'Rejected by Head of Purchase.');
+        } else {
+            setError('Failed to update Purchase Head status: ' . $this->db->error);
+        }
+
+        $referer = $_SERVER['HTTP_REFERER'] ?? ($GLOBALS['base_url'] . "/fund-requisitions/view/" . $id);
         header("Location: " . $referer);
         exit;
     }
@@ -1142,6 +1381,12 @@ class FundRequisitionController extends Controller {
 
         if (in_array($req['status'], ['paid', 'partially_paid'])) {
             setError('Cannot modify an already paid requisition.');
+            header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions/view/" . $id);
+            exit;
+        }
+
+        if (($req['purchase_head_status'] ?? 'not_required') === 'pending' && !in_array($roleId, [1, 3, 38], true)) {
+            setError('Head of Purchase approval is required before QC & Internal Audit approval.');
             header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions/view/" . $id);
             exit;
         }
@@ -1420,9 +1665,16 @@ class FundRequisitionController extends Controller {
             $ahFr     = strtolower($arRowFr['accounts_head_status'] ?? 'pending');
 
             if (($frData['status'] ?? '') === 'pending_dept' || ($frData['dept_head_status'] ?? '') === 'pending') {
-                $this->db->query("UPDATE fund_requisitions SET status = 'pending_qc', dept_head_status = 'approved', dept_head_approved_by = {$approved_by}, dept_head_approved_at = NOW(), dept_head_approval_note = '{$escSingleNote} (On behalf of Dept. Head)' WHERE id = {$id}");
+                $nextPhSingle = $this->isCreatorPurchaseHead((int)($frData['requested_by'] ?? 0)) ? 'not_required' : 'pending';
+                $this->db->query("UPDATE fund_requisitions SET status = 'pending_qc', dept_head_status = 'approved', dept_head_approved_by = {$approved_by}, dept_head_approved_at = NOW(), dept_head_approval_note = '{$escSingleNote} (On behalf of Dept. Head)', purchase_head_status = '{$nextPhSingle}' WHERE id = {$id}");
                 $this->syncApprovalRequest($id);
-                setSuccess('Department Head stage approved by Management. Forwarded to QC & Internal Audit.');
+                setSuccess($nextPhSingle === 'pending' ? 'Department Head stage approved by Management. Forwarded to Head of Purchase.' : 'Department Head stage approved by Management. Forwarded to QC & Internal Audit.');
+                header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions/view/" . $id);
+                exit;
+            } elseif (($frData['purchase_head_status'] ?? 'not_required') === 'pending') {
+                $this->db->query("UPDATE fund_requisitions SET status = 'pending_qc', purchase_head_status = 'approved', purchase_head_by = {$approved_by}, purchase_head_at = NOW(), purchase_head_note = '{$escSingleNote} (On behalf of Purchase Head)' WHERE id = {$id}");
+                $this->syncApprovalRequest($id);
+                setSuccess('Head of Purchase stage approved by Management. Forwarded to QC & Internal Audit.');
                 header("Location: " . $GLOBALS['base_url'] . "/fund-requisitions/view/" . $id);
                 exit;
             } elseif (($frData['status'] ?? '') === 'pending_qc' || empty($frData['qc_approved_by'])) {
@@ -1480,6 +1732,10 @@ class FundRequisitionController extends Controller {
                         dept_head_approved_by = IF(dept_head_status = 'pending' OR (dept_head_status = 'approved' AND dept_head_approved_by IS NULL), {$approved_by}, dept_head_approved_by),
                         dept_head_approved_at = IF(dept_head_status = 'pending' OR (dept_head_status = 'approved' AND dept_head_approved_at IS NULL), NOW(), dept_head_approved_at),
                         dept_head_approval_note = IF(dept_head_status = 'pending' OR (dept_head_status = 'approved' AND (dept_head_approval_note IS NULL OR dept_head_approval_note = '')), '{$escBypassNote}', dept_head_approval_note),
+                        purchase_head_status = IF(purchase_head_status = 'pending', 'approved', purchase_head_status),
+                        purchase_head_by = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND purchase_head_by IS NULL), {$approved_by}, purchase_head_by),
+                        purchase_head_at = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND purchase_head_at IS NULL), NOW(), purchase_head_at),
+                        purchase_head_note = IF(purchase_head_status = 'pending' OR (purchase_head_status = 'approved' AND (purchase_head_note IS NULL OR purchase_head_note = '')), '{$escBypassNote}', purchase_head_note),
                         qc_approved_by = COALESCE(qc_approved_by, {$approved_by}),
                         qc_approved_at = COALESCE(qc_approved_at, NOW()),
                         qc_approved_amount = COALESCE(NULLIF(qc_approved_amount, 0), {$cumulative_approved_amount}),
@@ -1781,6 +2037,8 @@ class FundRequisitionController extends Controller {
         $isApproved = (
             $req['dept_head_status'] === 'approved' ||
             !empty($req['dept_head_approved_by']) ||
+            ($req['purchase_head_status'] ?? '') === 'approved' ||
+            !empty($req['purchase_head_by']) ||
             in_array($req['status'], ['approved', 'paid']) ||
             !empty($req['approved_by']) ||
             !empty($req['paid_by'])
@@ -2229,14 +2487,22 @@ class FundRequisitionController extends Controller {
 
         $isDeptHead = (int)($empData['is_dept_head'] ?? 0);
         $reportingUserId = !empty($empData['reporting_user_id']) ? (int)$empData['reporting_user_id'] : null;
+        $isCreatorPH = $this->isCreatorPurchaseHead($userId);
 
-        if ($isDeptHead === 0 && !empty($reportingUserId)) {
+        if ($isCreatorPH) {
+            $isDeptApprovalRequired = 0;
+            $deptHeadStatus = 'not_required';
+            $purchaseHeadStatus = 'not_required';
+            $initialStatus = 'pending_qc';
+        } elseif ($isDeptHead === 0 && !empty($reportingUserId)) {
             $isDeptApprovalRequired = 1;
             $deptHeadStatus = 'pending';
+            $purchaseHeadStatus = 'pending';
             $initialStatus = 'pending_dept';
         } else {
             $isDeptApprovalRequired = 0;
             $deptHeadStatus = 'not_required';
+            $purchaseHeadStatus = 'pending';
             $initialStatus = 'pending_qc';
         }
 
@@ -2245,11 +2511,11 @@ class FundRequisitionController extends Controller {
         $stmt = $this->db->prepare("
             INSERT INTO fund_requisitions
             (department_id, project_id, requested_by, requisition_type, category,
-             amount, purpose, status, is_dept_approval_required, dept_head_status, account_id, parent_requisition_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             amount, purpose, status, is_dept_approval_required, dept_head_status, purchase_head_status, account_id, parent_requisition_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         $stmt->bind_param(
-            'iiissdssisii',
+            'iiissdssissii',
             $req['department_id'],
             $req['project_id'],
             $userId,
@@ -2260,6 +2526,7 @@ class FundRequisitionController extends Controller {
             $initialStatus,
             $isDeptApprovalRequired,
             $deptHeadStatus,
+            $purchaseHeadStatus,
             $accountId,
             $id
         );
@@ -2353,7 +2620,7 @@ class FundRequisitionController extends Controller {
             $approveRole = 'dept_head';
             $status = 'pending';
         } elseif ($frStatus === 'pending_qc') {
-            $approveRole = 'qc';
+            $approveRole = (($row['purchase_head_status'] ?? 'not_required') === 'pending') ? 'purchase_head' : 'qc';
             $status = 'pending';
         } elseif ($frStatus === 'pending') {
             $approveRole = 'management';
@@ -2450,6 +2717,8 @@ class FundRequisitionController extends Controller {
         $hasAnyApproval = ($req['status'] !== $initialExpectedStatus)
             || ($req['dept_head_status'] ?? '') === 'approved'
             || !empty($req['dept_head_approved_by'])
+            || ($req['purchase_head_status'] ?? '') === 'approved'
+            || !empty($req['purchase_head_by'])
             || !empty($req['qc_approved_by'])
             || !empty($req['approved_by'])
             || !empty($req['paid_by']);

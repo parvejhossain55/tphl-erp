@@ -54,6 +54,10 @@ class ProjectOtherCost extends Model
             'dept_head_approved_by' => "INT(11) NULL DEFAULT NULL",
             'dept_head_approved_at' => "DATETIME NULL DEFAULT NULL",
             'dept_head_approval_note' => "TEXT NULL DEFAULT NULL",
+            'purchase_head_status' => "ENUM('not_required','pending','approved','rejected') NOT NULL DEFAULT 'not_required'",
+            'purchase_head_by' => "INT(11) NULL DEFAULT NULL",
+            'purchase_head_at' => "DATETIME NULL DEFAULT NULL",
+            'purchase_head_note' => "TEXT NULL DEFAULT NULL",
             'qc_audit_approved_at' => "DATETIME NULL DEFAULT NULL",
             'op_head_status' => "VARCHAR(30) NULL DEFAULT 'pending'",
             'op_head_by' => "INT(11) NULL DEFAULT NULL",
@@ -89,11 +93,14 @@ class ProjectOtherCost extends Model
         $this->db->query("
             UPDATE project_other_costs poc
             JOIN employees e ON e.user_id = poc.created_by_id AND e.deleted_at IS NULL
+            LEFT JOIN users u_cb ON u_cb.id = poc.created_by_id
             SET poc.dept_head_status = 'pending'
             WHERE poc.status = 'pending'
               AND poc.dept_head_approved_by IS NULL
               AND e.is_dept_head = 0
               AND e.reporting_user_id IS NOT NULL
+              AND COALESCE(u_cb.role_id, 0) != 17
+              AND COALESCE(u_cb.secondary_role_id, 0) != 17
               AND poc.dept_head_status != 'pending'
         ");
 
@@ -121,6 +128,7 @@ class ProjectOtherCost extends Model
                 p.name AS project_name,
                 cb.full_name AS created_by_name,
                 dh.full_name AS dh_name,
+                ph.full_name AS ph_name,
                 qc.full_name AS qc_name,
                 mb.full_name AS management_name,
                 pb.full_name AS payment_by_name,
@@ -136,6 +144,7 @@ class ProjectOtherCost extends Model
             LEFT JOIN employees boss_emp ON boss_emp.user_id = boss_user.id AND boss_emp.deleted_at IS NULL
             LEFT JOIN designations boss_des ON boss_des.id = boss_emp.designation_id
             LEFT JOIN users dh ON poc.dept_head_approved_by = dh.id
+            LEFT JOIN users ph ON poc.purchase_head_by = ph.id
             LEFT JOIN users qc ON poc.qc_audit_approved_id = qc.id
             LEFT JOIN users mb ON poc.management_apporved_by_id = mb.id
             LEFT JOIN users pb ON poc.payment_by_id = pb.id
@@ -174,6 +183,7 @@ class ProjectOtherCost extends Model
                 p.name AS project_name,
                 cb.full_name AS created_by_name,
                 dh.full_name AS dh_name,
+                ph.full_name AS ph_name,
                 qc.full_name AS qc_name,
                 mb.full_name AS management_name,
                 pb.full_name AS payment_by_name,
@@ -189,6 +199,7 @@ class ProjectOtherCost extends Model
             LEFT JOIN employees boss_emp ON boss_emp.user_id = boss_user.id AND boss_emp.deleted_at IS NULL
             LEFT JOIN designations boss_des ON boss_des.id = boss_emp.designation_id
             LEFT JOIN users dh ON poc.dept_head_approved_by = dh.id
+            LEFT JOIN users ph ON poc.purchase_head_by = ph.id
             LEFT JOIN users qc ON poc.qc_audit_approved_id = qc.id
             LEFT JOIN users mb ON poc.management_apporved_by_id = mb.id
             LEFT JOIN users pb ON poc.payment_by_id = pb.id
@@ -217,6 +228,7 @@ class ProjectOtherCost extends Model
                 p.name AS project_name,
                 cb.full_name AS created_by_name,
                 dh.full_name AS dh_name,
+                ph.full_name AS ph_name,
                 qc.full_name AS qc_name,
                 mb.full_name AS management_name,
                 pb.full_name AS payment_by_name,
@@ -232,6 +244,7 @@ class ProjectOtherCost extends Model
             LEFT JOIN employees boss_emp ON boss_emp.user_id = boss_user.id AND boss_emp.deleted_at IS NULL
             LEFT JOIN designations boss_des ON boss_des.id = boss_emp.designation_id
             LEFT JOIN users dh ON poc.dept_head_approved_by = dh.id
+            LEFT JOIN users ph ON poc.purchase_head_by = ph.id
             LEFT JOIN users qc ON poc.qc_audit_approved_id = qc.id
             LEFT JOIN users mb ON poc.management_apporved_by_id = mb.id
             LEFT JOIN users pb ON poc.payment_by_id = pb.id
@@ -257,6 +270,7 @@ class ProjectOtherCost extends Model
                 p.name AS project_name,
                 cb.full_name AS creator_name,
                 dh.full_name AS dh_name,
+                ph.full_name AS ph_name,
                 qc.full_name AS qc_name,
                 mb.full_name AS mgmt_name,
                 pb.full_name AS pay_name,
@@ -272,6 +286,7 @@ class ProjectOtherCost extends Model
             LEFT JOIN employees boss_emp ON boss_emp.user_id = boss_user.id AND boss_emp.deleted_at IS NULL
             LEFT JOIN designations boss_des ON boss_des.id = boss_emp.designation_id
             LEFT JOIN users dh ON poc.dept_head_approved_by = dh.id
+            LEFT JOIN users ph ON poc.purchase_head_by = ph.id
             LEFT JOIN users qc ON poc.qc_audit_approved_id = qc.id
             LEFT JOIN users mb ON poc.management_apporved_by_id = mb.id
             LEFT JOIN users pb ON poc.payment_by_id = pb.id
@@ -291,15 +306,16 @@ class ProjectOtherCost extends Model
         $attachment = $data['attachment'] ?? null;
         $creator_attachment = $data['creator_attachment'] ?? $attachment;
         $dept_head_status = $data['dept_head_status'] ?? 'pending';
+        $purchase_head_status = $data['purchase_head_status'] ?? 'pending';
 
         $sql = $this->db->prepare("
             INSERT INTO project_other_costs 
-            (project_id, rcost_type, purpose, request_amount, created_by_id, attachment, creator_attachment, dept_head_status, status) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+            (project_id, rcost_type, purpose, request_amount, created_by_id, attachment, creator_attachment, dept_head_status, purchase_head_status, status) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
         ");
 
         $sql->bind_param(
-            "issdisss",
+            "issdissss",
             $data['project_id'],
             $data['rcost_type'],
             $data['purpose'],
@@ -307,7 +323,8 @@ class ProjectOtherCost extends Model
             $data['created_by_id'],
             $attachment,
             $creator_attachment,
-            $dept_head_status
+            $dept_head_status,
+            $purchase_head_status
         );
 
         return $sql->execute() ? $this->db->insert_id : false;
