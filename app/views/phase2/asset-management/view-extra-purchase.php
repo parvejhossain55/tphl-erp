@@ -599,17 +599,25 @@ $curStepTitle = $stepTitles[$approvalStep] ?? 'Step Approval';
                     ? ('<a href="' . $GLOBALS['base_url'] . '/office-procurement/order/' . (int)$opoData['id'] . '" class="fw-bold text-primary text-decoration-none">' . htmlspecialchars($opoData['opo_number']) . '</a> &bull; ' . htmlspecialchars($opoData['vendor_name'] ?? $req['vendor_name'] ?? '') . (!empty($opoData['created_at']) ? ' &bull; ' . date('d M Y, h:i A', strtotime($opoData['created_at'])) : ''))
                     : ($hasCstAssigned ? 'Awaiting CST submission by <strong>' . htmlspecialchars($req['assigned_cst_name'] ?? '') . '</strong>' : 'Waiting for CST assignment'),
             ];
+            $phByNameDisplay = $hasOpo ? ($opoData['purchase_head_by_name'] ?? '') : ($req['purchase_head_by_name'] ?? '');
+            $phAtDisplay     = $hasOpo ? ($opoData['purchase_head_at'] ?? '') : ($req['purchase_head_at'] ?? '');
+            $qcByNameDisplay = $hasOpo ? ($opoData['qc_by_name'] ?? '') : ($req['qc_audit_by_name'] ?? '');
+            $qcAtDisplay     = $hasOpo ? ($opoData['qc_at'] ?? '') : ($req['qc_audit_at'] ?? '');
             $flowSteps[] = [
                 'title'  => '5. OPO — Purchase Department Head',
                 'state'  => $opoPhSt === 'approved' ? 'done' : ($opoPhSt === 'rejected' ? 'rejected' : ($opoPhSt === 'revision_requested' ? 'revision' : 'pending')),
                 'badge'  => ucfirst(str_replace('_', ' ', $opoPhSt)),
-                'detail' => (!empty($opoData['purchase_head_by_name']) ? 'By <strong>' . htmlspecialchars($opoData['purchase_head_by_name']) . '</strong>' . (!empty($opoData['purchase_head_at']) ? ' &bull; ' . date('d M Y, h:i A', strtotime($opoData['purchase_head_at'])) : '') : 'Awaiting Purchase Department Head'),
+                'detail' => (!empty($phByNameDisplay)
+                    ? 'By <strong>' . htmlspecialchars($phByNameDisplay) . '</strong>' . (!empty($phAtDisplay) ? ' &bull; ' . date('d M Y, h:i A', strtotime($phAtDisplay)) : '')
+                    : ($opoPhSt === 'approved' ? 'Approved (Pre-OPO / Auto-Pass)' : 'Awaiting Purchase Department Head')),
             ];
             $flowSteps[] = [
                 'title'  => '6. OPO — QC & Internal Audit Head',
                 'state'  => $opoQcSt === 'approved' ? 'done' : ($opoQcSt === 'rejected' ? 'rejected' : ($opoQcSt === 'revision_requested' ? 'revision' : 'pending')),
                 'badge'  => ucfirst(str_replace('_', ' ', $opoQcSt)),
-                'detail' => (!empty($opoData['qc_by_name']) ? 'By <strong>' . htmlspecialchars($opoData['qc_by_name']) . '</strong>' . (!empty($opoData['qc_at']) ? ' &bull; ' . date('d M Y, h:i A', strtotime($opoData['qc_at'])) : '') : 'Awaiting QC & Internal Audit Head'),
+                'detail' => (!empty($qcByNameDisplay)
+                    ? 'By <strong>' . htmlspecialchars($qcByNameDisplay) . '</strong>' . (!empty($qcAtDisplay) ? ' &bull; ' . date('d M Y, h:i A', strtotime($qcAtDisplay)) : '')
+                    : ($opoQcSt === 'approved' ? 'Approved' : 'Awaiting QC & Internal Audit Head')),
             ];
             $flowSteps[] = [
                 'title'  => '7. OPO — Admin & Operation Head',
