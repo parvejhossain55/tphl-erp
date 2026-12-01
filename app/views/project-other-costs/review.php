@@ -24,13 +24,17 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
             <?php
             $latestRevision = $latestRevision ?? null;
             $isOcRevOpen    = ($latestRevision && ($latestRevision['status'] ?? '') === 'open');
+            $phStatusVal = $request['purchase_head_status'] ?? 'not_required';
+            $isUserPurchaseHead = in_array(17, [(int)($roleId ?? 0), (int)($_SESSION['user']['secondary_role_id'] ?? 0), (int)($_SESSION['user']['primary_role_id'] ?? 0)], true);
             $isOtherCostUnapproved = (($request['status'] ?? '') === 'pending')
                 && (($request['dept_head_status'] ?? '') !== 'approved')
                 && empty($request['dept_head_approved_by'])
+                && ($phStatusVal !== 'approved')
+                && empty($request['purchase_head_by'])
                 && empty($request['qc_audit_approved_id'])
                 && empty($request['management_apporved_by_id'])
                 && empty($request['payment_by_id']);
-            $canEditOtherCost = ($isOtherCostUnapproved || $isOcRevOpen || ($request['status'] ?? '') === 'rejected' || ($request['dept_head_status'] ?? '') === 'rejected') && (((int)($request['created_by_id'] ?? 0) === (int)($userId ?? 0)) || in_array((int)($roleId ?? 0), [1, 3], true));
+            $canEditOtherCost = ($isOtherCostUnapproved || $isOcRevOpen || ($request['status'] ?? '') === 'rejected' || ($request['dept_head_status'] ?? '') === 'rejected' || $phStatusVal === 'rejected') && (((int)($request['created_by_id'] ?? 0) === (int)($userId ?? 0)) || in_array((int)($roleId ?? 0), [1, 3], true));
             if ($canEditOtherCost):
             ?>
                 <button type="button" class="btn btn-outline-warning btn-sm shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#editOtherCostModal">
@@ -333,6 +337,30 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                                 <?php endif; ?>
                             </li>
                             <li class="list-group-item py-3 px-0 lh-base">
+                                <strong>Head of Purchase Approval:</strong>
+                                <?php if ($phStatusVal === 'approved'): ?>
+                                    <span class="text-success"><i class="bi bi-check-circle"></i>
+                                        <?= (!empty($request['dept_head_approved_by']) && (int)$request['dept_head_approved_by'] === (int)($request['purchase_head_by'] ?? 0)) ? 'Dept Head + Purchase Head Approved' : 'Approved' ?>
+                                    </span> by <?= htmlspecialchars($request['ph_name'] ?? 'Head of Purchase') ?><br>
+                                    <?php if (!empty($request['purchase_head_at'])): ?>
+                                        <small class="text-muted"><?= date('d M Y h:i A', strtotime($request['purchase_head_at'])) ?></small><br>
+                                    <?php endif; ?>
+                                    <?php if (!empty($request['purchase_head_note'])): ?><small>Note: <?= htmlspecialchars($request['purchase_head_note']) ?></small><?php endif; ?>
+                                <?php elseif ($phStatusVal === 'rejected'): ?>
+                                    <span class="text-danger"><i class="bi bi-x-circle"></i> Rejected</span> by <?= htmlspecialchars($request['ph_name'] ?? 'Head of Purchase') ?><br>
+                                    <?php if (!empty($request['purchase_head_at'])): ?>
+                                        <small class="text-muted"><?= date('d M Y h:i A', strtotime($request['purchase_head_at'])) ?></small><br>
+                                    <?php endif; ?>
+                                    <?php if (!empty($request['purchase_head_note'])): ?><small>Note: <?= htmlspecialchars($request['purchase_head_note']) ?></small><?php endif; ?>
+                                <?php elseif (($request['dept_head_status'] ?? 'not_required') === 'pending'): ?>
+                                    <span class="text-muted"><i class="bi bi-hourglass-split"></i> Pending (Will be enabled after Dept Head approval)</span>
+                                <?php elseif ($phStatusVal === 'pending'): ?>
+                                    <span class="text-warning"><i class="bi bi-clock"></i> Pending Head of Purchase (Role 17)</span>
+                                <?php else: ?>
+                                    <span class="badge bg-light text-muted border">N/A</span> <small class="text-muted">(Not required / pre-update record)</small>
+                                <?php endif; ?>
+                            </li>
+                            <li class="list-group-item py-3 px-0 lh-base">
                                 <strong>QC Approval:</strong> 
                                 <?php if($request['qc_audit_approved_id']): ?>
                                     <?php if($request['status'] === 'rejected' && empty($request['management_apporved_by_id'])): ?>
@@ -539,7 +567,15 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                 $roleNameLc = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
                 $creatorReportingUserId = (int)($request['creator_reporting_user_id'] ?? 0);
                 $canDeptHeadApprove = ($request['dept_head_status'] === 'pending' && ($userId == $creatorReportingUserId));
-                $canQCApprove = ($request['status'] == 'pending' && $request['dept_head_status'] !== 'pending' && in_array($roleId, [13, 24, 25]));
+                $canPurchaseHeadApprove = (
+                    ($request['dept_head_status'] ?? 'not_required') !== 'pending'
+                    && !in_array($request['status'], ['paid', 'rejected'], true)
+                    && empty($request['purchase_head_by'])
+                    && in_array($phStatusVal, ['pending', 'not_required'], true)
+                    && $isUserPurchaseHead
+                    && (int)($request['created_by_id'] ?? 0) !== (int)$userId
+                );
+                $canQCApprove = ($request['status'] == 'pending' && $request['dept_head_status'] !== 'pending' && $phStatusVal !== 'pending' && in_array($roleId, [13, 24, 25]));
                 $reqAmt = (float)($request['approved_amount'] ?? $request['request_amount'] ?? 0);
                 $isOver1Lac = ($reqAmt > 10000);
                 $isOpHeadUser = (in_array($roleId, [20, 32], true) || str_contains($roleNameLc, 'operation head') || str_contains($roleNameLc, 'admin & operation'));
@@ -557,6 +593,8 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                         $canMgmtApprove = true;
                         if (($request['dept_head_status'] ?? 'not_required') === 'pending') {
                             $pocOverrideStage = 'Department Head';
+                        } elseif ($phStatusVal === 'pending') {
+                            $pocOverrideStage = 'Head of Purchase';
                         } elseif ($request['status'] === 'pending') {
                             $pocOverrideStage = 'QC & Internal Audit';
                         } elseif (!$isOpHeadApproved) {
@@ -573,7 +611,7 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                 $isWaitingAccountsHead = (in_array($request['status'], ['management_approved', 'in_review', 'qc_approved']) && $isOpHeadApproved && (in_array($roleId, [6, 30]) || $isMgmtUser) && !$isAhApproved);
                 ?>
 
-                <?php if ($canDeptHeadApprove || $canQCApprove || $canMgmtApprove || $isMgmtLocked || $canPay || $isWaitingAccountsHead): ?>
+                <?php if ($canDeptHeadApprove || $canPurchaseHeadApprove || $canQCApprove || $canMgmtApprove || $isMgmtLocked || $canPay || $isWaitingAccountsHead): ?>
                     <div class="card shadow-sm border-0 border-top border-3 border-primary mb-4">
                         <div class="card-header bg-white py-3 px-4 border-bottom">
                             <h5 class="card-title text-primary mb-0 p-0"><i class="bi bi-pencil-square me-2"></i>Process Request</h5>
@@ -598,6 +636,30 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                                         <button type="submit" name="dept_head_status" value="rejected" class="btn btn-danger flex-grow-1" onclick="return confirm('Are you sure you want to reject this request?');">
                                             <i class="bi bi-x-circle me-1"></i> Reject
                                         </button>
+                                    </div>
+                                </form>
+                            <?php endif; ?>
+
+                            <?php if ($canPurchaseHeadApprove): ?>
+                                <form method="POST" action="<?= $GLOBALS['base_url'] ?>/project-other-costs/approve-purchase-head/<?= $request['id'] ?>">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold">Head of Purchase Note (Optional)</label>
+                                        <textarea class="form-control" name="purchase_head_note" rows="3" placeholder="Enter Head of Purchase remarks..."></textarea>
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button type="submit" name="action" value="approve" class="btn btn-success flex-grow-1" onclick="return confirm('Approve as Head of Purchase and forward to QC?');">
+                                            <i class="bi bi-check-circle me-1"></i> Approve as Purchase Head
+                                        </button>
+                                        <?php if (!empty($revCanSendBack) && empty($revIsOpen)): ?>
+                                            <button type="button" class="btn btn-warning text-dark fw-bold flex-grow-1" data-bs-toggle="modal" data-bs-target="#sendBackReviewModal_project_other_costs">
+                                                <i class="fa-solid fa-rotate-left me-1"></i> Send Back for Review
+                                            </button>
+                                        <?php endif; ?>
+                                        <?php if (($request['status'] ?? '') === 'pending'): ?>
+                                            <button type="submit" name="action" value="reject" class="btn btn-danger flex-grow-1" onclick="return confirm('Reject this request as Head of Purchase?');">
+                                                <i class="bi bi-x-circle me-1"></i> Reject
+                                            </button>
+                                        <?php endif; ?>
                                     </div>
                                 </form>
                             <?php endif; ?>

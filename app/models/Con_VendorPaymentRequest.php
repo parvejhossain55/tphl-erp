@@ -605,12 +605,12 @@ class Con_VendorPaymentRequest extends Model
                 $updStmt->execute();
             }
 
-            // Auto-handle Purchase Team Leader / Purchase Head step if submitted by Role 31, Role 17, or Management (1, 3)
+            // Self-Creation Auto-Skip: ONLY if submitted by Purchase Head (Role 17 primary/secondary)
             $creatorRoleId = (int)($data['creator_role_id'] ?? ($_SESSION['user']['role_id'] ?? 0));
-            if (in_array($creatorRoleId, [1, 3, 17], true)) {
-                $autoNote = ($creatorRoleId === 17)
-                    ? 'Submitted directly by Head of Purchase'
-                    : 'Submitted directly by Management';
+            $creatorSecRoleId = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
+            $creatorPriRoleId = (int)($_SESSION['user']['primary_role_id'] ?? 0);
+            if (in_array(17, [$creatorRoleId, $creatorSecRoleId, $creatorPriRoleId], true)) {
+                $autoNote = 'Submitted directly by Head of Purchase';
                 $phStmt = $this->db->prepare(
                     "UPDATE {$this->table}
                      SET purchase_head_approved_by_id = ?,

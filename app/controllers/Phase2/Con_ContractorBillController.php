@@ -892,12 +892,22 @@ class Con_ContractorBillController extends Controller
 
         $billRow = $this->billModel->find($id);
         $note = trim($_POST['verification_note'] ?? '');
+        $secRoleId = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
+        $priRoleId = (int)($_SESSION['user']['primary_role_id'] ?? 0);
+        $isVerifierPH = in_array(17, [(int)$this->userRole, $secRoleId, $priRoleId], true);
+
         $data = [
             'status'            => 'verified',
             'verified_by'       => $this->userId,
             'verified_at'       => date('Y-m-d H:i:s'),
             'verification_note' => $note,
         ];
+        if ($isVerifierPH) {
+            // Smart Auto-Pass: Purchase Head verifying as Dept Head / PM automatically approves Purchase Head stage too
+            $data['purchase_head_approved_by_id'] = $this->userId;
+            $data['purchase_head_approved_at']    = date('Y-m-d H:i:s');
+            $data['purchase_head_note']           = trim(($note !== '' ? $note . ' ' : '') . '(Auto-approved: Dept Head + Purchase Head)');
+        }
 
         if ($this->billModel->updateStatus($id, $data)) {
             require_once __DIR__ . '/../../models/Con_ApprovalLog.php';
@@ -915,23 +925,26 @@ class Con_ContractorBillController extends Controller
                 $note
             );
 
-            // Forward approval request to Head of Purchase (Role 17)
+            // Forward approval request to QC directly if Smart Auto-Pass, else Head of Purchase (Role 17)
+            $nextArRole = $isVerifierPH ? 'qc' : 'purchase_head';
             $stmtAr = $this->db->prepare("
                 UPDATE approval_requests 
-                SET approve_role = 'purchase_head', 
+                SET approve_role = ?, 
                     status = 'pending', 
                     approval_note = ?
                 WHERE source_table = 'contractor_bill_requests' AND source_id = ?
             ");
             if ($stmtAr) {
                 $pmNote = $attr['approval_label'] . (!empty($note) ? ": {$note}" : "");
-                $stmtAr->bind_param('si', $pmNote, $id);
+                $stmtAr->bind_param('ssi', $nextArRole, $pmNote, $id);
                 $stmtAr->execute();
                 $stmtAr->close();
             }
             require_once __DIR__ . '/../../services/RequisitionRevisionService.php';
             (new \RequisitionRevisionService($this->db))->markResolved('contractor_bill_requests', (int)$id);
-            setSuccess($attr['approval_label'] . ' & forwarded to Head of Purchase (Role 17)!');
+            setSuccess($isVerifierPH
+                ? 'Approved as Dept Head + Purchase Head (Smart Auto-Pass) & forwarded to QC & Internal Audit!'
+                : ($attr['approval_label'] . ' & forwarded to Head of Purchase (Role 17)!'));
         } else {
             setError('Verification failed.');
         }

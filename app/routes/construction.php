@@ -73,6 +73,7 @@ return [
     'con-land-requisitions/approve' => ['controller' => 'Phase2\LandRequisitionController', 'method' => 'approve'],
     'con-land-requisitions/pay' => ['controller' => 'Phase2\LandRequisitionController', 'method' => 'pay'],
     'con-land-requisitions/delete' => ['controller' => 'Phase2\LandRequisitionController', 'method' => 'delete'],
+    'con-land-requisitions/approve-purchase-head' => ['controller' => 'Phase2\LandRequisitionController', 'method' => 'approvePurchaseHead'],
 
     // =========================================================================
     // Controller: Phase2\LandReportController
@@ -89,6 +90,7 @@ return [
     'fund-requisitions/update/(\d+)' => ['controller' => 'Phase2\FundRequisitionController', 'method' => 'update'],
     'fund-requisitions/approve' => ['controller' => 'Phase2\FundRequisitionController', 'method' => 'approve'],
     'fund-requisitions/approve-dept' => ['controller' => 'Phase2\FundRequisitionController', 'method' => 'approveDept'],
+    'fund-requisitions/approve-purchase-head' => ['controller' => 'Phase2\FundRequisitionController', 'method' => 'approvePurchaseHead'],
     'fund-requisitions/approve-qc' => ['controller' => 'Phase2\FundRequisitionController', 'method' => 'approveQc'],
     'fund-requisitions/pay' => ['controller' => 'Phase2\FundRequisitionController', 'method' => 'pay'],
     'fund-requisitions/delete' => ['controller' => 'Phase2\FundRequisitionController', 'method' => 'delete'],
@@ -328,6 +330,7 @@ return [
     'con-fund-request-store' => ['controller' => 'Phase2\Con_FundRequestController', 'method' => 'store'],
     'con-fund-request/(\d+)' => ['controller' => 'Phase2\Con_FundRequestController', 'method' => 'show'],
     'con-fund-request-approve/(\d+)' => ['controller' => 'Phase2\Con_FundRequestController', 'method' => 'approve'],
+    'con-fund-request-purchase-head-approve/(\d+)' => ['controller' => 'Phase2\Con_FundRequestController', 'method' => 'approvePurchaseHead'],
     'con-fund-request-reject/(\d+)' => ['controller' => 'Phase2\Con_FundRequestController', 'method' => 'reject'],
     'con-fund-request-payment/(\d+)' => ['controller' => 'Phase2\Con_FundRequestController', 'method' => 'addPayment'],
 
@@ -343,6 +346,8 @@ return [
     'con-labor-req-pm-reject/(\d+)' => ['controller' => 'Phase2\Con_LaborRequisitionController', 'method' => 'pmReject'],
     'con-labor-req-work-complete/(\d+)' => ['controller' => 'Phase2\Con_LaborRequisitionController', 'method' => 'markWorkComplete'],
     'con-labor-req-payment-request/(\d+)' => ['controller' => 'Phase2\Con_LaborRequisitionController', 'method' => 'requestPayment'],
+    'con-labor-req-purchase-head-approve/(\d+)' => ['controller' => 'Phase2\Con_LaborRequisitionController', 'method' => 'purchaseHeadApprove'],
+    'con-labor-req-purchase-head-reject/(\d+)' => ['controller' => 'Phase2\Con_LaborRequisitionController', 'method' => 'purchaseHeadReject'],
     'con-labor-req-qc-approve/(\d+)' => ['controller' => 'Phase2\Con_LaborRequisitionController', 'method' => 'qcApprove'],
     'con-labor-req-qc-reject/(\d+)' => ['controller' => 'Phase2\Con_LaborRequisitionController', 'method' => 'qcReject'],
     'con-labor-req-pm-pay-approve/(\d+)' => ['controller' => 'Phase2\Con_LaborRequisitionController', 'method' => 'pmPaymentApprove'],
@@ -688,6 +693,7 @@ return [
     'project-other-costs/store' => ['controller' => 'ProjectOtherCostController', 'method' => 'store'],
     'project-other-costs/update/(\d+)' => ['controller' => 'ProjectOtherCostController', 'method' => 'update'],
     'project-other-costs/approve-dept-head/(\d+)' => ['controller' => 'ProjectOtherCostController', 'method' => 'approve_dept_head'],
+    'project-other-costs/approve-purchase-head/(\d+)' => ['controller' => 'ProjectOtherCostController', 'method' => 'approve_purchase_head'],
     'project-other-costs/approve-qc/(\d+)' => ['controller' => 'ProjectOtherCostController', 'method' => 'approve_qc'],
     'project-other-costs/approve-management/(\d+)' => ['controller' => 'ProjectOtherCostController', 'method' => 'approve_management'],
     'project-other-costs/pay/(\d+)' => ['controller' => 'ProjectOtherCostController', 'method' => 'pay'],

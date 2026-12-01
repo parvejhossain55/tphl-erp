@@ -116,9 +116,15 @@ class Con_FundRequestController extends Controller
         $fundId = $this->fundModel->create($data);
 
         if ($fundId) {
+            $this->ensurePurchaseHeadColumns();
+            $creatorId = (int)($_SESSION['user']['id'] ?? 0);
+            $isCreatorPH = $this->isUserPurchaseHead($creatorId);
+            $phStatus = $isCreatorPH ? 'not_required' : 'pending';
+            $this->db->query("UPDATE operational_fund_requests SET purchase_head_status = '{$phStatus}' WHERE id = " . (int)$fundId);
+
             $project = $this->db->query("SELECT name FROM projects WHERE id = " . (int)$data['project_id'])->fetch_assoc();
 
-            // Auto-create approval_request — goes to management & operation
+            // Auto-create approval_request — goes to purchase_head first (unless created by Role 17)
             $this->approvalModel->create([
                 'department'    => 'construction',
                 'request_type'  => 'operational_fund',
@@ -127,7 +133,7 @@ class Con_FundRequestController extends Controller
                 'source_id'     => $fundId,
                 'requested_days'=> 0,
                 'requested_by'  => $_SESSION['user']['id'] ?? null,
-                'approve_role'  => 'management,site operator',
+                'approve_role'  => ($phStatus === 'pending') ? 'purchase_head' : 'management,site operator',
                 'meta_data'     => null,
                 'request_amount'=> $data['amount'],
             ]);
@@ -183,6 +189,94 @@ class Con_FundRequestController extends Controller
         ]);
     }
 
+    private function ensurePurchaseHeadColumns()
+    {
+        static $checked = false;
+        if ($checked) return;
+        $checked = true;
+        $cols = [
+            'purchase_head_status' => "ENUM('not_required','pending','approved','rejected') NOT NULL DEFAULT 'not_required'",
+            'purchase_head_by'     => "INT(11) NULL DEFAULT NULL",
+            'purchase_head_at'     => "DATETIME NULL DEFAULT NULL",
+            'purchase_head_note'   => "TEXT NULL DEFAULT NULL",
+        ];
+        foreach ($cols as $col => $def) {
+            $chk = @$this->db->query("SHOW COLUMNS FROM `operational_fund_requests` LIKE '{$col}'");
+            if ($chk && $chk->num_rows === 0) {
+                @$this->db->query("ALTER TABLE `operational_fund_requests` ADD COLUMN `{$col}` {$def}");
+            }
+        }
+    }
+
+    private function isUserPurchaseHead(int $userId = 0): bool
+    {
+        if ($userId <= 0 || $userId === (int)($_SESSION['user']['id'] ?? 0)) {
+            $r1 = (int)($_SESSION['user']['role_id'] ?? 0);
+            $r2 = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
+            $r3 = (int)($_SESSION['user']['primary_role_id'] ?? 0);
+            if (in_array(17, [$r1, $r2, $r3], true)) return true;
+            $userId = (int)($_SESSION['user']['id'] ?? 0);
+        }
+        if ($userId <= 0) return false;
+        $res = $this->db->query("SELECT role_id, secondary_role_id FROM users WHERE id = {$userId} LIMIT 1");
+        if ($res && $row = $res->fetch_assoc()) {
+            return ((int)($row['role_id'] ?? 0) === 17 || (int)($row['secondary_role_id'] ?? 0) === 17);
+        }
+        return false;
+    }
+
+    public function approvePurchaseHead($id)
+    {
+        $this->ensurePurchaseHeadColumns();
+        $id = (int)$id;
+        $isPH = $this->isUserPurchaseHead((int)$this->userId);
+        $isMgmt = in_array((int)$this->userRole, [1, 3, 38], true);
+
+        if (in_array((int)$this->userRole, [33, 34, 35], true) || (!$isPH && !$isMgmt)) {
+            setError('Only Head of Purchase (Role 17) or Top Management can approve this stage.');
+            header("Location: {$GLOBALS['base_url']}/con-fund-request/{$id}");
+            exit;
+        }
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            header("Location: {$GLOBALS['base_url']}/con-fund-request/{$id}");
+            exit;
+        }
+
+        $reqRow = $this->fundModel->find($id);
+        if (!$reqRow || in_array($reqRow['status'] ?? '', ['fully_paid', 'partially_paid', 'rejected'], true)) {
+            setError('Cannot modify this operational fund request at its current status.');
+            header("Location: {$GLOBALS['base_url']}/con-fund-request/{$id}");
+            exit;
+        }
+
+        $action = $_POST['action'] ?? (($_POST['status'] ?? 'approved') === 'rejected' ? 'reject' : 'approve');
+        if ($action === 'reject' && ($reqRow['status'] ?? '') !== 'pending') {
+            setError('Head of Purchase can only reject an operational fund request while it is pending.');
+            header("Location: {$GLOBALS['base_url']}/con-fund-request/{$id}");
+            exit;
+        }
+        $note = trim($_POST['purchase_head_note'] ?? $_POST['note'] ?? '');
+
+        if ($action === 'reject') {
+            $saveNote = $note !== '' ? $note : 'Rejected by Head of Purchase';
+            $stmt = $this->db->prepare("UPDATE operational_fund_requests SET purchase_head_status = 'rejected', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ?, status = 'rejected' WHERE id = ?");
+            $stmt->bind_param('isi', $this->userId, $saveNote, $id);
+            $stmt->execute();
+            $this->syncApprovalRequest($id, 'rejected');
+            setSuccess('Operational Fund Request rejected by Head of Purchase.');
+        } else {
+            $saveNote = $note !== '' ? $note : ($isPH ? 'Approved by Head of Purchase' : 'Approved by Management (On behalf of Purchase Head)');
+            $stmt = $this->db->prepare("UPDATE operational_fund_requests SET purchase_head_status = 'approved', purchase_head_by = ?, purchase_head_at = NOW(), purchase_head_note = ? WHERE id = ?");
+            $stmt->bind_param('isi', $this->userId, $saveNote, $id);
+            $stmt->execute();
+            $this->db->query("UPDATE approval_requests SET approve_role = 'management,site operator', status = 'pending' WHERE source_table = 'operational_fund_requests' AND source_id = {$id}");
+            setSuccess('Operational Fund Request approved by Head of Purchase. Forwarded to Management / Operation Head.');
+        }
+
+        header("Location: {$GLOBALS['base_url']}/con-fund-request/{$id}");
+        exit;
+    }
+
     /* =====================
        Approve Fund Request
        Management (roles 1,3) can approve directly from show page.
@@ -190,6 +284,7 @@ class Con_FundRequestController extends Controller
     ====================== */
     public function approve($id)
     {
+        $this->ensurePurchaseHeadColumns();
         if (!$this->canApprove()) {
             setError('You are not authorized to approve fund requests.');
             header("Location: {$GLOBALS['base_url']}/con-fund-request/{$id}");
@@ -206,6 +301,17 @@ class Con_FundRequestController extends Controller
             setError('Fund request is not in pending status.');
             header("Location: {$GLOBALS['base_url']}/con-fund-request/{$id}");
             exit;
+        }
+
+        $isTopMgmt = in_array((int)$this->userRole, [1, 3, 38], true);
+        if (($request['purchase_head_status'] ?? 'not_required') === 'pending') {
+            if (!$isTopMgmt) {
+                setError('Head of Purchase (Role 17) approval is required before this stage.');
+                header("Location: {$GLOBALS['base_url']}/con-fund-request/{$id}");
+                exit;
+            }
+            // Top Management direct override auto-fills Purchase Head stage
+            $this->db->query("UPDATE operational_fund_requests SET purchase_head_status = 'approved', purchase_head_by = {$this->userId}, purchase_head_at = NOW(), purchase_head_note = 'Approved by Management (Management Override)' WHERE id = " . (int)$id);
         }
 
         $approvedAmount = (float)($_POST['approved_amount'] ?? $request['amount']);

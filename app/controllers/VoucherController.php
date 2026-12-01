@@ -952,9 +952,11 @@ class VoucherController extends Controller
         if (!empty($row['operations_by'])) {
             $addApprover('Operations Review', $row['operations_by'], $row['operations_at'] ?? null);
         }
-        // Purchase Head
-        if (!empty($row['purchase_head_by'])) {
-            $addApprover('Purchase Lead', $row['purchase_head_by'], $row['purchase_head_at'] ?? null);
+        // Head of Purchase (supports all module column naming variants)
+        $phId = $row['purchase_head_by'] ?? $row['purchase_head_approved_by_id'] ?? $row['purchase_head_approved_by'] ?? null;
+        $phDate = $row['purchase_head_at'] ?? $row['purchase_head_approved_at'] ?? null;
+        if (!empty($phId)) {
+            $addApprover('Head of Purchase', $phId, $phDate);
         }
         // PM Payment Approved (Labor requisitions)
         if (!empty($row['pm_payment_approved_by'])) {
