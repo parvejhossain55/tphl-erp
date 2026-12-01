@@ -336,7 +336,6 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                                     <?php endif; ?>
                                 <?php endif; ?>
                             </li>
-                            <?php if ($phStatusVal !== 'not_required' || !empty($request['purchase_head_by'])): ?>
                             <li class="list-group-item py-3 px-0 lh-base">
                                 <strong>Head of Purchase Approval:</strong>
                                 <?php if ($phStatusVal === 'approved'): ?>
@@ -354,12 +353,13 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                                     <?php endif; ?>
                                     <?php if (!empty($request['purchase_head_note'])): ?><small>Note: <?= htmlspecialchars($request['purchase_head_note']) ?></small><?php endif; ?>
                                 <?php elseif (($request['dept_head_status'] ?? 'not_required') === 'pending'): ?>
-                                    <span class="text-muted"><i class="bi bi-hourglass-split"></i> Waiting for Dept Head</span>
-                                <?php else: ?>
+                                    <span class="text-muted"><i class="bi bi-hourglass-split"></i> Pending (Will be enabled after Dept Head approval)</span>
+                                <?php elseif ($phStatusVal === 'pending'): ?>
                                     <span class="text-warning"><i class="bi bi-clock"></i> Pending Head of Purchase (Role 17)</span>
+                                <?php else: ?>
+                                    <span class="badge bg-light text-muted border">N/A</span> <small class="text-muted">(Not required / pre-update record)</small>
                                 <?php endif; ?>
                             </li>
-                            <?php endif; ?>
                             <li class="list-group-item py-3 px-0 lh-base">
                                 <strong>QC Approval:</strong> 
                                 <?php if($request['qc_audit_approved_id']): ?>

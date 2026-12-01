@@ -79,6 +79,22 @@ $steps = [
         'amount'     => $req['total_amount'] ?? null
     ],
     [
+        'icon'       => 'fa-clipboard-check',
+        'title'      => (($req['purchase_head_status'] ?? 'not_required') === 'approved')
+            ? ((!empty($req['pm_approved_by']) && (int)$req['pm_approved_by'] === (int)($req['purchase_head_by'] ?? 0)) ? 'Dept Head + Head of Purchase Approved' : 'Head of Purchase Approved')
+            : ((($req['purchase_head_status'] ?? 'not_required') === 'not_required' && in_array($st, ['qc_approved','pm_payment_approved','management_approved','partially_paid','paid','labor_disbursed']))
+                ? 'Head of Purchase Approval (N/A)'
+                : 'Head of Purchase Approval'),
+        'done'       => (($req['purchase_head_status'] ?? 'not_required') === 'approved'),
+        'color'      => 'success',
+        'user'       => $req['purchase_head_by_name'] ?? ((($req['purchase_head_status'] ?? 'not_required') === 'not_required' && in_array($st, ['qc_approved','pm_payment_approved','management_approved','partially_paid','paid','labor_disbursed'])) ? 'N/A' : null),
+        'role'       => !empty($req['purchase_head_by_name']) ? 'Head of Purchase' : null,
+        'department' => !empty($req['purchase_head_by_name']) ? 'Procurement & Purchase' : null,
+        'at'         => $req['purchase_head_at'] ?? null,
+        'amount'     => null,
+        'note'       => $req['purchase_head_note'] ?? null
+    ],
+    [
         'icon'       => 'fa-magnifying-glass-check',
         'title'      => 'QC & Internal Audit Approved',
         'done'       => in_array($st, ['qc_approved','pm_payment_approved','management_approved','partially_paid','paid','labor_disbursed']),
