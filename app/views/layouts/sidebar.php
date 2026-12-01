@@ -557,10 +557,11 @@
 
             // 3. Pending Vendor Payment Requests awaiting action based on user's role
             $sidebarPendingVprCount = 0;
-            $sbRoleName = strtolower($_SESSION['user']['role_name'] ?? '');
+            $sbRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+            $isExecutiveAdmin = ($sbRoleName === 'executive - admin');
             $sbIsChiefOfficer = (in_array($sidebarRoleId, [33, 34, 35], true) || strpos($sbRoleName, 'chief officer') !== false || strpos($sbRoleName, 'management viewer') !== false || strpos($sbRoleName, 'seal ceo') !== false);
             $isQcRole = !$sbIsChiefOfficer && (in_array($sidebarRoleId, [24, 25]) || strpos($sbRoleName, 'qc') !== false);
-            $isMgmtRole = !$sbIsChiefOfficer && !$sbIsPureSalesLeadership && (in_array($sidebarRoleId, [1, 3, 20, 32, 38]) || strpos($sbRoleName, 'admin') !== false || strpos($sbRoleName, 'management') !== false || strpos($sbRoleName, 'operation') !== false);
+            $isMgmtRole = !$sbIsChiefOfficer && !$sbIsPureSalesLeadership && !$isExecutiveAdmin && (in_array($sidebarRoleId, [1, 3, 20, 32, 38]) || strpos($sbRoleName, 'admin') !== false || strpos($sbRoleName, 'management') !== false || strpos($sbRoleName, 'operation') !== false);
             $isAccExecutiveRole = ($sidebarRoleId === 36 || strpos($sbRoleName, 'executive') !== false || (function_exists('isAccountsExecutive') && isAccountsExecutive()));
             $isAccountsRole = !$sbIsChiefOfficer && !$isAccExecutiveRole && (in_array($sidebarRoleId, [6, 30]) || strpos($sbRoleName, 'accounts') !== false);
 
@@ -835,7 +836,7 @@
                     || stripos($sbRoleName ?? '', 'audit') !== false
                     || stripos($sbRoleName ?? '', 'account') !== false
                     || hasPermission('accounts manage');
-                $canViewExpenseAdjustments = $canViewExpenseAdjustments && !$sbIsPureSalesLeadership && !in_array($sidebarUserRoleId, [34, 35, 36], true) && !(function_exists('isAccountsExecutive') && isAccountsExecutive());
+                $canViewExpenseAdjustments = $canViewExpenseAdjustments && !$sbIsPureSalesLeadership && !($isExecutiveAdmin ?? false) && !in_array($sidebarUserRoleId, [34, 35, 36], true) && !(function_exists('isAccountsExecutive') && isAccountsExecutive());
                 if ($canViewExpenseAdjustments): 
                 ?>
                     <!-- Expense Adjustments Menu -->
@@ -2228,10 +2229,10 @@
                 $mealUserRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
                 $mealUserRoleName = strtolower($_SESSION['user']['role_name'] ?? '');
                 $canAccessMealTracker = in_array($mealUserRoleId, [1, 3, 4, 20, 32, 33, 34, 35])
-                    || (strpos($mealUserRoleName, 'admin') !== false)
+                    || (!($isExecutiveAdmin ?? false) && strpos($mealUserRoleName, 'admin') !== false)
                     || (strpos($mealUserRoleName, 'operation') !== false)
                     || (strpos($mealUserRoleName, 'hr') !== false)
-                    || hasPermission(['Hr Manage', 'HRM Management', 'Operation manage']);
+                    || hasPermission(['Hr Manage', 'HRM Management', 'Operation manage', 'Meal Management']);
 
                 // Check if logged-in user has is_meal_deduction = 1 in employees table
                 $userMealEmpId = (int)($_SESSION['user']['employee_db_id'] ?? 0);
