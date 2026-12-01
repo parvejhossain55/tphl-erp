@@ -873,7 +873,9 @@
                                     $targetUrl = $base_url . '/advance-salary';
                                 } elseif ($sourceTable === 'project_other_costs') {
                                     $targetUrl = $base_url . '/project-other-costs/review/' . $req['source_id'];
-                                } elseif ($sourceTable === 'project_extra_assets' || $sourceTable === 'purchase_requests') {
+                                } elseif ($sourceTable === 'purchase_requests') {
+                                    $targetUrl = $base_url . '/con-purchase-request/' . $req['source_id'];
+                                } elseif ($sourceTable === 'project_extra_assets') {
                                     static $opoPrMap = null;
                                     if ($opoPrMap === null) {
                                         $opoPrMap = [];
