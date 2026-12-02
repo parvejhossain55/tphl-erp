@@ -557,15 +557,21 @@ $baseQueryParams = http_build_query([
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
             <?php if ($alerts['pending_verification']['count'] > 0): ?>
-                <a href="<?= $baseUrl ?>/lead-payments?verification_status=pending" class="ca-alert-pill" title="Client receipts awaiting accounts verification">
+                <button type="button" class="ca-alert-pill" onclick="openPendingVerificationDrawer()" title="Client receipts awaiting accounts verification (click to view list)">
                     <i class="fa-solid fa-triangle-exclamation"></i>
                     <?= number_format($alerts['pending_verification']['count']) ?> Pending Verification (<?= $fmtShort($alerts['pending_verification']['amount']) ?>)
-                </a>
+                </button>
             <?php endif; ?>
             <?php if ($alerts['unpaid_payables']['count'] > 0): ?>
                 <button type="button" class="ca-alert-pill" onclick="switchV2Tab('emi_cost')" title="Approved vendor, contractor & cashout bills awaiting payment">
                     <i class="fa-solid fa-file-invoice-dollar"></i>
                     <?= number_format($alerts['unpaid_payables']['count']) ?> Unpaid Approved Bills (<?= $fmtShort($alerts['unpaid_payables']['amount']) ?>)
+                </button>
+            <?php endif; ?>
+            <?php if (!empty($alerts['pending_approval_bills']['count'])): ?>
+                <button type="button" class="ca-alert-pill" onclick="switchV2Tab('emi_cost')" title="Submitted vendor, contractor & cashout bills still in approval pipeline (not yet final approved)">
+                    <i class="fa-solid fa-hourglass-half"></i>
+                    <?= number_format($alerts['pending_approval_bills']['count']) ?> Pending Approval Bills (<?= $fmtShort($alerts['pending_approval_bills']['amount']) ?>)
                 </button>
             <?php endif; ?>
             <?php if ($alerts['overdue_emi']['count'] > 0): ?>
@@ -601,7 +607,7 @@ $baseQueryParams = http_build_query([
                 <div class="ca-kpi-sub">Project: <?= $fmtShort($s['project_cash_in']) ?> · General: <?= $fmtShort($s['general_cash_in']) ?></div>
             </div>
             <div class="ca-kpi-card">
-                <span class="ca-info-tip" tabindex="0"><i class="fa-regular fa-circle-info"></i><span class="ca-tooltip-box">Total actual paid disbursements: Vendor, Contractor, Procurement (net of returns), Fund/Land Requisitions, Payroll &amp; Cashouts.</span></span>
+                <span class="ca-info-tip" tabindex="0"><i class="fa-regular fa-circle-info"></i><span class="ca-tooltip-box">Total actual paid disbursements: Vendor, Contractor, Procurement (net of returns), Fund/Land Requisitions, Project Other Costs, SE Labor Bills, Payroll, Advance Salary, Sales Incentives &amp; Cashouts.</span></span>
                 <div class="ca-kpi-label">Total Cash Out (Paid)</div>
                 <div class="ca-kpi-val text-dark"><?= $fmtShort($s['cash_out']) ?></div>
                 <div class="ca-kpi-sub">Project: <?= $fmtShort($s['project_cash_out']) ?> · General: <?= $fmtShort($s['general_cash_out']) ?></div>
@@ -1041,8 +1047,10 @@ $baseQueryParams = http_build_query([
             <div class="col-md-6">
                 <div class="ca-card p-3 h-100">
                     <div class="fw-bold mb-2 text-success"><i class="fa-solid fa-hand-holding-dollar me-1"></i> Receivables &amp; Verification Pipeline</div>
-                    <div class="d-flex justify-content-between py-2 border-bottom">
-                        <span class="text-muted">Pending Verification Client Receipts (<?= number_format($alerts['pending_verification']['count']) ?>)</span>
+                    <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                        <button type="button" class="btn btn-link btn-sm text-decoration-none text-muted p-0 text-start" onclick="openPendingVerificationDrawer()">
+                            Pending Verification Client Receipts (<?= number_format($alerts['pending_verification']['count']) ?>) <i class="fa-solid fa-arrow-up-right-from-square ms-1" style="font-size:0.7rem;"></i>
+                        </button>
                         <span class="fw-bold text-warning"><?= $fmtBDT($alerts['pending_verification']['amount']) ?></span>
                     </div>
                     <div class="d-flex justify-content-between py-2">
@@ -1062,10 +1070,16 @@ $baseQueryParams = http_build_query([
                         <span class="text-muted">Contractor Bill Requests Due</span>
                         <span class="fw-bold"><?= $fmtBDT($alerts['unpaid_payables']['contractor']) ?></span>
                     </div>
-                    <div class="d-flex justify-content-between py-2">
+                    <div class="d-flex justify-content-between py-2 border-bottom">
                         <span class="text-muted">Approved Cashout Requests Due</span>
                         <span class="fw-bold"><?= $fmtBDT($alerts['unpaid_payables']['cashout']) ?></span>
                     </div>
+                    <?php if (!empty($alerts['pending_approval_bills']['count'])): ?>
+                        <div class="d-flex justify-content-between py-2">
+                            <span class="text-muted">In Approval Pipeline · Submitted / Pending (<?= number_format($alerts['pending_approval_bills']['count']) ?>)</span>
+                            <span class="fw-bold text-warning"><?= $fmtBDT($alerts['pending_approval_bills']['amount']) ?></span>
+                        </div>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -1080,7 +1094,12 @@ $baseQueryParams = http_build_query([
             <div class="fw-bold" id="caDrawerTitle" style="font-size:1rem;">Transactions</div>
             <div class="text-muted" id="caDrawerSubtitle" style="font-size:0.78rem;">Loading...</div>
         </div>
-        <button type="button" class="btn-close" onclick="closeDrilldown()"></button>
+        <div class="d-flex align-items-center gap-2">
+            <a id="caDrawerActionLink" href="<?= $baseUrl ?>/clients-cash-in?verification_status=pending" target="_blank" class="btn btn-sm btn-outline-success d-none" style="font-size:0.75rem;">
+                Verify in Clients <i class="fa-solid fa-arrow-up-right-from-square ms-1"></i>
+            </a>
+            <button type="button" class="btn-close" onclick="closeDrilldown()"></button>
+        </div>
     </div>
     <div class="p-2 border-bottom d-flex gap-2 align-items-center">
         <input type="text" id="caDrawerSearch" class="form-control form-control-sm" placeholder="Search party, reference, category..." oninput="filterDrawerRows()">
@@ -1132,11 +1151,45 @@ $baseQueryParams = http_build_query([
     }
 
     let currentDrawerRows = [];
+    let currentDrawerMode = 'posted';
     function formatBDT(num) {
         return '৳' + Number(num || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
+    function openPendingVerificationDrawer() {
+        const isAllTime = '<?= $period ?>' === 'all_time';
+        const subtitle = isAllTime ? 'All Time' : ('<?= htmlspecialchars($start_date) ?> to <?= htmlspecialchars($end_date) ?>');
+        currentDrawerMode = 'pending_verification';
+        document.getElementById('caDrawerTitle').textContent = 'Pending Verification Transactions';
+        document.getElementById('caDrawerSubtitle').textContent = subtitle + ' · Awaiting Accounts Verification';
+        document.getElementById('caDrawerActionLink').classList.remove('d-none');
+        document.getElementById('caDrawerBody').innerHTML = '<div class="text-center py-5 text-muted"><i class="fa-solid fa-spinner fa-spin me-1"></i> Loading pending transactions...</div>';
+        document.getElementById('caDrawerTotals').textContent = '';
+        document.getElementById('caDrawerSearch').value = '';
+        document.getElementById('caDrawerBackdrop').classList.add('open');
+        document.getElementById('caDrawer').classList.add('open');
+
+        const form = document.getElementById('v2FilterForm');
+        const params = new URLSearchParams(new FormData(form));
+        params.set('mode', 'pending_verification');
+
+        fetch('<?= $baseUrl ?>/central-statement-v2-drilldown?' + params.toString())
+            .then(r => r.json())
+            .then(res => {
+                if (res.status !== 'success') throw new Error('Failed');
+                currentDrawerRows = res.data.rows || [];
+                document.getElementById('caDrawerTotals').textContent =
+                    currentDrawerRows.length + ' Pending | ' + formatBDT(res.data.total_in);
+                renderDrawerRows(currentDrawerRows);
+            })
+            .catch(() => {
+                document.getElementById('caDrawerBody').innerHTML = '<div class="alert alert-danger">Failed to load pending verification transactions.</div>';
+            });
+    }
+
     function openDrilldown(title, startDate, endDate, overrides) {
+        currentDrawerMode = 'posted';
+        document.getElementById('caDrawerActionLink').classList.add('d-none');
         document.getElementById('caDrawerTitle').textContent = title;
         document.getElementById('caDrawerSubtitle').textContent = startDate + ' to ' + endDate;
         document.getElementById('caDrawerBody').innerHTML = '<div class="text-center py-5 text-muted"><i class="fa-solid fa-spinner fa-spin me-1"></i> Loading records...</div>';
@@ -1191,11 +1244,15 @@ $baseQueryParams = http_build_query([
             '<th>Date</th><th>Party / Source</th><th>Category / Project</th><th class="text-end">Amount</th></tr></thead><tbody>';
         rows.forEach(r => {
             const isIn = r.flow_type === 'cash_in';
+            const isPending = currentDrawerMode === 'pending_verification';
+            const partyHtml = (isPending && Number(r.booking_id) > 0)
+                ? `<a href="<?= $baseUrl ?>/clients-cash-in-history/${Number(r.booking_id)}" target="_blank" class="fw-semibold text-decoration-none text-dark">${escapeHtml(r.party_name)} <i class="fa-solid fa-arrow-up-right-from-square text-success" style="font-size:0.65rem;"></i></a>`
+                : `<div class="fw-semibold">${escapeHtml(r.party_name)}</div>`;
             html += `<tr>
                 <td class="text-nowrap">${r.txn_date}</td>
-                <td><div class="fw-semibold">${escapeHtml(r.party_name)}</div><div class="text-muted" style="font-size:0.72rem;">${escapeHtml(r.reference_no)} · ${escapeHtml((r.payment_mode || '').toUpperCase())}</div></td>
+                <td>${partyHtml}<div class="text-muted" style="font-size:0.72rem;">${escapeHtml(r.reference_no)} · ${escapeHtml((r.payment_mode || '').toUpperCase())}</div></td>
                 <td><div>${escapeHtml(r.category_label)}</div><div class="text-muted" style="font-size:0.72rem;">${escapeHtml(r.project_name)} · ${escapeHtml(r.branch_name)}</div></td>
-                <td class="text-end fw-semibold ${isIn ? 'text-success' : 'text-danger'}">${isIn ? '+' : '−'}${formatBDT(r.amount)}</td>
+                <td class="text-end fw-semibold ${isPending ? 'text-warning' : (isIn ? 'text-success' : 'text-danger')}">${isIn ? '+' : '−'}${formatBDT(r.amount)}</td>
             </tr>`;
         });
         html += '</tbody></table></div>';

@@ -591,24 +591,26 @@ class CedCollectionStatementController extends Controller
         $effAgentExpr = $this->getEffectiveAgentSql('lb.project_id');
 
         // Team scope: CED Only vs CED & Management vs All
-        if (!empty($filters['team_scope']) && empty($filters['collector_id'])) {
+        if (!empty($filters['team_scope'])) {
             if ($filters['team_scope'] === 'ced_only') {
-                $conds[] = "(u_cr.role_id IN (7, 37, 39) 
-                             OR r_cr.name LIKE '%client%' 
-                             OR r_cr.name LIKE '%recovery%' 
-                             OR d_cr.name LIKE '%client%' 
-                             OR d_cr.name LIKE '%ced%' 
-                             OR {$effAgentExpr} > 0)";
+                $conds[] = "(e_cr.department_id IN (4, 29)
+                             OR u_cr.role_id IN (7, 37, 39)
+                             OR r_cr.name LIKE '%client%'
+                             OR r_cr.name LIKE '%recovery%'
+                             OR d_cr.name LIKE '%client%'
+                             OR d_cr.name LIKE '%ced%'
+                             OR lp.created_by IN (SELECT DISTINCT user_id FROM ced_project_assignments))";
             } elseif ($filters['team_scope'] === 'ced_mgmt') {
-                $conds[] = "(u_cr.role_id IN (7, 37, 39, 1, 3, 33, 34, 35, 38) 
-                             OR r_cr.name LIKE '%client%' 
-                             OR r_cr.name LIKE '%recovery%' 
-                             OR r_cr.name LIKE '%management%' 
-                             OR r_cr.name LIKE '%admin%' 
-                             OR d_cr.name LIKE '%client%' 
-                             OR d_cr.name LIKE '%ced%' 
-                             OR u_cr.user_name LIKE '%management%' 
-                             OR {$effAgentExpr} > 0)";
+                $conds[] = "(e_cr.department_id IN (4, 29)
+                             OR u_cr.role_id IN (7, 37, 39, 1, 3, 33, 34, 35, 38)
+                             OR r_cr.name LIKE '%client%'
+                             OR r_cr.name LIKE '%recovery%'
+                             OR r_cr.name LIKE '%management%'
+                             OR r_cr.name LIKE '%admin%'
+                             OR d_cr.name LIKE '%client%'
+                             OR d_cr.name LIKE '%ced%'
+                             OR u_cr.user_name LIKE '%management%'
+                             OR lp.created_by IN (SELECT DISTINCT user_id FROM ced_project_assignments))";
             }
         }
 
@@ -629,7 +631,9 @@ class CedCollectionStatementController extends Controller
 
         if (!empty($filters['payment_type'])) {
             $pt = $filters['payment_type'];
-            if ($pt === 'advance_emi' || $pt === 'emi_settlement' || $pt === 'emi') {
+            if ($pt === 'emi_settlement') {
+                $conds[] = "(lp.payment_type = 'emi' AND lp.settlement_type = 'emi_due_settlement')";
+            } elseif ($pt === 'advance_emi' || $pt === 'emi') {
                 $conds[] = "lp.payment_type = 'emi'";
             } else {
                 $ptEsc = $this->db->real_escape_string($pt);
@@ -666,6 +670,18 @@ class CedCollectionStatementController extends Controller
                   AND h.assigned_from <= COALESCE(lp.created_at, CONCAT(lp.payment_date, ' 23:59:59'))
                   AND (h.assigned_to IS NULL OR h.assigned_to > COALESCE(lp.created_at, CONCAT(lp.payment_date, ' 23:59:59')))
                 ORDER BY h.id DESC
+                LIMIT 1
+            ),
+            (
+                SELECT h_first.user_id
+                FROM ced_project_assignment_history h_first
+                WHERE h_first.project_id = {$projectExpr}
+                  AND COALESCE(lp.created_at, CONCAT(lp.payment_date, ' 23:59:59')) < (
+                      SELECT MIN(h_min.assigned_from)
+                      FROM ced_project_assignment_history h_min
+                      WHERE h_min.project_id = {$projectExpr}
+                  )
+                ORDER BY h_first.assigned_from ASC, h_first.id ASC
                 LIMIT 1
             ),
             (
@@ -873,10 +889,13 @@ class CedCollectionStatementController extends Controller
             $adv = round(max(0.0, $amt - $reg), 2);
             $remainingByBooking[$bId] = max(0.0, round($remainingByBooking[$bId] - $reg, 2));
 
-            // Filter by payment_type if user explicitly filtered for advance_emi or emi
+            // Filter by payment_type if user explicitly filtered for advance_emi
             $ptFilter = $filters['payment_type'] ?? '';
-            if ($ptFilter === 'advance_emi' && $adv <= 0) {
-                continue;
+            if ($ptFilter === 'advance_emi') {
+                if ($adv <= 0) {
+                    continue;
+                }
+                $reg = 0.0;
             }
 
             $result['total']['regular_emi_amount'] += $reg;

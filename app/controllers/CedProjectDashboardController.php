@@ -62,66 +62,54 @@ class CedProjectDashboardController extends CedCollectionStatementController
     }
 
     /**
-     * Parse and resolve dashboard filter parameters including period/date range.
+     * Parse and resolve dashboard filter parameters — unified with CedCollectionStatementController.
      */
     protected function parseDashboardFilters(): array
     {
         $scopedProjectIds = $this->resolveScopedProjectIds();
 
-        $periodType = strtolower(trim((string)($_GET['period_type'] ?? 'all_time')));
-        $allowedPeriods = ['all_time', 'daily', 'weekly', 'monthly', 'custom'];
-        if (!in_array($periodType, $allowedPeriods, true)) {
-            $periodType = 'all_time';
+        // Reuse parent Collection Statement filter parser for 100% parity
+        $base = $this->parseFilters();
+
+        // Backward-compatibility for legacy date_from / date_to / agent_id query params
+        if (empty($base['start_date']) && !empty($_GET['date_from'])) {
+            $base['start_date'] = trim((string)$_GET['date_from']);
+        }
+        if (empty($base['end_date']) && !empty($_GET['date_to'])) {
+            $base['end_date'] = trim((string)$_GET['date_to']);
         }
 
-        $today = date('Y-m-d');
-        $dateFrom = '';
-        $dateTo = '';
-        $periodLabel = 'All Time';
+        $agentId = !empty($base['collector_id'])
+            ? (int)$base['collector_id']
+            : (isset($_GET['agent_id']) && is_numeric($_GET['agent_id']) ? (int)$_GET['agent_id'] : 0);
 
-        if ($periodType === 'daily') {
-            $dateFrom = $today;
-            $dateTo = $today;
-            $periodLabel = 'Daily (' . date('d M Y') . ')';
-        } elseif ($periodType === 'weekly') {
-            // Bangladesh business week: Saturday through today
-            $dow = (int)date('w'); // 6 = Saturday
-            $daysSinceSat = ($dow === 6) ? 0 : ($dow + 1);
-            $dateFrom = date('Y-m-d', strtotime("-{$daysSinceSat} days"));
-            $dateTo = $today;
-            $periodLabel = 'Weekly (' . date('d M', strtotime($dateFrom)) . ' – ' . date('d M Y', strtotime($dateTo)) . ')';
-        } elseif ($periodType === 'monthly') {
-            // Company monthly cycle: 26th of month to 25th of next month
-            $dayOfMonth = (int)date('j');
-            $firstOfThisMonth = date('Y-m-01');
-            if ($dayOfMonth >= 26) {
-                $dateFrom = date('Y-m-26');
-                $dateTo = date('Y-m-25', strtotime($firstOfThisMonth . ' +1 month'));
-            } else {
-                $dateFrom = date('Y-m-26', strtotime($firstOfThisMonth . ' -1 month'));
-                $dateTo = date('Y-m-25');
-            }
-            $periodLabel = 'Monthly (' . date('d M Y', strtotime($dateFrom)) . ' – ' . date('d M Y', strtotime($dateTo)) . ')';
-        } elseif ($periodType === 'custom') {
-            $rawFrom = trim((string)($_GET['date_from'] ?? ''));
-            $rawTo = trim((string)($_GET['date_to'] ?? ''));
-            $dateFrom = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawFrom) ? $rawFrom : date('Y-m-01');
-            $dateTo = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawTo) ? $rawTo : $today;
-            if ($dateFrom > $dateTo) {
-                [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
-            }
-            $periodLabel = date('d M Y', strtotime($dateFrom)) . ' – ' . date('d M Y', strtotime($dateTo));
+        $range = $this->resolveDateRange($base);
+        $isAllTime = ($base['period_type'] === 'all_time');
+        $dateFrom  = $isAllTime ? '' : $range['start_date'];
+        $dateTo    = $isAllTime ? '' : $range['end_date'];
+
+        if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
+            [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
         }
 
         return [
-            'project_id'         => isset($_GET['project_id']) && $_GET['project_id'] !== '' ? (int)$_GET['project_id'] : 0,
-            'agent_id'           => isset($_GET['agent_id']) && $_GET['agent_id'] !== '' ? (int)$_GET['agent_id'] : 0,
-            'search'             => trim($_GET['search'] ?? ''),
-            'period_type'        => $periodType,
-            'date_from'          => $dateFrom,
-            'date_to'            => $dateTo,
-            'period_label'       => $periodLabel,
-            'scoped_project_ids' => $scopedProjectIds,
+            'period_type'         => $base['period_type'],
+            'year'                => $base['year'],
+            'month'               => $base['month'],
+            'start_date'          => $base['start_date'] ?: $dateFrom,
+            'end_date'            => $base['end_date'] ?: $dateTo,
+            'date_from'           => $dateFrom,
+            'date_to'             => $dateTo,
+            'period_label'        => $range['period_label'],
+            'team_scope'          => $base['team_scope'],
+            'collector_id'        => $agentId,
+            'agent_id'            => $agentId,
+            'project_id'          => (int)($base['project_id'] ?? 0),
+            'payment_type'        => $base['payment_type'],
+            'payment_method'      => $base['payment_method'],
+            'verification_status' => $base['verification_status'],
+            'search'              => $base['search'],
+            'scoped_project_ids'  => $scopedProjectIds,
         ];
     }
 
@@ -143,18 +131,27 @@ class CedProjectDashboardController extends CedCollectionStatementController
             $projectsList = array_values(array_filter($projectsList, fn($p) => in_array((int)$p['id'], $scopedProjectIds, true)));
         }
 
-        $rawAgents = $this->fetchCedCollectors('ced_only');
-        $agentsList = [];
-        $seenAgentIds = [];
-        foreach ($rawAgents as $ag) {
-            $uId = (int)($ag['user_id'] ?? 0);
-            $name = trim((string)($ag['full_name'] ?? ''));
-            if ($uId <= 0 || $name === '' || isset($seenAgentIds[$uId])) {
-                continue;
+        $dedupeAgents = function(array $raw): array {
+            $out = [];
+            $seen = [];
+            foreach ($raw as $ag) {
+                $uId = (int)($ag['user_id'] ?? 0);
+                $name = trim((string)($ag['full_name'] ?? ''));
+                if ($uId <= 0 || $name === '' || isset($seen[$uId])) {
+                    continue;
+                }
+                $seen[$uId] = true;
+                $out[] = $ag;
             }
-            $seenAgentIds[$uId] = true;
-            $agentsList[] = $ag;
-        }
+            return $out;
+        };
+
+        $collectorsByScope = [
+            'ced_only' => $dedupeAgents($this->fetchCedCollectors('ced_only')),
+            'ced_mgmt' => $dedupeAgents($this->fetchCedCollectors('ced_mgmt')),
+            'all'      => $dedupeAgents($this->fetchCedCollectors('all')),
+        ];
+        $agentsList = $collectorsByScope[$filters['team_scope']] ?? $collectorsByScope['ced_only'];
 
         $projectAgentMap = [];
         $resMap = $this->db->query("
@@ -175,21 +172,22 @@ class CedProjectDashboardController extends CedCollectionStatementController
 
         $selectedAgentId = $filters['agent_id'] > 0
             ? $filters['agent_id']
-            : (!isset($_GET['agent_id']) && $filters['project_id'] > 0 && isset($projectAgentMap[$filters['project_id']])
+            : (!isset($_GET['agent_id']) && !isset($_GET['collector_id']) && $filters['project_id'] > 0 && isset($projectAgentMap[$filters['project_id']])
                 ? (int)$projectAgentMap[$filters['project_id']]
                 : 0);
 
         $viewData = [
-            'current_route'     => 'client-wise-due-tracking',
-            'current_page'      => 'client-wise-due-tracking',
-            'page_title'        => 'Project-wise Dashboard — Due Tracking & Management',
-            'filters'           => $filters,
-            'project_rows'      => $data['rows'],
-            'grand_totals'      => $data['grand'],
-            'agents_list'       => $agentsList,
-            'projects_list'     => $projectsList,
-            'project_agent_map' => $projectAgentMap,
-            'selected_agent_id' => $selectedAgentId,
+            'current_route'       => 'client-wise-due-tracking',
+            'current_page'        => 'client-wise-due-tracking',
+            'page_title'          => 'Project-wise Dashboard — Due Tracking & Management',
+            'filters'             => $filters,
+            'project_rows'        => $data['rows'],
+            'grand_totals'        => $data['grand'],
+            'agents_list'         => $agentsList,
+            'collectors_by_scope' => $collectorsByScope,
+            'projects_list'       => $projectsList,
+            'project_agent_map'   => $projectAgentMap,
+            'selected_agent_id'   => $selectedAgentId,
         ];
 
         $this->view('ced/ced-project-dashboard', $viewData);
@@ -221,7 +219,7 @@ class CedProjectDashboardController extends CedCollectionStatementController
             ? ['date_from' => $filters['date_from'], 'date_to' => $filters['date_to']]
             : null;
 
-        $result = $this->fetchClientLevelRows($projectId, $dateRange);
+        $result = $this->fetchClientLevelRows($projectId, $dateRange, $filters);
         echo json_encode([
             'status'     => 'success',
             'project_id' => $projectId,
@@ -295,7 +293,24 @@ class CedProjectDashboardController extends CedCollectionStatementController
         $sheet->getRowDimension(1)->setRowHeight(30);
 
         // Row 2: Filter Metadata
-        $metaParts = ['Period: ' . ($filters['period_label'] ?? 'All Time')];
+        $scopeLabels = [
+            'ced_only' => 'CED Team Only',
+            'ced_mgmt' => 'CED & Management',
+            'all'      => 'All Creators / Staff',
+        ];
+        $metaParts = [
+            'Period: ' . ($filters['period_label'] ?? 'All Time'),
+            'Scope: ' . ($scopeLabels[$filters['team_scope'] ?? 'ced_only'] ?? 'CED Team Only'),
+        ];
+        if (!empty($filters['payment_type'])) {
+            $metaParts[] = 'Purpose: ' . $filters['payment_type'];
+        }
+        if (!empty($filters['payment_method'])) {
+            $metaParts[] = 'Method: ' . strtoupper($filters['payment_method']);
+        }
+        if (!empty($filters['verification_status'])) {
+            $metaParts[] = 'Verification: ' . ucfirst($filters['verification_status']);
+        }
         if (!empty($filters['search'])) {
             $metaParts[] = 'Search: ' . $filters['search'];
         }
@@ -497,13 +512,64 @@ class CedProjectDashboardController extends CedCollectionStatementController
     }
 
     /**
-     * Shared SQL predicate for valid non-rejected, non-trashed payments.
+     * Build payment JOINs & WHERE clauses aligned with CedCollectionStatementController
+     * (verification_status, payment_method, and Department Scope / team_scope).
      */
-    private function validPaymentSql(string $alias = 'lp'): string
+    private function buildDashboardPaymentFilterSql(array $filters = [], string $alias = 'lp'): array
     {
-        return "{$alias}.is_trashed = 0
-            AND COALESCE({$alias}.is_emi_discount, 0) = 0
-            AND ({$alias}.verification_status IS NULL OR {$alias}.verification_status != 'rejected')";
+        $joins = '';
+        $conds = [
+            "{$alias}.is_trashed = 0",
+            "COALESCE({$alias}.is_emi_discount, 0) = 0",
+        ];
+
+        $verStatus = $filters['verification_status'] ?? '';
+        if ($verStatus !== '' && in_array($verStatus, ['verified', 'pending', 'rejected'], true)) {
+            $vsEsc = $this->db->real_escape_string($verStatus);
+            $conds[] = "{$alias}.verification_status = '{$vsEsc}'";
+        } else {
+            $conds[] = "({$alias}.verification_status IS NULL OR {$alias}.verification_status != 'rejected')";
+        }
+
+        if (!empty($filters['payment_method'])) {
+            $pmEsc = $this->db->real_escape_string($filters['payment_method']);
+            $conds[] = "{$alias}.payment_method = '{$pmEsc}'";
+        }
+
+        $teamScope = $filters['team_scope'] ?? 'ced_only';
+        if ($teamScope === 'ced_only' || $teamScope === 'ced_mgmt') {
+            $joins = "
+                LEFT JOIN users u_cr ON {$alias}.created_by = u_cr.id
+                LEFT JOIN employees e_cr ON (u_cr.employee_id = e_cr.id OR e_cr.user_id = u_cr.id)
+                LEFT JOIN roles r_cr ON u_cr.role_id = r_cr.id
+                LEFT JOIN departments d_cr ON e_cr.department_id = d_cr.id
+            ";
+            if ($teamScope === 'ced_only') {
+                $conds[] = "(e_cr.department_id IN (4, 29)
+                             OR u_cr.role_id IN (7, 37, 39)
+                             OR r_cr.name LIKE '%client%'
+                             OR r_cr.name LIKE '%recovery%'
+                             OR d_cr.name LIKE '%client%'
+                             OR d_cr.name LIKE '%ced%'
+                             OR {$alias}.created_by IN (SELECT DISTINCT user_id FROM ced_project_assignments))";
+            } else {
+                $conds[] = "(e_cr.department_id IN (4, 29)
+                             OR u_cr.role_id IN (7, 37, 39, 1, 3, 33, 34, 35, 38)
+                             OR r_cr.name LIKE '%client%'
+                             OR r_cr.name LIKE '%recovery%'
+                             OR r_cr.name LIKE '%management%'
+                             OR r_cr.name LIKE '%admin%'
+                             OR d_cr.name LIKE '%client%'
+                             OR d_cr.name LIKE '%ced%'
+                             OR u_cr.user_name LIKE '%management%'
+                             OR {$alias}.created_by IN (SELECT DISTINCT user_id FROM ced_project_assignments))";
+            }
+        }
+
+        return [
+            'joins' => $joins,
+            'where' => implode(' AND ', $conds),
+        ];
     }
 
     /**
@@ -511,16 +577,36 @@ class CedProjectDashboardController extends CedCollectionStatementController
      * aligned with Due Tracking & Management (booking_money + registration + land_share),
      * ensuring project-level totals and client-level drill-down rows always reconcile.
      */
-    private function fetchActiveBookingsFinancials(string $inProjectIds, bool $includeClientMeta = false, ?array $dateRange = null): array
+    private function fetchActiveBookingsFinancials(string $inProjectIds, bool $includeClientMeta = false, ?array $dateRange = null, array $filters = []): array
     {
         $activeBookingCond = $this->activeBookingSql('lb');
-        $validPaymentCond  = $this->validPaymentSql('lp');
+        $payFilter         = $this->buildDashboardPaymentFilterSql($filters, 'lp');
+        $validPaymentCond  = $payFilter['where'];
+        $paymentJoins      = $payFilter['joins'];
         $paymentDateCond   = '';
         if (!empty($dateRange['date_from']) && !empty($dateRange['date_to'])) {
             $df = $this->db->real_escape_string($dateRange['date_from']);
             $dt = $this->db->real_escape_string($dateRange['date_to']);
             $paymentDateCond = " AND DATE(lp.payment_date) BETWEEN '{$df}' AND '{$dt}'";
         }
+
+        $ptFilter = $filters['payment_type'] ?? '';
+        $lsTypes  = ['booking_money', 'registration', 'land_share'];
+        $dcTypes  = ['development_charge'];
+        if ($ptFilter !== '') {
+            $lsTypes = in_array($ptFilter, $lsTypes, true) ? [$ptFilter] : [];
+            $dcTypes = ($ptFilter === 'development_charge') ? ['development_charge'] : [];
+        }
+        $lsSumExpr = !empty($lsTypes)
+            ? "COALESCE(SUM(CASE WHEN lp.payment_type IN ('" . implode("','", $lsTypes) . "') THEN lp.amount ELSE 0 END), 0)"
+            : "0";
+        $dcSumExpr = !empty($dcTypes)
+            ? "COALESCE(SUM(CASE WHEN lp.payment_type = 'development_charge' THEN lp.amount ELSE 0 END), 0)"
+            : "0";
+        $allAllowedTypes = array_merge($lsTypes, $dcTypes);
+        $typeWhereSql = !empty($allAllowedTypes)
+            ? "AND lp.payment_type IN ('" . implode("','", $allAllowedTypes) . "')"
+            : "AND 1=0";
 
         $metaSelect = $includeClientMeta
             ? ",
@@ -551,13 +637,14 @@ class CedProjectDashboardController extends CedCollectionStatementController
             LEFT JOIN (
                 SELECT
                     lp.booking_id,
-                    COALESCE(SUM(CASE WHEN lp.payment_type IN ('booking_money', 'registration', 'land_share') THEN lp.amount ELSE 0 END), 0) AS land_share_paid,
-                    COALESCE(SUM(CASE WHEN lp.payment_type = 'development_charge' THEN lp.amount ELSE 0 END), 0) AS total_dc_received
+                    {$lsSumExpr} AS land_share_paid,
+                    {$dcSumExpr} AS total_dc_received
                 FROM lead_payments lp
                 INNER JOIN lead_bookings lb_p ON lb_p.id = lp.booking_id
+                {$paymentJoins}
                 WHERE lb_p.project_id IN ({$inProjectIds})
                   AND {$validPaymentCond}
-                  AND lp.payment_type IN ('booking_money', 'registration', 'land_share', 'development_charge')
+                  {$typeWhereSql}
                   {$paymentDateCond}
                 GROUP BY lp.booking_id
             ) pay ON pay.booking_id = lb.id
@@ -744,7 +831,7 @@ class CedProjectDashboardController extends CedCollectionStatementController
             : null;
 
         // 3. Aggregate per-booking Land Share, Dev Charge, and Registered Client count
-        $bookingRows = $this->fetchActiveBookingsFinancials($inProjectIds, false, $dateRange);
+        $bookingRows = $this->fetchActiveBookingsFinancials($inProjectIds, false, $dateRange, $filters);
         foreach ($bookingRows as $b) {
             $pId = $b['project_id'];
             if (!isset($projects[$pId])) {
@@ -761,7 +848,7 @@ class CedProjectDashboardController extends CedCollectionStatementController
         }
 
         // 4. Per-booking EMI demand & payments (Module 1 Regular vs Advance split)
-        $emiByBooking = $this->computeBookingEmiMetrics($inProjectIds, $dateRange);
+        $emiByBooking = $this->computeBookingEmiMetrics($inProjectIds, $dateRange, $filters);
         foreach ($emiByBooking as $em) {
             $pId = $em['project_id'];
             if (!isset($projects[$pId])) {
@@ -850,16 +937,21 @@ class CedProjectDashboardController extends CedCollectionStatementController
      * @param string $inProjectIds Comma-separated list of integer project IDs
      * @return array Keyed by booking_id
      */
-    private function computeBookingEmiMetrics(string $inProjectIds, ?array $dateRange = null): array
+    private function computeBookingEmiMetrics(string $inProjectIds, ?array $dateRange = null, array $filters = []): array
     {
         $activeBookingCond = $this->activeBookingSql('lb');
-        $validPaymentCond  = $this->validPaymentSql('lp');
+        $payFilter         = $this->buildDashboardPaymentFilterSql($filters, 'lp');
+        $validPaymentCond  = $payFilter['where'];
+        $paymentJoins      = $payFilter['joins'];
         $paymentDateCond   = '';
         if (!empty($dateRange['date_from']) && !empty($dateRange['date_to'])) {
             $df = $this->db->real_escape_string($dateRange['date_from']);
             $dt = $this->db->real_escape_string($dateRange['date_to']);
             $paymentDateCond = " AND DATE(lp.payment_date) BETWEEN '{$df}' AND '{$dt}'";
         }
+        $ptFilter = $filters['payment_type'] ?? '';
+        $allowEmi = ($ptFilter === '' || in_array($ptFilter, ['emi', 'advance_emi', 'emi_settlement'], true));
+        $emiSettlementCond = ($ptFilter === 'emi_settlement') ? " AND lp.settlement_type = 'emi_due_settlement'" : '';
 
         $metrics = [];
 
@@ -929,49 +1021,90 @@ class CedProjectDashboardController extends CedCollectionStatementController
             }
         }
 
-        // 3. Valid EMI payments per active booking
-        $qPaid = $this->db->query("
-            SELECT
-                lp.booking_id,
-                lb.project_id,
-                COALESCE(SUM(lp.amount), 0) AS total_emi_paid
-            FROM lead_payments lp
-            INNER JOIN lead_bookings lb ON lb.id = lp.booking_id
-            WHERE lb.project_id IN ({$inProjectIds})
-              AND {$activeBookingCond}
-              AND {$validPaymentCond}
-              AND lp.payment_type IN ('emi', 'emi_due_settlement')
-              {$paymentDateCond}
-            GROUP BY lp.booking_id, lb.project_id
-        ");
-        if ($qPaid) {
-            while ($pr = $qPaid->fetch_assoc()) {
-                $bId = (int)$pr['booking_id'];
-                if (!isset($metrics[$bId])) {
-                    $metrics[$bId] = [
-                        'project_id'            => (int)$pr['project_id'],
-                        'total_sched_rows'      => 0,
-                        'demand_count'          => 0,
-                        'asked_amount'          => 0.0,
-                        'total_emi_paid'        => 0.0,
-                        'advance_paid'          => 0.0,
-                        'net_regular_collected' => 0.0,
-                        'emi_due'               => 0.0,
-                    ];
+        // 3. Valid EMI payments per active booking (aligned with Collection Statement)
+        if ($allowEmi) {
+            $qPaid = $this->db->query("
+                SELECT
+                    lp.booking_id,
+                    lb.project_id,
+                    COALESCE(SUM(lp.amount), 0) AS total_emi_paid
+                FROM lead_payments lp
+                INNER JOIN lead_bookings lb ON lb.id = lp.booking_id
+                {$paymentJoins}
+                WHERE lb.project_id IN ({$inProjectIds})
+                  AND {$activeBookingCond}
+                  AND {$validPaymentCond}
+                  AND lp.payment_type = 'emi'
+                  {$emiSettlementCond}
+                  {$paymentDateCond}
+                GROUP BY lp.booking_id, lb.project_id
+            ");
+            if ($qPaid) {
+                while ($pr = $qPaid->fetch_assoc()) {
+                    $bId = (int)$pr['booking_id'];
+                    if (!isset($metrics[$bId])) {
+                        $metrics[$bId] = [
+                            'project_id'            => (int)$pr['project_id'],
+                            'total_sched_rows'      => 0,
+                            'demand_count'          => 0,
+                            'asked_amount'          => 0.0,
+                            'total_emi_paid'        => 0.0,
+                            'advance_paid'          => 0.0,
+                            'net_regular_collected' => 0.0,
+                            'emi_due'               => 0.0,
+                        ];
+                    }
+                    $metrics[$bId]['total_emi_paid'] = round((float)$pr['total_emi_paid'], 2);
                 }
-                $metrics[$bId]['total_emi_paid'] = round((float)$pr['total_emi_paid'], 2);
             }
         }
 
-        // 4. Split strictly against Project-Level Asked Amount:
-        // Regular EMI Paid = min(paid, asked); Advance = max(0, paid - asked)
-        // Regular EMI Due  = max(0, asked - Regular EMI Paid)
+        // 3b. Prior EMI payments before date_from (matches Collection Statement calculateEmiSplit)
+        $paidBeforeByBooking = [];
+        if ($allowEmi && !empty($dateRange['date_from'])) {
+            $dfPrior = $this->db->real_escape_string($dateRange['date_from']);
+            $qPrior = $this->db->query("
+                SELECT
+                    lp.booking_id,
+                    COALESCE(SUM(lp.amount), 0) AS paid_before_start
+                FROM lead_payments lp
+                INNER JOIN lead_bookings lb ON lb.id = lp.booking_id
+                WHERE lb.project_id IN ({$inProjectIds})
+                  AND {$activeBookingCond}
+                  AND lp.is_trashed = 0
+                  AND COALESCE(lp.is_emi_discount, 0) = 0
+                  AND (lp.verification_status IS NULL OR lp.verification_status != 'rejected')
+                  AND lp.payment_type = 'emi'
+                  AND DATE(lp.payment_date) < '{$dfPrior}'
+                GROUP BY lp.booking_id
+            ");
+            if ($qPrior) {
+                while ($pr = $qPrior->fetch_assoc()) {
+                    $paidBeforeByBooking[(int)$pr['booking_id']] = round((float)$pr['paid_before_start'], 2);
+                }
+            }
+        }
+
+        // 4. Split strictly against remaining Project-Level Asked Amount (after prior EMI paid):
+        // Remaining Asked  = max(0, asked - paid_before_start)
+        // Regular EMI Paid = min(period_paid, remaining_asked)
+        // Advance EMI Paid = max(0, period_paid - Regular EMI Paid)
+        // Regular EMI Due  = max(0, remaining_asked - Regular EMI Paid)
         foreach ($metrics as $bId => &$m) {
-            $netReg = round(min($m['total_emi_paid'], $m['asked_amount']), 2);
-            $adv    = round(max(0.0, $m['total_emi_paid'] - $netReg), 2);
-            $m['net_regular_collected'] = $netReg;
-            $m['advance_paid']          = $adv;
-            $m['emi_due']               = round(max(0.0, $m['asked_amount'] - $netReg), 2);
+            $paidBefore     = $paidBeforeByBooking[$bId] ?? 0.0;
+            $remainingAsked = max(0.0, round($m['asked_amount'] - $paidBefore, 2));
+            $netReg         = round(min($m['total_emi_paid'], $remainingAsked), 2);
+            $adv            = round(max(0.0, $m['total_emi_paid'] - $netReg), 2);
+            if ($ptFilter === 'advance_emi') {
+                $m['net_regular_collected'] = 0.0;
+                $m['advance_paid']          = $adv;
+                $m['total_emi_paid']        = $adv;
+                $m['emi_due']               = round(max(0.0, $remainingAsked - $netReg), 2);
+            } else {
+                $m['net_regular_collected'] = $netReg;
+                $m['advance_paid']          = $adv;
+                $m['emi_due']               = round(max(0.0, $remainingAsked - $netReg), 2);
+            }
         }
         unset($m);
 
@@ -981,9 +1114,9 @@ class CedProjectDashboardController extends CedCollectionStatementController
     /**
      * Build client-level rows for a single project (matching the project-level columns).
      */
-    private function fetchClientLevelRows(int $projectId, ?array $dateRange = null): array
+    private function fetchClientLevelRows(int $projectId, ?array $dateRange = null, array $filters = []): array
     {
-        $clients = $this->fetchActiveBookingsFinancials((string)$projectId, true, $dateRange);
+        $clients = $this->fetchActiveBookingsFinancials((string)$projectId, true, $dateRange, $filters);
 
         $totals = [
             'client_count'              => count($clients),
@@ -1007,7 +1140,7 @@ class CedProjectDashboardController extends CedCollectionStatementController
         }
 
         // Per-booking EMI metrics (same Module 1 logic)
-        $emiByBooking = $this->computeBookingEmiMetrics((string)$projectId, $dateRange);
+        $emiByBooking = $this->computeBookingEmiMetrics((string)$projectId, $dateRange, $filters);
 
         $rows = [];
         foreach ($clients as $bId => $c) {
