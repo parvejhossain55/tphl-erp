@@ -202,13 +202,31 @@ tr.project-row.is-open .ced-pd-expand-icon {
         </div>
         <div class="d-flex flex-wrap gap-2">
             <?php
+            $curPeriodType = $filters['period_type'] ?? 'monthly';
+            $curYear       = (int)($filters['year'] ?? date('Y'));
+            $curMonth      = $filters['month'] ?? date('m');
+            $curStartDate  = $filters['start_date'] ?? ($filters['date_from'] ?? '');
+            $curEndDate    = $filters['end_date'] ?? ($filters['date_to'] ?? '');
+            $curTeamScope  = $filters['team_scope'] ?? 'ced_only';
+            $curProject    = (int)($filters['project_id'] ?? 0);
+            $curType       = $filters['payment_type'] ?? '';
+            $curMethod     = $filters['payment_method'] ?? '';
+            $curVer        = $filters['verification_status'] ?? '';
+            $curSearch     = $filters['search'] ?? '';
+
             $exportQuery = http_build_query(array_filter([
-                'project_id'  => !empty($filters['project_id']) ? (int)$filters['project_id'] : null,
-                'agent_id'    => !empty($filters['agent_id']) ? (int)$filters['agent_id'] : null,
-                'search'      => ($filters['search'] ?? '') !== '' ? $filters['search'] : null,
-                'period_type' => ($filters['period_type'] ?? 'all_time') !== 'all_time' ? $filters['period_type'] : null,
-                'date_from'   => (($filters['period_type'] ?? '') === 'custom' && !empty($filters['date_from'])) ? $filters['date_from'] : null,
-                'date_to'     => (($filters['period_type'] ?? '') === 'custom' && !empty($filters['date_to'])) ? $filters['date_to'] : null,
+                'period_type'         => $curPeriodType,
+                'year'                => $curYear,
+                'month'               => $curMonth,
+                'start_date'          => $curStartDate !== '' ? $curStartDate : null,
+                'end_date'            => $curEndDate !== '' ? $curEndDate : null,
+                'team_scope'          => $curTeamScope,
+                'collector_id'        => !empty($filters['agent_id']) ? (int)$filters['agent_id'] : null,
+                'project_id'          => $curProject > 0 ? $curProject : null,
+                'payment_type'        => $curType !== '' ? $curType : null,
+                'payment_method'      => $curMethod !== '' ? $curMethod : null,
+                'verification_status' => $curVer !== '' ? $curVer : null,
+                'search'              => $curSearch !== '' ? $curSearch : null,
             ], fn($v) => $v !== null));
             $exportUrl = $base_url . '/ced-project-dashboard/export' . ($exportQuery !== '' ? '?' . $exportQuery : '');
             ?>
@@ -231,76 +249,163 @@ tr.project-row.is-open .ced-pd-expand-icon {
             <a href="<?= $base_url ?>/client-wise-due-tracking" class="btn btn-primary btn-sm">
                 <i class="fa-solid fa-arrow-left me-1"></i>Back to Due Tracking &amp; Mgt
             </a>
-            <a href="<?= $base_url ?>/ced-collection-statement" class="btn btn-outline-secondary btn-sm">
+            <a href="<?= $base_url ?>/ced-collection-statement<?= $exportQuery !== '' ? '?' . htmlspecialchars($exportQuery) : '' ?>" class="btn btn-outline-secondary btn-sm">
                 <i class="fa-solid fa-hand-holding-dollar me-1"></i>Collection Statement
             </a>
         </div>
     </div>
 
-    <!-- Filter Bar -->
-    <?php
-    $activePeriod = $filters['period_type'] ?? 'all_time';
-    $isCustomPeriod = ($activePeriod === 'custom');
-    ?>
+    <!-- Filter Bar (Unified with Collection Statement) -->
     <div class="ced-pd-card p-3 mb-3">
-        <form method="GET" action="<?= $base_url ?>/ced-project-dashboard" class="row g-2 align-items-end">
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold mb-1">Period</label>
+        <form method="GET" action="<?= $base_url ?>/ced-project-dashboard" id="cedProjectDashboardForm" class="row g-2 align-items-end">
+            <!-- Period Type -->
+            <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
+                <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">Period Type</label>
                 <select name="period_type" id="filterPeriodType" class="form-select form-select-sm">
-                    <option value="all_time" <?= $activePeriod === 'all_time' ? 'selected' : '' ?>>All Time</option>
-                    <option value="daily" <?= $activePeriod === 'daily' ? 'selected' : '' ?>>Daily (Today)</option>
-                    <option value="weekly" <?= $activePeriod === 'weekly' ? 'selected' : '' ?>>Weekly (This Week)</option>
-                    <option value="monthly" <?= $activePeriod === 'monthly' ? 'selected' : '' ?>>Monthly (This Month)</option>
-                    <option value="custom" <?= $activePeriod === 'custom' ? 'selected' : '' ?>>Custom Date</option>
+                    <option value="monthly" <?= $curPeriodType === 'monthly' ? 'selected' : '' ?>>Monthly Breakdown</option>
+                    <option value="today" <?= in_array($curPeriodType, ['today', 'daily'], true) ? 'selected' : '' ?>>Today</option>
+                    <option value="this_week" <?= in_array($curPeriodType, ['this_week', 'weekly'], true) ? 'selected' : '' ?>>This Week</option>
+                    <option value="yearly" <?= $curPeriodType === 'yearly' ? 'selected' : '' ?>>Full Year</option>
+                    <option value="custom" <?= $curPeriodType === 'custom' ? 'selected' : '' ?>>Custom Date Range</option>
+                    <option value="all_time" <?= $curPeriodType === 'all_time' ? 'selected' : '' ?>>All Time</option>
                 </select>
             </div>
-            <div class="col-md-2 <?= $isCustomPeriod ? '' : 'd-none' ?>" id="customDateFromWrap">
-                <label class="form-label small fw-semibold mb-1">From Date</label>
-                <input type="date" name="date_from" id="filterDateFrom"
-                       value="<?= htmlspecialchars($filters['date_from'] ?: date('Y-m-01')) ?>"
-                       class="form-control form-control-sm">
+
+            <!-- Year Filter -->
+            <div class="col-xl-1 col-lg-2 col-md-3 col-sm-6 pd-year-field" style="<?= !in_array($curPeriodType, ['monthly', 'yearly'], true) ? 'display:none;' : '' ?>">
+                <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">Year</label>
+                <select name="year" class="form-select form-select-sm">
+                    <?php
+                    $cYear = (int)date('Y');
+                    for ($y = $cYear + 1; $y >= 2020; $y--):
+                    ?>
+                        <option value="<?= $y ?>" <?= $curYear === $y ? 'selected' : '' ?>><?= $y ?></option>
+                    <?php endfor; ?>
+                </select>
             </div>
-            <div class="col-md-2 <?= $isCustomPeriod ? '' : 'd-none' ?>" id="customDateToWrap">
-                <label class="form-label small fw-semibold mb-1">To Date</label>
-                <input type="date" name="date_to" id="filterDateTo"
-                       value="<?= htmlspecialchars($filters['date_to'] ?: date('Y-m-d')) ?>"
-                       class="form-control form-control-sm">
+
+            <!-- Month Filter -->
+            <div class="col-xl-2 col-lg-2 col-md-3 col-sm-6 pd-month-field" style="<?= $curPeriodType !== 'monthly' ? 'display:none;' : '' ?>">
+                <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">Month</label>
+                <select name="month" class="form-select form-select-sm">
+                    <option value="all" <?= $curMonth === 'all' ? 'selected' : '' ?>>All Months</option>
+                    <?php for ($m = 1; $m <= 12; $m++):
+                        $mVal = sprintf('%02d', $m);
+                        $mName = date('F', mktime(0, 0, 0, $m, 1));
+                    ?>
+                        <option value="<?= $mVal ?>" <?= $curMonth === $mVal ? 'selected' : '' ?>><?= $mName ?></option>
+                    <?php endfor; ?>
+                </select>
             </div>
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold mb-1">Project</label>
+
+            <!-- Custom Start Date -->
+            <div class="col-xl-2 col-lg-2 col-md-3 col-sm-6 pd-custom-field" style="<?= $curPeriodType !== 'custom' ? 'display:none;' : '' ?>">
+                <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">Start Date</label>
+                <input type="date" name="start_date" id="filterDateFrom" class="form-control form-control-sm" value="<?= htmlspecialchars($curStartDate) ?>">
+            </div>
+
+            <!-- Custom End Date -->
+            <div class="col-xl-2 col-lg-2 col-md-3 col-sm-6 pd-custom-field" style="<?= $curPeriodType !== 'custom' ? 'display:none;' : '' ?>">
+                <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">End Date</label>
+                <input type="date" name="end_date" id="filterDateTo" class="form-control form-control-sm" value="<?= htmlspecialchars($curEndDate) ?>">
+            </div>
+
+            <!-- Department Scope -->
+            <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
+                <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">Department Scope</label>
+                <select name="team_scope" id="filterTeamScope" class="form-select form-select-sm">
+                    <option value="ced_only" <?= $curTeamScope === 'ced_only' ? 'selected' : '' ?>>CED Team Only (Default)</option>
+                    <option value="ced_mgmt" <?= $curTeamScope === 'ced_mgmt' ? 'selected' : '' ?>>CED &amp; Management</option>
+                    <option value="all" <?= $curTeamScope === 'all' ? 'selected' : '' ?>>All Creators / Staff</option>
+                </select>
+            </div>
+
+            <!-- Collector / Executive -->
+            <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
+                <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">Collector / Executive</label>
+                <select name="collector_id" id="filterAgentSelect" class="form-select form-select-sm">
+                    <option value="">All Executives</option>
+                    <?php foreach ($agentsList as $ag): ?>
+                        <?php if (trim((string)($ag['full_name'] ?? '')) === '') continue; ?>
+                        <?php
+                        $empCode = !empty($ag['emp_code']) ? ' [ID: ' . $ag['emp_code'] . ']' : '';
+                        $roleLbl = !empty($ag['role_name']) ? ' (' . $ag['role_name'] . ')' : '';
+                        ?>
+                        <option value="<?= (int)$ag['user_id'] ?>" <?= ($selectedAgentId === (int)$ag['user_id']) ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($ag['full_name'] . $empCode . $roleLbl) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <!-- Project -->
+            <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
+                <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">Project</label>
                 <select name="project_id" id="filterProjectSelect" class="form-select form-select-sm">
                     <option value="">All Projects</option>
                     <?php foreach ($projectsList as $proj): ?>
                         <?php if (trim((string)($proj['name'] ?? '')) === '') continue; ?>
-                        <option value="<?= (int)$proj['id'] ?>" <?= ((int)$filters['project_id'] === (int)$proj['id']) ? 'selected' : '' ?>>
+                        <option value="<?= (int)$proj['id'] ?>" <?= ($curProject === (int)$proj['id']) ? 'selected' : '' ?>>
                             <?= htmlspecialchars($proj['name']) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
             </div>
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold mb-1">Assigned CED Agent</label>
-                <select name="agent_id" id="filterAgentSelect" class="form-select form-select-sm">
-                    <option value="">All Agents</option>
-                    <?php foreach ($agentsList as $ag): ?>
-                        <?php if (trim((string)($ag['full_name'] ?? '')) === '') continue; ?>
-                        <option value="<?= (int)$ag['user_id'] ?>" <?= ($selectedAgentId === (int)$ag['user_id']) ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($ag['full_name']) ?>
-                        </option>
-                    <?php endforeach; ?>
+
+            <!-- Payment Purpose -->
+            <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
+                <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">Payment Purpose</label>
+                <select name="payment_type" class="form-select form-select-sm">
+                    <option value="">All Payment Types</option>
+                    <option value="development_charge" <?= $curType === 'development_charge' ? 'selected' : '' ?>>Development Charge</option>
+                    <option value="emi" <?= $curType === 'emi' ? 'selected' : '' ?>>Monthly EMI</option>
+                    <option value="advance_emi" <?= $curType === 'advance_emi' ? 'selected' : '' ?>>Advance EMI</option>
+                    <option value="emi_settlement" <?= $curType === 'emi_settlement' ? 'selected' : '' ?>>EMI Due Settlement</option>
+                    <option value="booking_money" <?= $curType === 'booking_money' ? 'selected' : '' ?>>Booking Money (Rare)</option>
+                    <option value="registration" <?= $curType === 'registration' ? 'selected' : '' ?>>Registration Money (Rare)</option>
+                    <option value="land_share" <?= $curType === 'land_share' ? 'selected' : '' ?>>Land Share</option>
                 </select>
             </div>
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold mb-1">Quick Search</label>
-                <input type="text" name="search" value="<?= htmlspecialchars($filters['search'] ?? '') ?>"
-                       class="form-control form-control-sm" placeholder="Project or agent...">
+
+            <!-- Method -->
+            <div class="col-xl-1 col-lg-2 col-md-3 col-sm-6">
+                <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">Method</label>
+                <select name="payment_method" class="form-select form-select-sm">
+                    <option value="">All</option>
+                    <option value="cash" <?= $curMethod === 'cash' ? 'selected' : '' ?>>Cash</option>
+                    <option value="bank" <?= $curMethod === 'bank' ? 'selected' : '' ?>>Bank</option>
+                    <option value="cheque" <?= $curMethod === 'cheque' ? 'selected' : '' ?>>Cheque</option>
+                    <option value="online" <?= $curMethod === 'online' ? 'selected' : '' ?>>Online</option>
+                </select>
             </div>
-            <div class="col-md-2 d-flex gap-1">
-                <button type="submit" class="btn btn-primary btn-sm flex-grow-1">
-                    <i class="fa-solid fa-filter me-1"></i>Filter
+
+            <!-- Verification -->
+            <div class="col-xl-2 col-lg-2 col-md-3 col-sm-6">
+                <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">Verification</label>
+                <select name="verification_status" class="form-select form-select-sm">
+                    <option value="">All Status</option>
+                    <option value="verified" <?= $curVer === 'verified' ? 'selected' : '' ?>>Verified Only</option>
+                    <option value="pending" <?= $curVer === 'pending' ? 'selected' : '' ?>>Pending Verification</option>
+                    <option value="rejected" <?= $curVer === 'rejected' ? 'selected' : '' ?>>Rejected</option>
+                </select>
+            </div>
+
+            <!-- Search -->
+            <div class="col-xl-3 col-lg-3 col-md-4 col-sm-6">
+                <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">Search Project / Agent</label>
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-light text-muted border-end-0"><i class="fa-solid fa-magnifying-glass"></i></span>
+                    <input type="text" name="search" value="<?= htmlspecialchars($curSearch) ?>" class="form-control form-control-sm border-start-0" placeholder="Project or agent...">
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6 d-flex align-items-center gap-1">
+                <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold d-flex align-items-center justify-content-center gap-1 shadow-sm" style="height: 33px;">
+                    <i class="fa-solid fa-filter"></i> <span>Apply Filter</span>
                 </button>
-                <a href="<?= $base_url ?>/ced-project-dashboard" class="btn btn-outline-secondary btn-sm" title="Reset">
-                    <i class="fa-solid fa-rotate-left"></i>
+                <a href="<?= $base_url ?>/ced-project-dashboard" class="btn btn-sm btn-outline-secondary d-flex align-items-center justify-content-center" style="height: 33px;" title="Reset Filters">
+                    <i class="fa-solid fa-rotate-right"></i>
                 </a>
             </div>
         </form>
@@ -378,7 +483,7 @@ tr.project-row.is-open .ced-pd-expand-icon {
 
                         <th class="text-end">12. EMI Demand (#)</th>
                         <th class="text-end">13. Regular EMI Amount</th>
-                        <th class="text-end" title="Total EMI Received (Regular + Advance)">14. Regular EMI Received</th>
+                        <th class="text-end" title="Total EMI Received (Regular + Advance)">14. Total EMI Received</th>
                         <th class="text-end">15. Advanced Received</th>
                         <th class="text-end" title="Regular EMI Received - Advanced Received">16. Net Regular EMI</th>
                         <th class="text-end" title="Regular EMI Amount - Net Regular EMI">17. Regular EMI Due</th>
@@ -479,24 +584,98 @@ tr.project-row.is-open .ced-pd-expand-icon {
 (function() {
     const baseUrl = <?= json_encode($base_url) ?>;
     const projectAgentMap = <?= json_encode($projectAgentMap) ?>;
-    const activePeriodType = <?= json_encode($filters['period_type'] ?? 'all_time') ?>;
-    const activeDateFrom = <?= json_encode($filters['date_from'] ?? '') ?>;
-    const activeDateTo = <?= json_encode($filters['date_to'] ?? '') ?>;
+    const collectorsByScope = <?= json_encode($collectors_by_scope ?? []) ?>;
+    const activeFilters = {
+        period_type: <?= json_encode($curPeriodType) ?>,
+        year: <?= json_encode((string)$curYear) ?>,
+        month: <?= json_encode((string)$curMonth) ?>,
+        start_date: <?= json_encode((string)$curStartDate) ?>,
+        end_date: <?= json_encode((string)$curEndDate) ?>,
+        team_scope: <?= json_encode((string)$curTeamScope) ?>,
+        payment_type: <?= json_encode((string)$curType) ?>,
+        payment_method: <?= json_encode((string)$curMethod) ?>,
+        verification_status: <?= json_encode((string)$curVer) ?>
+    };
     const loadedCache = {};
 
+    const formEl = document.getElementById('cedProjectDashboardForm');
     const periodSelectEl = document.getElementById('filterPeriodType');
-    const customFromWrap = document.getElementById('customDateFromWrap');
-    const customToWrap = document.getElementById('customDateToWrap');
-    if (periodSelectEl && customFromWrap && customToWrap) {
-        periodSelectEl.addEventListener('change', function() {
-            const isCustom = this.value === 'custom';
-            customFromWrap.classList.toggle('d-none', !isCustom);
-            customToWrap.classList.toggle('d-none', !isCustom);
+    const teamScopeEl = document.getElementById('filterTeamScope');
+    const projectSelectEl = document.getElementById('filterProjectSelect');
+    const agentSelectEl = document.getElementById('filterAgentSelect');
+
+    function syncDashboardFilterUrl() {
+        try {
+            if (!formEl || !window.history || !window.history.replaceState) return;
+            const url = new URL(window.location.href);
+            const params = new URLSearchParams();
+            const fd = new FormData(formEl);
+            fd.forEach(function(val, key) {
+                params.set(key, val);
+            });
+            url.search = params.toString();
+            window.history.replaceState({}, '', url.toString());
+        } catch (e) {}
+    }
+
+    function toggleDashboardPeriodFields() {
+        if (!periodSelectEl) return;
+        const pType = periodSelectEl.value;
+        const customFields = document.querySelectorAll('.pd-custom-field');
+        const yearFields = document.querySelectorAll('.pd-year-field');
+        const monthFields = document.querySelectorAll('.pd-month-field');
+
+        if (pType === 'custom') {
+            customFields.forEach(el => { el.style.display = 'block'; });
+            yearFields.forEach(el => { el.style.display = 'none'; });
+            monthFields.forEach(el => { el.style.display = 'none'; });
+        } else if (pType === 'monthly') {
+            customFields.forEach(el => { el.style.display = 'none'; });
+            yearFields.forEach(el => { el.style.display = 'block'; });
+            monthFields.forEach(el => { el.style.display = 'block'; });
+        } else if (pType === 'yearly') {
+            customFields.forEach(el => { el.style.display = 'none'; });
+            yearFields.forEach(el => { el.style.display = 'block'; });
+            monthFields.forEach(el => { el.style.display = 'none'; });
+        } else {
+            customFields.forEach(el => { el.style.display = 'none'; });
+            yearFields.forEach(el => { el.style.display = 'none'; });
+            monthFields.forEach(el => { el.style.display = 'none'; });
+        }
+        syncDashboardFilterUrl();
+    }
+
+    if (periodSelectEl) {
+        periodSelectEl.addEventListener('change', toggleDashboardPeriodFields);
+    }
+
+    if (teamScopeEl && agentSelectEl) {
+        teamScopeEl.addEventListener('change', function() {
+            const scope = this.value;
+            const curVal = agentSelectEl.value;
+            const list = collectorsByScope[scope] || [];
+            const placeholderText = (scope === 'ced_only')
+                ? ('All CED Executives (' + list.length + ')')
+                : ((scope === 'ced_mgmt') ? ('CED & Management (' + list.length + ')') : ('All Staff (' + list.length + ')'));
+
+            let html = '<option value="">' + escHtml(placeholderText) + '</option>';
+            let valExists = false;
+            list.forEach(col => {
+                const empCode = col.emp_code ? ' [ID: ' + col.emp_code + ']' : '';
+                const roleLbl = col.role_name ? ' (' + col.role_name + ')' : '';
+                const isSelected = curVal && parseInt(curVal, 10) === parseInt(col.user_id, 10);
+                if (isSelected) valExists = true;
+                html += '<option value="' + col.user_id + '"' + (isSelected ? ' selected' : '') + '>' +
+                        escHtml((col.full_name || '') + empCode + roleLbl) + '</option>';
+            });
+            agentSelectEl.innerHTML = html;
+            if (!valExists) {
+                agentSelectEl.value = '';
+            }
+            syncDashboardFilterUrl();
         });
     }
 
-    const projectSelectEl = document.getElementById('filterProjectSelect');
-    const agentSelectEl = document.getElementById('filterAgentSelect');
     if (projectSelectEl && agentSelectEl) {
         projectSelectEl.addEventListener('change', function() {
             const pId = this.value;
@@ -505,6 +684,20 @@ tr.project-row.is-open .ced-pd-expand-icon {
                 agentSelectEl.value = mappedAgentId;
             } else {
                 agentSelectEl.value = '';
+            }
+            syncDashboardFilterUrl();
+        });
+    }
+
+    if (formEl) {
+        formEl.addEventListener('change', function(e) {
+            if (e.target && (e.target.tagName === 'SELECT' || e.target.type === 'date')) {
+                syncDashboardFilterUrl();
+            }
+        });
+        formEl.addEventListener('input', function(e) {
+            if (e.target && e.target.name === 'search') {
+                syncDashboardFilterUrl();
             }
         });
     }
@@ -632,13 +825,11 @@ tr.project-row.is-open .ced-pd-expand-icon {
             }
 
             const drillParams = new URLSearchParams({ project_id: projectId });
-            if (activePeriodType && activePeriodType !== 'all_time') {
-                drillParams.set('period_type', activePeriodType);
-                if (activePeriodType === 'custom' && activeDateFrom && activeDateTo) {
-                    drillParams.set('date_from', activeDateFrom);
-                    drillParams.set('date_to', activeDateTo);
+            Object.keys(activeFilters).forEach(k => {
+                if (activeFilters[k] !== '' && activeFilters[k] !== null && typeof activeFilters[k] !== 'undefined') {
+                    drillParams.set(k, activeFilters[k]);
                 }
-            }
+            });
             fetch(baseUrl + '/ced-project-dashboard/client-drilldown?' + drillParams.toString(), {
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             })
