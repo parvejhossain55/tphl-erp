@@ -1,4 +1,4 @@
-hid<?php
+<?php
 $page_title = "CED Collection Statement";
 $page = 'CED';
 $show_breadcrumb = true;
@@ -579,6 +579,96 @@ html.dark .cs-matrix-tabs .nav-link.active {
     color: #60a5fa !important;
     border-bottom-color: #60a5fa !important;
 }
+
+/* Sticky Table Header for Executive Collection Matrix */
+#section-collectors .table-responsive {
+    max-height: 70vh;
+    overflow-y: auto;
+}
+#section-collectors .table-ced {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+#section-collectors .table-ced thead th {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background-color: #f8fafc;
+    box-shadow: inset 0 -2px 0 #cbd5e1;
+}
+:root[bd-theme="bd-theme-dark"] #section-collectors .table-ced thead th,
+[bd-theme="bd-theme-dark"] #section-collectors .table-ced thead th,
+[data-bs-theme="dark"] #section-collectors .table-ced thead th,
+[data-theme="dark"] #section-collectors .table-ced thead th,
+body.dark-mode #section-collectors .table-ced thead th,
+body.dark #section-collectors .table-ced thead th,
+html.dark #section-collectors .table-ced thead th {
+    background-color: #121927 !important;
+    box-shadow: inset 0 -2px 0 #243042;
+}
+:root[bd-theme="bd-theme-dark"] #section-collectors thead th.col-land-share,
+[bd-theme="bd-theme-dark"] #section-collectors thead th.col-land-share,
+[data-bs-theme="dark"] #section-collectors thead th.col-land-share,
+[data-theme="dark"] #section-collectors thead th.col-land-share,
+body.dark-mode #section-collectors thead th.col-land-share,
+body.dark #section-collectors thead th.col-land-share,
+html.dark #section-collectors thead th.col-land-share {
+    background-image: linear-gradient(rgba(6, 182, 212, 0.14), rgba(6, 182, 212, 0.14));
+}
+:root[bd-theme="bd-theme-dark"] #section-collectors thead th.col-dev-charge,
+[bd-theme="bd-theme-dark"] #section-collectors thead th.col-dev-charge,
+[data-bs-theme="dark"] #section-collectors thead th.col-dev-charge,
+[data-theme="dark"] #section-collectors thead th.col-dev-charge,
+body.dark-mode #section-collectors thead th.col-dev-charge,
+body.dark #section-collectors thead th.col-dev-charge,
+html.dark #section-collectors thead th.col-dev-charge {
+    background-image: linear-gradient(rgba(245, 158, 11, 0.14), rgba(245, 158, 11, 0.14));
+}
+:root[bd-theme="bd-theme-dark"] #section-collectors thead th.col-emi,
+[bd-theme="bd-theme-dark"] #section-collectors thead th.col-emi,
+[data-bs-theme="dark"] #section-collectors thead th.col-emi,
+[data-theme="dark"] #section-collectors thead th.col-emi,
+body.dark-mode #section-collectors thead th.col-emi,
+body.dark #section-collectors thead th.col-emi,
+html.dark #section-collectors thead th.col-emi {
+    background-image: linear-gradient(rgba(34, 197, 94, 0.14), rgba(34, 197, 94, 0.14));
+}
+:root[bd-theme="bd-theme-dark"] #section-collectors thead th.col-settlement,
+[bd-theme="bd-theme-dark"] #section-collectors thead th.col-settlement,
+[data-bs-theme="dark"] #section-collectors thead th.col-settlement,
+[data-theme="dark"] #section-collectors thead th.col-settlement,
+body.dark-mode #section-collectors thead th.col-settlement,
+body.dark #section-collectors thead th.col-settlement,
+html.dark #section-collectors thead th.col-settlement {
+    background-image: linear-gradient(rgba(14, 165, 233, 0.14), rgba(14, 165, 233, 0.14));
+}
+:root[bd-theme="bd-theme-dark"] #section-collectors thead th.col-booking,
+[bd-theme="bd-theme-dark"] #section-collectors thead th.col-booking,
+[data-bs-theme="dark"] #section-collectors thead th.col-booking,
+[data-theme="dark"] #section-collectors thead th.col-booking,
+body.dark-mode #section-collectors thead th.col-booking,
+body.dark #section-collectors thead th.col-booking,
+html.dark #section-collectors thead th.col-booking {
+    background-image: linear-gradient(rgba(147, 51, 234, 0.14), rgba(147, 51, 234, 0.14));
+}
+:root[bd-theme="bd-theme-dark"] #section-collectors thead th.col-penalty,
+[bd-theme="bd-theme-dark"] #section-collectors thead th.col-penalty,
+[data-bs-theme="dark"] #section-collectors thead th.col-penalty,
+[data-theme="dark"] #section-collectors thead th.col-penalty,
+body.dark-mode #section-collectors thead th.col-penalty,
+body.dark #section-collectors thead th.col-penalty,
+html.dark #section-collectors thead th.col-penalty {
+    background-image: linear-gradient(rgba(244, 63, 94, 0.14), rgba(244, 63, 94, 0.14));
+}
+:root[bd-theme="bd-theme-dark"] #section-collectors thead th.col-total,
+[bd-theme="bd-theme-dark"] #section-collectors thead th.col-total,
+[data-bs-theme="dark"] #section-collectors thead th.col-total,
+[data-theme="dark"] #section-collectors thead th.col-total,
+body.dark-mode #section-collectors thead th.col-total,
+body.dark #section-collectors thead th.col-total,
+html.dark #section-collectors thead th.col-total {
+    background-image: linear-gradient(rgba(99, 102, 241, 0.18), rgba(99, 102, 241, 0.18));
+}
 </style>
 
 <div class="row">
@@ -697,7 +787,7 @@ html.dark .cs-matrix-tabs .nav-link.active {
                         </div>
 
                         <!-- Year Filter -->
-                        <div class="col-xl-1 col-lg-2 col-md-3 col-sm-6 period-monthly-field">
+                        <div class="col-xl-1 col-lg-2 col-md-3 col-sm-6 period-year-field" style="<?= !in_array($curPeriodType, ['monthly', 'yearly'], true) ? 'display:none;' : '' ?>">
                             <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">Year</label>
                             <select name="year" class="form-select form-select-sm">
                                 <?php
@@ -710,7 +800,7 @@ html.dark .cs-matrix-tabs .nav-link.active {
                         </div>
 
                         <!-- Month Filter -->
-                        <div class="col-xl-2 col-lg-2 col-md-3 col-sm-6 period-monthly-field">
+                        <div class="col-xl-2 col-lg-2 col-md-3 col-sm-6 period-month-field" style="<?= $curPeriodType !== 'monthly' ? 'display:none;' : '' ?>">
                             <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">Month</label>
                             <select name="month" class="form-select form-select-sm">
                                 <option value="all" <?= $curMonth === 'all' ? 'selected' : '' ?>>All Months</option>
@@ -2021,18 +2111,46 @@ html.dark .cs-matrix-tabs .nav-link.active {
 function togglePeriodFields() {
     var pType = document.getElementById('periodTypeSelect').value;
     var customFields = document.querySelectorAll('.period-custom-field');
-    var monthlyFields = document.querySelectorAll('.period-monthly-field');
+    var yearFields = document.querySelectorAll('.period-year-field');
+    var monthFields = document.querySelectorAll('.period-month-field');
 
     if (pType === 'custom') {
         customFields.forEach(function(el) { el.style.display = 'block'; });
-        monthlyFields.forEach(function(el) { el.style.display = 'none'; });
+        yearFields.forEach(function(el) { el.style.display = 'none'; });
+        monthFields.forEach(function(el) { el.style.display = 'none'; });
     } else if (pType === 'monthly') {
         customFields.forEach(function(el) { el.style.display = 'none'; });
-        monthlyFields.forEach(function(el) { el.style.display = 'block'; });
+        yearFields.forEach(function(el) { el.style.display = 'block'; });
+        monthFields.forEach(function(el) { el.style.display = 'block'; });
+    } else if (pType === 'yearly') {
+        customFields.forEach(function(el) { el.style.display = 'none'; });
+        yearFields.forEach(function(el) { el.style.display = 'block'; });
+        monthFields.forEach(function(el) { el.style.display = 'none'; });
     } else {
         customFields.forEach(function(el) { el.style.display = 'none'; });
-        monthlyFields.forEach(function(el) { el.style.display = 'none'; });
+        yearFields.forEach(function(el) { el.style.display = 'none'; });
+        monthFields.forEach(function(el) { el.style.display = 'none'; });
     }
+    syncFilterUrl();
+}
+
+function syncFilterUrl() {
+    try {
+        var form = document.getElementById('cedFilterForm');
+        if (!form || !window.history || !window.history.replaceState) return;
+        var url = new URL(window.location.href);
+        var params = new URLSearchParams();
+        var fd = new FormData(form);
+        fd.forEach(function(val, key) {
+            params.set(key, val);
+        });
+        // Preserve pagination limit if currently in URL
+        if (url.searchParams.has('limit')) {
+            params.set('limit', url.searchParams.get('limit'));
+        }
+        url.search = params.toString();
+        window.history.replaceState({}, '', url.toString());
+    } catch (e) {}
 }
 
 function switchView(mode, updateUrl) {
@@ -2238,6 +2356,7 @@ function onTeamScopeChange(scope) {
     if (typeof jQuery !== 'undefined' && typeof jQuery.fn.select2 === 'function') {
         jQuery(select).trigger('change.select2');
     }
+    syncFilterUrl();
 }
 
 function filterCollectorTable() {
@@ -2327,10 +2446,22 @@ function changeTrxLimit(val) {
             // Auto-sync Project dropdown when Collector/Executive changes
             $('#collectorSelect').on('change', function() {
                 syncProjectSelectForCollector($(this).val(), false);
+                syncFilterUrl();
             });
             if ($('#collectorSelect').val()) {
                 syncProjectSelectForCollector($('#collectorSelect').val(), true);
             }
+
+            // Live-sync browser URL query params whenever any filter changes (request fires on Apply Filter)
+            $('#cedFilterForm').on('change', 'select, input[type="date"]', function() {
+                syncFilterUrl();
+            });
+            $('#cedFilterForm').on('input', 'input[name="search"]', function() {
+                syncFilterUrl();
+            });
+            $('#projectSelect').on('change', function() {
+                syncFilterUrl();
+            });
 
             // Initialize any popovers or tooltips safely
             var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
