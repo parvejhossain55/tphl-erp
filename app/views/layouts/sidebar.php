@@ -3281,7 +3281,7 @@
                 <!-- ==================== PHASE 2: CONSTRUCTION MANAGEMENT ==================== -->
                 <?php if (($_SESSION['user']['role_id'] ?? 0) != 9 && ($_SESSION['user']['role_id'] ?? 0) != 33): // Hide Construction module for role 9 and 33 ?>
                     <?php
-                    $hasConPerms = hasPermission('Construction Management') || hasPermission('site engineer dashboard') || in_array($_SESSION['user']['role_id'] ?? 0, [20, 32]) || hasPermission('Purchase order') || ($_SESSION['user']['role_id'] ?? 0) == 23 || hasPermission('Project Draft Design') || hasPermission('Land Study') || hasPermission('Architect Design') || hasPermission('Estimator dashboard') || hasPermission('Project structure design') || hasPermission('QC Dashboard') || hasPermission('Project Manage') || hasPermission('Estimate Budget') || hasPermission('Work Order') || hasPermission('Working Plan') || hasPermission('Project Target Set') || hasPermission('Budget Extend') || hasPermission('Material Manage') || hasPermission('Operators & Bills') || hasPermission('Project Report') || hasPermission('Bill & Payments') || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 30, 34, 35]);
+                    $hasConPerms = hasPermission('Construction Management') || hasPermission('site engineer dashboard') || in_array($_SESSION['user']['role_id'] ?? 0, [20, 32]) || hasPermission('Purchase order') || hasPermission('Purchase to Payment Report') || ($_SESSION['user']['role_id'] ?? 0) == 23 || hasPermission('Project Draft Design') || hasPermission('Land Study') || hasPermission('Architect Design') || hasPermission('Estimator dashboard') || hasPermission('Project structure design') || hasPermission('QC Dashboard') || hasPermission('Project Manage') || hasPermission('Estimate Budget') || hasPermission('Work Order') || hasPermission('Working Plan') || hasPermission('Project Target Set') || hasPermission('Budget Extend') || hasPermission('Material Manage') || hasPermission('Operators & Bills') || hasPermission('Project Report') || hasPermission('Bill & Payments') || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 30, 34, 35]);
                     if ($hasConPerms && (int)($_SESSION['user']['role_id'] ?? 0) !== 14):
                         ?>
                         <li class="sidebar__menu-category">
@@ -3831,52 +3831,68 @@
                         </li>
                     <?php endif; ?>
 
-                    <?php if (hasPermission('Purchase order') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 12, 15, 17, 22, 23, 31, 38])): ?>
+                    <?php
+                    $canAccessProcurementMenu = hasPermission('Purchase order') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 12, 15, 17, 22, 23, 31, 38]);
+                    $canAccessP2PReportMenu   = hasPermission('Purchase to Payment Report') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3]);
+                    if ($canAccessProcurementMenu || $canAccessP2PReportMenu):
+                    ?>
                         <!-- Module 5: Procurement -->
                         <li
-                            class="slide has-sub <?= isActive(['con-purchase-requests', 'con-purchase-request-create', 'con-purchase-orders', 'con-wastage', 'con-wastage-create'], $current_route) ? 'active' : '' ?>">
+                            class="slide has-sub <?= isActive(['con-purchase-requests', 'con-purchase-request-create', 'con-purchase-orders', 'con-purchase-to-payment-report', 'con-wastage', 'con-wastage-create'], $current_route) ? 'active' : '' ?>">
                             <a href="javascript:void(0);"
-                                class="sidebar__menu-item <?= isActive(['con-purchase-requests', 'con-purchase-request-create', 'con-purchase-orders', 'con-wastage', 'con-wastage-create'], $current_route) ? 'menu-open active' : '' ?>">
+                                class="sidebar__menu-item <?= isActive(['con-purchase-requests', 'con-purchase-request-create', 'con-purchase-orders', 'con-purchase-to-payment-report', 'con-wastage', 'con-wastage-create'], $current_route) ? 'menu-open active' : '' ?>">
                                 <div class="side-menu__icon"><i class="fa-solid fa-cart-shopping"></i></div>
                                 <span class="sidebar__menu-label">Procurement</span>
-                                <?php if (($sidebarPendingPRCount + $sidebarPendingPOCount) > 0): ?>
+                                <?php if ($canAccessProcurementMenu && ($sidebarPendingPRCount + $sidebarPendingPOCount) > 0): ?>
                                     <span class="badge bg-danger rounded-pill ms-auto me-4"
                                         style="font-size:9.5px; padding: 2px 6px;"><?= ($sidebarPendingPRCount + $sidebarPendingPOCount) ?></span>
                                 <?php endif; ?>
                                 <i class="fa-regular fa-angle-down side-menu__angle"></i>
                             </a>
                             <ul class="sidebar-menu child2" style="display:block;">
-                                <li class="slide">
-                                    <a href="<?= $base_url ?>/con-purchase-requests"
-                                        class="sidebar__menu-item <?= isActive('con-purchase-requests', $current_route) ?>">
-                                        <span>Purchase Requests</span>
-                                        <?php if (!empty($sidebarPendingPRCount) && $sidebarPendingPRCount > 0): ?>
-                                            <span class="badge bg-danger rounded-pill ms-auto me-2"
-                                                style="font-size:10px; padding: 2px 6px;"><?= $sidebarPendingPRCount ?></span>
-                                        <?php endif; ?>
-                                    </a>
-                                </li>
-                                <li class="slide">
-                                    <a href="<?= $base_url ?>/con-purchase-request-create"
-                                        class="sidebar__menu-item <?= isActive('con-purchase-request-create', $current_route) ?>">New
-                                        PR</a>
-                                </li>
-                                <li class="slide">
-                                    <a href="<?= $base_url ?>/con-purchase-orders"
-                                        class="sidebar__menu-item <?= isActive('con-purchase-orders', $current_route) ?>">
-                                        <span>Purchase Orders</span>
-                                        <?php if (!empty($sidebarPendingPOCount) && $sidebarPendingPOCount > 0): ?>
-                                            <span class="badge bg-danger rounded-pill ms-auto me-2"
-                                                style="font-size:10px; padding: 2px 6px;"><?= $sidebarPendingPOCount ?></span>
-                                        <?php endif; ?>
-                                    </a>
-                                </li>
-                                <li class="slide <?= isActive(['con-wastage', 'con-wastage-create'], $current_route) ?>">
-                                    <a href="<?= $GLOBALS['base_url'] ?>/con-wastage"
-                                        class="sidebar__menu-item <?= isActive(['con-wastage', 'con-wastage-create'], $current_route) ?>">
-                                        <i class="fal fa-recycle me-1"></i> Wastage Management
-                                    </a>
-                                </li>
+                                <?php if ($canAccessProcurementMenu): ?>
+                                    <li class="slide">
+                                        <a href="<?= $base_url ?>/con-purchase-requests"
+                                            class="sidebar__menu-item <?= isActive('con-purchase-requests', $current_route) ?>">
+                                            <span>Purchase Requests</span>
+                                            <?php if (!empty($sidebarPendingPRCount) && $sidebarPendingPRCount > 0): ?>
+                                                <span class="badge bg-danger rounded-pill ms-auto me-2"
+                                                    style="font-size:10px; padding: 2px 6px;"><?= $sidebarPendingPRCount ?></span>
+                                            <?php endif; ?>
+                                        </a>
+                                    </li>
+                                    <li class="slide">
+                                        <a href="<?= $base_url ?>/con-purchase-request-create"
+                                            class="sidebar__menu-item <?= isActive('con-purchase-request-create', $current_route) ?>">New
+                                            PR</a>
+                                    </li>
+                                    <li class="slide">
+                                        <a href="<?= $base_url ?>/con-purchase-orders"
+                                            class="sidebar__menu-item <?= isActive('con-purchase-orders', $current_route) ?>">
+                                            <span>Purchase Orders</span>
+                                            <?php if (!empty($sidebarPendingPOCount) && $sidebarPendingPOCount > 0): ?>
+                                                <span class="badge bg-danger rounded-pill ms-auto me-2"
+                                                    style="font-size:10px; padding: 2px 6px;"><?= $sidebarPendingPOCount ?></span>
+                                            <?php endif; ?>
+                                        </a>
+                                    </li>
+                                <?php endif; ?>
+                                <?php if ($canAccessP2PReportMenu): ?>
+                                    <li class="slide <?= isActive('con-purchase-to-payment-report', $current_route) ?>">
+                                        <a href="<?= $base_url ?>/con-purchase-to-payment-report"
+                                            class="sidebar__menu-item <?= isActive('con-purchase-to-payment-report', $current_route) ?>">
+                                            <span><i class="bi bi-file-earmark-spreadsheet me-1"></i> Purchase to Payment Report</span>
+                                        </a>
+                                    </li>
+                                <?php endif; ?>
+                                <?php if ($canAccessProcurementMenu): ?>
+                                    <li class="slide <?= isActive(['con-wastage', 'con-wastage-create'], $current_route) ?>">
+                                        <a href="<?= $GLOBALS['base_url'] ?>/con-wastage"
+                                            class="sidebar__menu-item <?= isActive(['con-wastage', 'con-wastage-create'], $current_route) ?>">
+                                            <i class="fal fa-recycle me-1"></i> Wastage Management
+                                        </a>
+                                    </li>
+                                <?php endif; ?>
                             </ul>
                         </li>
                     <?php endif; ?>
