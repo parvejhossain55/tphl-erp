@@ -554,16 +554,34 @@ class BookingController extends Controller
             ? $rawRedirect
             : ($_SERVER['HTTP_REFERER'] ?? "{$GLOBALS['base_url']}/booking-leads/{$leadId}");
 
-        // Authorization check: Related Team Leader (Role 5), Sales Head (9), Sales Manager (38), Accounts (6,10,30,36), CED (7,37,39), Operation (20), Admin/SuperAdmin (1,3)
+        // Authorization check: Related Team Leader (Role 5), Related Cluster Head (Sales Manager), Sales Head (9), Accounts (6,10,30,36), CED (7,37,39), Operation (20), Admin/SuperAdmin (1,3)
         // Pure Sales Executives (Role 8 without authorized secondary/primary role) cannot create refund requests directly
         require_once __DIR__ . '/../models/ClientRefund.php';
         $crModel = new ClientRefund($this->db);
-        $isRelatedLeader = $crModel->isRelatedTeamLeader($userId, $userRole, $bookingId)
-            || ($secRole === 5 && $crModel->isRelatedTeamLeader($userId, 5, $bookingId));
-        $allowedRoles = [1, 3, 6, 7, 9, 10, 20, 30, 36, 37, 38, 39];
+        $isRelatedLeader = in_array(5, $allRoles, true) && $crModel->isRelatedTeamLeader($userId, 5, $bookingId);
+
+        $smRoleId = function_exists('getSalesManagerRoleId') ? getSalesManagerRoleId($this->db) : 38;
+        $isClusterHead = in_array(38, $allRoles, true)
+            || ($smRoleId > 0 && in_array($smRoleId, $allRoles, true))
+            || (function_exists('isSalesManager') && isSalesManager());
+        $isRelatedClusterHead = false;
+        if ($isClusterHead) {
+            $effectiveSmRole = ($smRoleId > 0 && in_array($smRoleId, $allRoles, true)) ? $smRoleId : 38;
+            if ($crModel->isRelatedSalesManager($userId, $effectiveSmRole, $bookingId)) {
+                $isRelatedClusterHead = true;
+            } else {
+                $ownTeamId = $crModel->getUserTeamId($userId);
+                $bookingTeamId = $crModel->getBookingTeamId($bookingId);
+                if ($ownTeamId && $bookingTeamId && $ownTeamId === $bookingTeamId) {
+                    $isRelatedClusterHead = true;
+                }
+            }
+        }
+
+        $allowedRoles = [1, 3, 6, 7, 9, 10, 20, 30, 36, 37, 39];
         $hasAllowedRole = count(array_intersect($allRoles, $allowedRoles)) > 0;
 
-        if ((!$isRelatedLeader && !$hasAllowedRole) || ($userRole === 8 && !$hasAllowedRole && !$isRelatedLeader)) {
+        if (!$hasAllowedRole && !$isRelatedLeader && !$isRelatedClusterHead) {
             setError("Only authorized leaders, CED, or Accounts can create refund request.");
             header("Location: {$redirectTarget}");
             exit;
