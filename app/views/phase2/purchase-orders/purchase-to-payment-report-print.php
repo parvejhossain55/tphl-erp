@@ -22,11 +22,11 @@ function p2pPrintMoney($val) {
 
 // Build human-readable date range label
 $dateBasisMap = [
+    'payment_date' => 'Payment Date',
     'po_date'      => 'PO Date',
-    'payment_date' => 'Last Payment Date',
     'pr_date'      => 'PR Date',
 ];
-$dateBasisLabel = $dateBasisMap[$filters['date_type'] ?? 'po_date'] ?? 'PO Date';
+$dateBasisLabel = $dateBasisMap[$filters['date_type'] ?? 'payment_date'] ?? 'Payment Date';
 
 $startRaw = trim($filters['start_date'] ?? '');
 $endRaw   = trim($filters['end_date'] ?? '');
@@ -52,12 +52,13 @@ $payStatusMap = [
 ];
 $payFilterLabel = $payStatusMap[$filters['payment_status'] ?? ''] ?? 'All Paid (Full & Partial)';
 
-$totalPos     = (int)($summary['total_pos'] ?? count($rows));
-$totalPoAmt   = (float)($summary['total_po_amount'] ?? 0);
-$totalPaidAmt = (float)($summary['total_paid_amount'] ?? 0);
-$totalDueAmt  = (float)($summary['total_due_amount'] ?? 0);
-$fullCount    = (int)($summary['fully_paid_pos'] ?? 0);
-$partialCount = (int)($summary['partially_paid_pos'] ?? 0);
+$totalPayments = (int)($summary['total_payments'] ?? count($rows));
+$totalPos      = (int)($summary['total_pos'] ?? 0);
+$totalPoAmt    = (float)($summary['total_po_amount'] ?? 0);
+$totalPaidAmt  = (float)($summary['total_paid_amount'] ?? 0);
+$totalDueAmt   = (float)($summary['total_due_amount'] ?? 0);
+$fullCount     = (int)($summary['fully_paid_pos'] ?? 0);
+$partialCount  = (int)($summary['partially_paid_pos'] ?? 0);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -419,10 +420,10 @@ $partialCount = (int)($summary['partially_paid_pos'] ?? 0);
         <!-- Compact One-Line Summary Strip (No Bulky Colored Cards) -->
         <div class="summary-line">
             <span class="s-item">
-                <?php if ($perPage !== 'all' && $totalPos < $totalMatchingRecords): ?>
-                    Showing: <strong><?= number_format($totalPos) ?></strong> of <?= number_format($totalMatchingRecords) ?> Paid POs (Page <?= $currentPage ?> | Full: <?= number_format($fullCount) ?>, Partial: <?= number_format($partialCount) ?>)
+                <?php if ($perPage !== 'all' && $totalPayments < $totalMatchingRecords): ?>
+                    Showing: <strong><?= number_format($totalPayments) ?></strong> of <?= number_format($totalMatchingRecords) ?> Payments (<?= number_format($totalPos) ?> POs | Page <?= $currentPage ?>)
                 <?php else: ?>
-                    Paid POs: <strong><?= number_format($totalPos) ?></strong> (Full: <?= number_format($fullCount) ?>, Partial: <?= number_format($partialCount) ?>)
+                    Payments: <strong><?= number_format($totalPayments) ?></strong> (<?= number_format($totalPos) ?> POs &middot; Full: <?= number_format($fullCount) ?>, Partial: <?= number_format($partialCount) ?>)
                 <?php endif; ?>
             </span>
             <span class="s-item">Total PO Amount: <strong><?= p2pPrintMoney($totalPoAmt) ?></strong></span>
@@ -430,31 +431,29 @@ $partialCount = (int)($summary['partially_paid_pos'] ?? 0);
             <span class="s-item">Partial Due Balance: <strong><?= p2pPrintMoney($totalDueAmt) ?></strong></span>
         </div>
 
-        <!-- Full-Width 10-Column Table (Fits A4 Landscape Without Clipping) -->
+        <!-- Full-Width 9-Column Table (Fits A4 Landscape Without Clipping) -->
         <table class="data-table">
             <colgroup>
                 <col style="width: 3.5%;">
-                <col style="width: 13%;">
-                <col style="width: 13%;">
-                <col style="width: 8.5%;">
-                <col style="width: 10%;">
-                <col style="width: 13.5%;">
-                <col style="width: 10%;">
+                <col style="width: 15%;">
+                <col style="width: 14.5%;">
+                <col style="width: 11.5%;">
+                <col style="width: 15.5%;">
                 <col style="width: 10.5%;">
-                <col style="width: 8.5%;">
-                <col style="width: 9.5%;">
+                <col style="width: 10.5%;">
+                <col style="width: 9%;">
+                <col style="width: 10%;">
             </colgroup>
             <thead>
                 <tr>
                     <th class="text-center">#</th>
                     <th>Project Name</th>
                     <th>Purchase Request</th>
-                    <th>CST Record</th>
                     <th>PO No. &amp; Date</th>
-                    <th>Vendor(s) Paid</th>
+                    <th>Vendor Paid</th>
                     <th class="text-right">PO Amount (&#2547;)</th>
-                    <th class="text-right">Total Paid (&#2547;)</th>
-                    <th class="text-center">Last Payment Date</th>
+                    <th class="text-right">Paid Amount (&#2547;)</th>
+                    <th class="text-center">Payment Date</th>
                     <th class="text-center">Payment Status</th>
                 </tr>
             </thead>
@@ -466,12 +465,13 @@ $partialCount = (int)($summary['partially_paid_pos'] ?? 0);
                         $prId        = !empty($row['pr_id']) ? (int)$row['pr_id'] : 0;
                         $cstId       = !empty($row['cst_id']) ? (int)$row['cst_id'] : 0;
                         $poAmt       = (float)($row['po_amount'] ?? 0);
-                        $paidAmt     = (float)($row['total_paid_amount'] ?? 0);
+                        $paidAmt     = (float)($row['paid_amount'] ?? 0);
+                        $poTotalPaid = (float)($row['po_total_paid'] ?? $paidAmt);
                         $dueAmt      = (float)($row['remaining_due'] ?? 0);
                         $poVendor    = trim($row['po_vendor_name'] ?? '');
-                        $paidVendors = trim($row['paid_vendor_names'] ?? '');
-                        $isFull      = ($paidAmt >= $poAmt - 0.01);
-                        $vendorDiff  = ($paidVendors !== '' && $poVendor !== '' && strcasecmp($paidVendors, $poVendor) !== 0);
+                        $paidVendor  = trim($row['paid_vendor_name'] ?? '');
+                        $isFull      = ($poTotalPaid >= $poAmt - 0.01);
+                        $vendorDiff  = ($paidVendor !== '' && $poVendor !== '' && strcasecmp($paidVendor, $poVendor) !== 0);
                         ?>
                         <tr>
                             <td class="text-center"><?= $startOffset + $idx + 1 ?></td>
@@ -486,25 +486,12 @@ $partialCount = (int)($summary['partially_paid_pos'] ?? 0);
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <?php if ($cstId > 0): ?>
-                                    <span class="fw-bold">CST-<?= $cstId ?></span>
-                                    <?php if (!empty($row['cst_date'])): ?>
-                                        <span class="sub-text"><?= date('d M Y', strtotime($row['cst_date'])) ?></span>
-                                    <?php endif; ?>
-                                <?php else: ?>
-                                    <span>No CST</span>
-                                    <?php if (!empty($row['po_upload_from'])): ?>
-                                        <span class="sub-text"><?= htmlspecialchars($row['po_upload_from']) ?></span>
-                                    <?php endif; ?>
-                                <?php endif; ?>
-                            </td>
-                            <td>
                                 <span class="fw-bold">PO-<?= $poId ?></span>
                                 <span class="sub-text"><?= !empty($row['po_date']) ? date('d M Y', strtotime($row['po_date'])) : '—' ?></span>
                                 <span class="sub-text"><?= htmlspecialchars($row['po_status'] ?? 'Approved') ?></span>
                             </td>
                             <td>
-                                <span class="fw-bold"><?= htmlspecialchars($paidVendors ?: ($poVendor ?: '—')) ?></span>
+                                <span class="fw-bold"><?= htmlspecialchars($paidVendor ?: ($poVendor ?: '—')) ?></span>
                                 <?php if ($vendorDiff): ?>
                                     <span class="sub-text">PO Vendor: <?= htmlspecialchars($poVendor) ?></span>
                                 <?php endif; ?>
@@ -512,12 +499,12 @@ $partialCount = (int)($summary['partially_paid_pos'] ?? 0);
                             <td class="text-right num fw-bold"><?= p2pPrintMoney($poAmt) ?></td>
                             <td class="text-right num fw-bold">
                                 <?= p2pPrintMoney($paidAmt) ?>
-                                <?php if ($paidAmt > $poAmt + 0.01): ?>
-                                    <span class="sub-text">+<?= p2pPrintMoney($paidAmt - $poAmt) ?> extra</span>
+                                <?php if (!empty($row['payment_method'])): ?>
+                                    <span class="sub-text"><?= htmlspecialchars($row['payment_method']) ?></span>
                                 <?php endif; ?>
                             </td>
                             <td class="text-center num">
-                                <?= !empty($row['last_payment_date']) ? date('d M Y', strtotime($row['last_payment_date'])) : '—' ?>
+                                <?= !empty($row['payment_date']) ? date('d M Y', strtotime($row['payment_date'])) : '—' ?>
                             </td>
                             <td class="text-center">
                                 <?php if ($isFull): ?>
@@ -533,8 +520,8 @@ $partialCount = (int)($summary['partially_paid_pos'] ?? 0);
                     <?php endforeach; ?>
                 <?php else: ?>
                     <tr>
-                        <td colspan="10" class="text-center" style="padding: 18px;">
-                            No paid purchase orders found matching the selected filters.
+                        <td colspan="9" class="text-center" style="padding: 18px;">
+                            No payment records found matching the selected filters.
                         </td>
                     </tr>
                 <?php endif; ?>
@@ -542,7 +529,7 @@ $partialCount = (int)($summary['partially_paid_pos'] ?? 0);
             <?php if (!empty($rows)): ?>
                 <tfoot>
                     <tr>
-                        <td colspan="6" class="text-right">GRAND TOTAL (<?= number_format($totalPos) ?> Paid POs):</td>
+                        <td colspan="5" class="text-right">GRAND TOTAL (<?= number_format($totalPayments) ?> Payments / <?= number_format($totalPos) ?> POs):</td>
                         <td class="text-right num"><?= p2pPrintMoney($totalPoAmt) ?></td>
                         <td class="text-right num"><?= p2pPrintMoney($totalPaidAmt) ?></td>
                         <td colspan="2" class="text-center">

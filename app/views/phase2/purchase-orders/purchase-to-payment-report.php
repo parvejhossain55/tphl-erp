@@ -177,8 +177,11 @@ $hasActiveFilters = !empty($filters['project_id'])
             <div class="card p2p-kpi-card shadow-sm h-100">
                 <div class="card-body p-3 d-flex align-items-center justify-content-between">
                     <div class="pe-2">
-                        <div class="p2p-kpi-label text-uppercase">Paid Purchase Orders</div>
-                        <div class="p2p-kpi-value"><?= number_format((int)($summary['total_pos'] ?? 0)) ?></div>
+                        <div class="p2p-kpi-label text-uppercase">Payments / Paid POs</div>
+                        <div class="p2p-kpi-value">
+                            <?= number_format((int)($summary['total_payments'] ?? 0)) ?>
+                            <span class="fs-6 fw-semibold text-muted">/ <?= number_format((int)($summary['total_pos'] ?? 0)) ?> POs</span>
+                        </div>
                         <div class="p2p-kpi-sub mt-1">
                             <span class="text-primary fw-semibold">With CST: <?= number_format((int)($summary['with_cst_count'] ?? 0)) ?></span>
                             &middot;
@@ -349,8 +352,8 @@ $hasActiveFilters = !empty($filters['project_id'])
                             Date Basis
                         </label>
                         <select name="date_type" class="form-select form-select-sm" style="height: 38px;">
-                            <option value="po_date" <?= (($filters['date_type'] ?? 'po_date') === 'po_date') ? 'selected' : '' ?>>PO Date</option>
-                            <option value="payment_date" <?= (($filters['date_type'] ?? '') === 'payment_date') ? 'selected' : '' ?>>Last Payment Date</option>
+                            <option value="payment_date" <?= (($filters['date_type'] ?? 'payment_date') === 'payment_date') ? 'selected' : '' ?>>Payment Date</option>
+                            <option value="po_date" <?= (($filters['date_type'] ?? '') === 'po_date') ? 'selected' : '' ?>>PO Date</option>
                             <option value="pr_date" <?= (($filters['date_type'] ?? '') === 'pr_date') ? 'selected' : '' ?>>PR Date</option>
                         </select>
                     </div>
@@ -409,7 +412,7 @@ $hasActiveFilters = !empty($filters['project_id'])
                     <i class="bi bi-table me-2 text-primary"></i> Paid Purchase Orders — End-to-End Payment Tracking
                 </h6>
                 <small class="text-muted">
-                    Showing only approved Purchase Orders with completed disbursements (both With CST and Without CST), ordered by latest payment date.
+                    Showing each individual payment disbursement against approved Purchase Orders (both With CST and Without CST), ordered by payment date.
                 </small>
             </div>
             <div class="d-flex align-items-center gap-2 no-print flex-wrap">
@@ -456,12 +459,11 @@ $hasActiveFilters = !empty($filters['project_id'])
                             <th class="text-center" style="width: 44px;">#</th>
                             <th>Project Name</th>
                             <th>Purchase Request (By &amp; Date)</th>
-                            <th>CST Record</th>
                             <th>PO Number &amp; Date</th>
-                            <th>Vendor(s) Paid</th>
+                            <th>Vendor Paid</th>
                             <th class="text-end">PO Amount (&#2547;)</th>
-                            <th class="text-end">Total Paid (&#2547;)</th>
-                            <th>Last Payment Date</th>
+                            <th class="text-end">Paid Amount (&#2547;)</th>
+                            <th>Payment Date</th>
                             <th class="text-center">Payment Status</th>
                         </tr>
                     </thead>
@@ -470,6 +472,7 @@ $hasActiveFilters = !empty($filters['project_id'])
                         $pagePoTotal   = 0.0;
                         $pagePaidTotal = 0.0;
                         $pageDueTotal  = 0.0;
+                        $pageSeenPos   = [];
                         $startOffset   = (int)($pagination['offset'] ?? 0);
                         ?>
                         <?php if (!empty($rows)): ?>
@@ -479,20 +482,21 @@ $hasActiveFilters = !empty($filters['project_id'])
                                 $prId          = !empty($row['pr_id']) ? (int)$row['pr_id'] : 0;
                                 $cstId         = !empty($row['cst_id']) ? (int)$row['cst_id'] : 0;
                                 $poAmt         = (float)($row['po_amount'] ?? 0);
-                                $paidAmt       = (float)($row['total_paid_amount'] ?? 0);
+                                $paidAmt       = (float)($row['paid_amount'] ?? 0);
+                                $poTotalPaid   = (float)($row['po_total_paid'] ?? $paidAmt);
                                 $dueAmt        = (float)($row['remaining_due'] ?? 0);
-                                $vprCount      = (int)($row['vpr_count'] ?? 0);
-                                $paidVprCount  = (int)($row['paid_vpr_count'] ?? 0);
                                 $poVendor      = trim($row['po_vendor_name'] ?? '');
-                                $paidVendors   = trim($row['paid_vendor_names'] ?? '');
-                                $vprVendors    = trim($row['vpr_vendor_names'] ?? '');
+                                $paidVendor    = trim($row['paid_vendor_name'] ?? '');
 
-                                $pagePoTotal   += $poAmt;
                                 $pagePaidTotal += $paidAmt;
-                                $pageDueTotal  += $dueAmt;
+                                if ($poId > 0 && !isset($pageSeenPos[$poId])) {
+                                    $pageSeenPos[$poId] = true;
+                                    $pagePoTotal       += $poAmt;
+                                    $pageDueTotal      += $dueAmt;
+                                }
 
-                                // Payment Status determination (paid POs only)
-                                if ($paidAmt >= $poAmt - 0.01) {
+                                // Payment Status determination (based on overall PO payment progress)
+                                if ($poTotalPaid >= $poAmt - 0.01) {
                                     $payStatusLabel = 'Fully Paid';
                                     $payStatusClass = 'bg-success';
                                 } else {
@@ -501,7 +505,7 @@ $hasActiveFilters = !empty($filters['project_id'])
                                 }
 
                                 // Check if paid vendor differs from PO vendor
-                                $vendorDiffers = ($paidVendors !== '' && $poVendor !== '' && strcasecmp($paidVendors, $poVendor) !== 0);
+                                $vendorDiffers = ($paidVendor !== '' && $poVendor !== '' && strcasecmp($paidVendor, $poVendor) !== 0);
                                 ?>
                                 <tr>
                                     <td class="text-center fw-semibold text-muted"><?= $startOffset + $idx + 1 ?></td>
@@ -529,28 +533,6 @@ $hasActiveFilters = !empty($filters['project_id'])
                                         <?php endif; ?>
                                     </td>
 
-                                    <!-- CST Record -->
-                                    <td>
-                                        <?php if ($cstId > 0): ?>
-                                            <a href="<?= $base_url ?>/con-quotation-compare/<?= $prId ?>"
-                                               class="badge bg-info-subtle text-info border border-info-subtle text-decoration-none">
-                                                <i class="bi bi-check2-circle me-1"></i>CST-<?= $cstId ?>
-                                            </a>
-                                            <?php if (!empty($row['cst_date'])): ?>
-                                                <div class="text-muted mt-1" style="font-size: 11px;">
-                                                    <?= date('d M Y', strtotime($row['cst_date'])) ?>
-                                                </div>
-                                            <?php endif; ?>
-                                        <?php else: ?>
-                                            <span class="badge bg-light text-secondary border">No CST</span>
-                                            <?php if (!empty($row['po_upload_from'])): ?>
-                                                <div class="text-muted mt-1" style="font-size: 10.5px;">
-                                                    <?= htmlspecialchars($row['po_upload_from']) ?>
-                                                </div>
-                                            <?php endif; ?>
-                                        <?php endif; ?>
-                                    </td>
-
                                     <!-- PO Number & PO Date -->
                                     <td>
                                         <a href="<?= $base_url ?>/con-purchase-order/<?= $poId ?>"
@@ -565,22 +547,15 @@ $hasActiveFilters = !empty($filters['project_id'])
                                         </span>
                                     </td>
 
-                                    <!-- Vendor(s) Paid -->
+                                    <!-- Vendor Paid -->
                                     <td>
-                                        <?php if ($paidVendors !== ''): ?>
-                                            <div class="fw-semibold text-success">
-                                                <i class="bi bi-building-check me-1"></i><?= htmlspecialchars($paidVendors) ?>
+                                        <div class="fw-semibold text-success">
+                                            <i class="bi bi-building-check me-1"></i><?= htmlspecialchars($paidVendor ?: ($poVendor ?: '—')) ?>
+                                        </div>
+                                        <?php if ($vendorDiffers): ?>
+                                            <div class="text-muted mt-1" style="font-size: 10.5px;">
+                                                PO Vendor: <?= htmlspecialchars($poVendor) ?>
                                             </div>
-                                            <?php if ($vendorDiffers): ?>
-                                                <div class="text-muted mt-1" style="font-size: 10.5px;">
-                                                    PO Vendor: <?= htmlspecialchars($poVendor) ?>
-                                                </div>
-                                            <?php endif; ?>
-                                        <?php else: ?>
-                                            <div class="fw-semibold text-dark">
-                                                <?= htmlspecialchars($poVendor ?: ($vprVendors ?: '—')) ?>
-                                            </div>
-                                            <div class="text-muted" style="font-size: 10.5px;">No disbursement yet</div>
                                         <?php endif; ?>
                                     </td>
 
@@ -589,28 +564,28 @@ $hasActiveFilters = !empty($filters['project_id'])
                                         <?= p2pFmtMoney($poAmt) ?>
                                     </td>
 
-                                    <!-- Total Paid Amount -->
-                                    <td class="text-end fw-bold text-nowrap <?= $paidAmt > 0 ? 'text-success' : 'text-muted' ?>">
-                                        <?= $paidAmt > 0 ? p2pFmtMoney($paidAmt) : '&#2547; 0.00' ?>
-                                        <?php if ($paidAmt > $poAmt + 0.01): ?>
-                                            <div class="text-info fw-normal" style="font-size: 10px;" title="Includes approved extra/carrying charges on VPR">
-                                                +<?= p2pFmtMoney($paidAmt - $poAmt) ?> extra
+                                    <!-- Paid Amount (This Payment) -->
+                                    <td class="text-end fw-bold text-nowrap text-success">
+                                        <?= p2pFmtMoney($paidAmt) ?>
+                                        <?php if (!empty($row['payment_method'])): ?>
+                                            <div class="text-muted fw-normal" style="font-size: 10px;">
+                                                <?= htmlspecialchars($row['payment_method']) ?>
                                             </div>
                                         <?php endif; ?>
                                     </td>
 
-                                    <!-- Last Payment Disburse Date -->
+                                    <!-- Payment Date -->
                                     <td class="text-nowrap">
-                                        <?php if (!empty($row['last_payment_date'])): ?>
+                                        <?php if (!empty($row['payment_date'])): ?>
                                             <span class="fw-semibold text-dark">
-                                                <i class="bi bi-calendar-check text-success me-1"></i><?= date('d M Y', strtotime($row['last_payment_date'])) ?>
+                                                <i class="bi bi-calendar-check text-success me-1"></i><?= date('d M Y', strtotime($row['payment_date'])) ?>
                                             </span>
                                         <?php else: ?>
                                             <span class="text-muted">—</span>
                                         <?php endif; ?>
                                     </td>
 
-                                    <!-- Payment Status (with Due amount shown inline for Partially Paid) -->
+                                    <!-- Payment Status (with PO Due shown inline for Partially Paid) -->
                                     <td class="text-center text-nowrap">
                                         <span class="badge <?= $payStatusClass ?>"><?= $payStatusLabel ?></span>
                                         <?php if ($payStatusLabel === 'Partially Paid' && $dueAmt > 0): ?>
@@ -623,9 +598,9 @@ $hasActiveFilters = !empty($filters['project_id'])
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="10" class="text-center text-muted py-5">
+                                <td colspan="9" class="text-center text-muted py-5">
                                     <i class="bi bi-inbox fs-3 d-block mb-2 opacity-50"></i>
-                                    No paid purchase orders found matching the selected filters.
+                                    No payment records found matching the selected filters.
                                 </td>
                             </tr>
                         <?php endif; ?>
@@ -634,7 +609,7 @@ $hasActiveFilters = !empty($filters['project_id'])
                         <tfoot class="table-light fw-bold">
                             <?php if ((int)($pagination['totalPages'] ?? 1) > 1): ?>
                                 <tr>
-                                    <td colspan="6" class="text-end text-secondary">Page Subtotal (<?= count($rows) ?> POs):</td>
+                                    <td colspan="5" class="text-end text-secondary">Page Subtotal (<?= count($rows) ?> Payments / <?= count($pageSeenPos) ?> POs):</td>
                                     <td class="text-end text-dark text-nowrap"><?= p2pFmtMoney($pagePoTotal) ?></td>
                                     <td class="text-end text-success text-nowrap"><?= p2pFmtMoney($pagePaidTotal) ?></td>
                                     <td colspan="2" class="text-center text-danger small">
@@ -643,7 +618,7 @@ $hasActiveFilters = !empty($filters['project_id'])
                                 </tr>
                             <?php endif; ?>
                             <tr class="table-secondary">
-                                <td colspan="6" class="text-end text-dark">Grand Total (<?= number_format((int)($summary['total_pos'] ?? 0)) ?> POs):</td>
+                                <td colspan="5" class="text-end text-dark">Grand Total (<?= number_format((int)($summary['total_payments'] ?? 0)) ?> Payments / <?= number_format((int)($summary['total_pos'] ?? 0)) ?> POs):</td>
                                 <td class="text-end text-dark text-nowrap"><?= p2pFmtMoney($totalPoAmt) ?></td>
                                 <td class="text-end text-success text-nowrap"><?= p2pFmtMoney($totalPaidAmt) ?></td>
                                 <td colspan="2" class="text-center text-danger small">
