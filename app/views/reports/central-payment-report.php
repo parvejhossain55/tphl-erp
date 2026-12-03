@@ -241,18 +241,19 @@ $hasActiveFilters = !empty($filters['module'])
         </a>
         <?php foreach ($modulesList as $mKey => $mMeta): ?>
             <?php
-            $mActive = (($filters['module'] ?? '') === $mKey);
-            $mCnt    = $moduleStats[$mKey]['count'] ?? 0;
-            if ($mCnt === 0 && !$mActive && !empty($moduleStats) && empty($filters['module'])) {
-                continue;
-            }
+            $mActive    = (($filters['module'] ?? '') === $mKey);
+            $mCnt       = (int)($moduleStats[$mKey]['count'] ?? 0);
+            $showBadge  = empty($filters['module']) || $mActive;
+            $badgeClass = $mActive
+                ? 'bg-light text-dark'
+                : ($mCnt > 0 ? 'bg-secondary text-white' : 'bg-light text-muted border');
             ?>
             <a href="<?= htmlspecialchars(cprBuildUrl($base_url, $filters, ['module' => $mKey, 'per_page' => $pillPerPage, 'page' => 1])) ?>"
                data-module="<?= htmlspecialchars($mKey) ?>"
                class="btn btn-sm rounded-pill px-3 fw-semibold cpr-module-pill <?= $mActive ? 'btn-dark text-white' : 'btn-outline-secondary' ?>">
                 <?= htmlspecialchars($mMeta['short']) ?>
-                <?php if ($mCnt > 0): ?>
-                    <span class="badge <?= $mActive ? 'bg-light text-dark' : 'bg-secondary text-white' ?> ms-1"><?= number_format($mCnt) ?></span>
+                <?php if ($showBadge): ?>
+                    <span class="badge <?= $badgeClass ?> ms-1"><?= number_format($mCnt) ?></span>
                 <?php endif; ?>
             </a>
         <?php endforeach; ?>
