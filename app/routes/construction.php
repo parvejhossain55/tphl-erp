@@ -448,6 +448,14 @@ return [
     'con-purchase-order-update-qty/(\d+)' => ['controller' => 'Phase2\Con_PurchaseOrderController', 'method' => 'updateItemQuantity'],
 
     // =========================================================================
+    // Controller: Phase2\Con_PurchaseToPaymentReportController
+    // =========================================================================
+    'con-purchase-to-payment-report' => ['controller' => 'Phase2\Con_PurchaseToPaymentReportController', 'method' => 'index'],
+    'con-purchase-to-payment-report/print' => ['controller' => 'Phase2\Con_PurchaseToPaymentReportController', 'method' => 'printReport'],
+    'con-purchase-to-payment-report/export' => ['controller' => 'Phase2\Con_PurchaseToPaymentReportController', 'method' => 'export'],
+    'con-purchase-to-payment-report/vpr-details/(\d+)' => ['controller' => 'Phase2\Con_PurchaseToPaymentReportController', 'method' => 'vprDetails'],
+
+    // =========================================================================
     // Controller: Phase2\Con_MaterialReceivingController
     // =========================================================================
     'con-material-receivings' => ['controller' => 'Phase2\Con_MaterialReceivingController', 'method' => 'index'],
