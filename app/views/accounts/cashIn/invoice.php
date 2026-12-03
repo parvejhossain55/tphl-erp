@@ -297,7 +297,8 @@ if ($isVerified) {
     }
 }
 
-// Payment Type Label (Removed as requested: only amount is displayed, payment_type like EMI, Booking, Registration, Dev Charge is omitted)
+// Payment Type / Batch Distribution Breakdown (matches Transaction History labels)
+require_once __DIR__ . '/_payment-breakdown.php';
 $paymentTypeLabel = '';
 
 // Total amount calculation: Exclude EMI discount amounts so only actual paid money is displayed
@@ -316,6 +317,11 @@ if (!empty($isBulk)) {
     $isDiscountItem = !empty($payment['is_emi_discount']) && (int)$payment['is_emi_discount'] === 1;
     $totalAmountPaid = $isDiscountItem ? 0 : (float)($payment['amount'] ?? 0);
 }
+
+$paymentBreakdownItems = buildReceiptPaymentBreakdown(
+    !empty($actualPaidPayments) ? $actualPaidPayments : [],
+    $payment ?? null
+);
 
 // If bulk has actual paid payments, align primary $payment with the first actual paid payment
 if (!empty($actualPaidPayments)) {

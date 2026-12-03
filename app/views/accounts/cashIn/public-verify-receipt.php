@@ -48,31 +48,15 @@ if (!empty($actualPaidList)) {
 }
 $amountInWords = function_exists('amountInWords') ? amountInWords($amountPaid) : (class_exists('FormatHelper') ? FormatHelper::amountInWords($amountPaid) : '');
 
-// Payment Type Label (e.g. 23rd Installment / Booking Money / etc.)
-$purposeLabels = [];
-foreach ($paymentsList as $p) {
-    $paymentTypeRaw = strtolower($p['payment_type'] ?? '');
-    if (!empty($p['is_emi_discount']) && $p['is_emi_discount'] == 1) {
-        $lbl = 'Apply Previous Discount';
-    } elseif ($paymentTypeRaw === 'emi') {
-        $lbl = !empty($p['installment_label']) ? $p['installment_label'] : 'EMI Installment';
-    } elseif ($paymentTypeRaw === 'booking_money') {
-        $lbl = 'Booking Money';
-    } elseif ($paymentTypeRaw === 'registration') {
-        $lbl = 'Registration Money';
-    } elseif ($paymentTypeRaw === 'development_charge') {
-        $lbl = 'Development Charge';
-    } elseif ($paymentTypeRaw === 'others') {
-        $otherPurpose = !empty($p['other_purpose']) ? ucwords($p['other_purpose']) : 'Extra Charges';
-        $lbl = 'Others (' . $otherPurpose . ')';
-    } else {
-        $lbl = ucwords(str_replace('_', ' ', $p['payment_type'] ?? 'Payment'));
-    }
-    if (!in_array($lbl, $purposeLabels)) {
-        $purposeLabels[] = $lbl;
-    }
+// Payment Type Label & Compact Breakdown (matches Transaction History & Invoice)
+require_once __DIR__ . '/_payment-breakdown.php';
+$verifyBreakdownItems = buildReceiptPaymentBreakdown(!empty($actualPaidList) ? $actualPaidList : $paymentsList, $payment);
+if (!empty($verifyBreakdownItems)) {
+    $paymentTypeLabel = implode(' + ', array_map(fn($b) => $b['label'], $verifyBreakdownItems));
+} else {
+    $isDiscountOnly = !empty($payment['is_emi_discount']) && (int)$payment['is_emi_discount'] === 1;
+    $paymentTypeLabel = $isDiscountOnly ? 'Apply Previous Discount' : 'Payment';
 }
-$paymentTypeLabel = !empty($purposeLabels) ? implode(' + ', $purposeLabels) : 'Payment';
 
 // Client details
 $clientName = !empty($clientDetails['client_name']) ? $clientDetails['client_name'] : ($payment['client_name'] ?? 'N/A');
@@ -789,8 +773,12 @@ if ($paymentMethod === 'CASH') {
                         <div style="display: flex; flex-direction: column; gap: 8px;">
                             <?php foreach ($paymentsList as $item): 
                                 $iAmount = (float)($item['amount'] ?? 0);
-                                $iLabel = !empty($item['installment_label']) ? $item['installment_label'] : ucwords(str_replace('_', ' ', $item['payment_type'] ?? 'Payment'));
+                                $iMeta = resolveReceiptItemMeta($item);
+                                $iLabel = $iMeta['label'];
                                 $iIsDisc = !empty($item['is_emi_discount']) && (int)$item['is_emi_discount'] === 1;
+                                if ($iIsDisc) {
+                                    $iLabel = 'EMI Discount';
+                                }
                             ?>
                             <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; padding: 6px 8px; background: var(--slate-50); border-radius: 6px; border: 1px solid var(--slate-200);">
                                 <div>
