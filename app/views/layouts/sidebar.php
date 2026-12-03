@@ -653,8 +653,12 @@
                 $cprRoleId       = (int)($_SESSION['user']['role_id'] ?? 0);
                 $cprSecRoleId    = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
                 $cprAllowedRoles = [1, 3, 17, 20, 24, 30, 33, 34, 35, 38];
-                if (hasPermission('Central Payment Report') || in_array($cprRoleId, $cprAllowedRoles, true) || ($cprSecRoleId > 0 && in_array($cprSecRoleId, $cprAllowedRoles, true))):
-                ?>
+                $canSeeCpr       = hasPermission('Central Payment Report')
+                    || in_array($cprRoleId, $cprAllowedRoles, true)
+                    || ($cprSecRoleId > 0 && in_array($cprSecRoleId, $cprAllowedRoles, true));
+
+                $inTopMgmtBlock = ($isManagement || $isSbHeadOfSales || in_array($_SESSION['user']['role_id'] ?? 0, [6, 30, 20, 24, 25, 13, 17]));
+                if (!$inTopMgmtBlock && $canSeeCpr): ?>
                     <li class="slide <?= isActive('central-payment-report', $current_route) ?>">
                         <a href="<?= $base_url ?>/central-payment-report"
                             class="sidebar__menu-item <?= isActive('central-payment-report', $current_route) ?>">
@@ -663,10 +667,7 @@
                         </a>
                     </li>
                 <?php endif; ?>
-
-                <?php
-                $inTopMgmtBlock = ($isManagement || $isSbHeadOfSales || in_array($_SESSION['user']['role_id'] ?? 0, [6, 30, 20, 24, 25, 13, 17]));
-                if ($inTopMgmtBlock): ?>
+                <?php if ($inTopMgmtBlock): ?>
                     <!-- All Approval Requests for Management, Accounts, Sales Head & Audit/Purchase Heads -->
                     <li class="slide <?= isActive('all-approval-requests', $current_route) ?>">
                         <a href="<?= $base_url ?>/all-approval-requests"
@@ -678,6 +679,15 @@
                             <?php endif; ?>
                         </a>
                     </li>
+                    <?php if ($canSeeCpr): ?>
+                        <li class="slide <?= isActive('central-payment-report', $current_route) ?>">
+                            <a href="<?= $base_url ?>/central-payment-report"
+                                class="sidebar__menu-item <?= isActive('central-payment-report', $current_route) ?>">
+                                <div class="side-menu__icon"><i class="fa-solid fa-file-invoice-dollar"></i></div>
+                                <span class="sidebar__menu-label" style="white-space: nowrap;">Central Payment Report</span>
+                            </a>
+                        </li>
+                    <?php endif; ?>
                     <li class="slide <?= isActive('my-approval-history', $current_route) ?>">
                         <a href="<?= $base_url ?>/my-approval-history"
                             class="sidebar__menu-item <?= isActive('my-approval-history', $current_route) ?>">
