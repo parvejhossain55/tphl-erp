@@ -223,7 +223,7 @@ $statusBadgeMap = [
                                             <a href="<?= $base_url ?>/client-refund/<?= (int)$b['active_refund_id'] ?>" class="btn btn-xs btn-outline-info py-1 px-2">
                                                 Refund <?= ucfirst($b['active_refund_status']) ?>
                                             </a>
-                                        <?php elseif ($isTeamLeader || in_array((int)($userRole ?? 0), [1, 3, 9, 20, 38], true)): ?>
+                                        <?php elseif ($isTeamLeader || in_array((int)($userRole ?? 0), [1, 3, 9, 20, 38], true) || (function_exists('isSalesManager') && isSalesManager())): ?>
                                             <button type="button"
                                                 class="btn btn-xs btn-danger py-1 px-2 quickRefundBtn"
                                                 data-bs-toggle="modal"
