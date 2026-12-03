@@ -3,15 +3,13 @@
  * Con_PurchaseToPaymentReport Model
  *
  * Read-only reporting model covering the full Purchase-to-Payment lifecycle
- * for all Approved Purchase Orders (both With CST and Without CST / CSV Imported):
+ * at individual Payment Disbursement granularity (1 row per payment made against
+ * an Approved Purchase Order — both With CST and Without CST / CSV Imported):
  *   Purchase Request (PR) -> Vendor CST -> Approved Purchase Order (PO)
- *   -> Multiple Vendor Payment Requests (VPRs) -> Financial Disbursements (Paid)
+ *   -> Vendor Payment Request (VPR) -> Financial Disbursement (con_financial_transactions)
  *
- * Uses existing ERP formulas:
- * - Approved POs: status IN ('Approved', 'Partially Received', 'Fully Received')
- * - PO Amount: SUM(purchase_order_items.quantity * unit_price)
- * - Total Paid per PO: SUM(con_financial_transactions.amount_paid) across all non-rejected VPRs
- * - Remaining Due: GREATEST(0, po_amount - total_paid_amount)
+ * If a PO has 3 payments on 3 different dates, all 3 payment rows are returned.
+ * Summary PO Amount & Due totals deduplicate by DISTINCT PO to prevent double-counting.
  */
 class Con_PurchaseToPaymentReport extends Model
 {
@@ -44,14 +42,18 @@ class Con_PurchaseToPaymentReport extends Model
     }
 
     /**
-     * Build shared FROM + JOINs + WHERE SQL fragment.
-     * Aggregates purchase_order_items and vendor_payment_requests + con_financial_transactions
-     * in separate derived tables so multiple PO items / VPRs / payments never double-count.
+     * Build shared FROM + JOINs + WHERE SQL fragment (1 row per con_financial_transactions payment).
      */
     private function buildFromAndWhere(array $filters = []): string
     {
         $joins = "
-            FROM purchase_orders po
+            FROM con_financial_transactions cft
+            INNER JOIN vendor_payment_requests vpr
+                ON vpr.id = cft.ref_id
+               AND vpr.status != 'Rejected'
+            INNER JOIN purchase_orders po
+                ON po.id = vpr.purchase_order_id
+               AND po.status IN ('Approved', 'Partially Received', 'Fully Received')
             LEFT JOIN purchase_requests pr ON pr.id = po.request_id
             LEFT JOIN users pr_u ON pr_u.id = pr.created_by
             LEFT JOIN (
@@ -69,68 +71,37 @@ class Con_PurchaseToPaymentReport extends Model
                 GROUP BY purchase_order_id
             ) po_items ON po_items.purchase_order_id = po.id
             LEFT JOIN (
-                SELECT v.purchase_order_id,
-                       MAX(v.project_id) AS fallback_project_id,
-                       COUNT(DISTINCT v.id) AS vpr_count,
-                       GROUP_CONCAT(DISTINCT v.id ORDER BY v.id ASC SEPARATOR ',') AS vpr_ids,
-                       GROUP_CONCAT(DISTINCT NULLIF(TRIM(v.invoice_number), '') ORDER BY v.id ASC SEPARATOR ', ') AS invoice_numbers,
-                       COALESCE(SUM(COALESCE(v.net_payable, v.net_payable_amount, 0)), 0) AS total_vpr_payable,
-                       COALESCE(SUM(COALESCE(v.approved_amount, 0)), 0) AS total_vpr_approved,
-                       COALESCE(SUM(COALESCE(cft_v.vpr_paid, 0)), 0) AS total_paid_amount,
-                       MAX(cft_v.last_paid_date) AS last_payment_date,
-                       SUM(CASE WHEN COALESCE(cft_v.vpr_paid, 0) > 0 THEN 1 ELSE 0 END) AS paid_vpr_count,
-                       GROUP_CONCAT(
-                           DISTINCT CASE
-                               WHEN COALESCE(cft_v.vpr_paid, 0) > 0
-                               THEN COALESCE(NULLIF(TRIM(vv.company_name), ''), vv.name)
-                               ELSE NULL
-                           END
-                           ORDER BY COALESCE(NULLIF(TRIM(vv.company_name), ''), vv.name) ASC
-                           SEPARATOR ', '
-                       ) AS paid_vendor_names,
-                       GROUP_CONCAT(
-                           DISTINCT COALESCE(NULLIF(TRIM(vv.company_name), ''), vv.name)
-                           ORDER BY COALESCE(NULLIF(TRIM(vv.company_name), ''), vv.name) ASC
-                           SEPARATOR ', '
-                       ) AS vpr_vendor_names
-                FROM vendor_payment_requests v
-                LEFT JOIN vendors vv ON vv.id = v.vendor_id
-                LEFT JOIN (
-                    SELECT ref_id,
-                           SUM(amount_paid) AS vpr_paid,
-                           MAX(transaction_date) AS last_paid_date
-                    FROM con_financial_transactions
-                    WHERE ref_type = 'vendor_payment'
-                    GROUP BY ref_id
-                ) cft_v ON cft_v.ref_id = v.id
-                WHERE v.status != 'Rejected'
-                GROUP BY v.purchase_order_id
-            ) vpr_agg ON vpr_agg.purchase_order_id = po.id
-            LEFT JOIN projects p ON p.id = COALESCE(pr.project_id, vpr_agg.fallback_project_id)
+                SELECT v2.purchase_order_id,
+                       COALESCE(SUM(cft2.amount_paid), 0) AS po_total_paid
+                FROM vendor_payment_requests v2
+                INNER JOIN con_financial_transactions cft2
+                    ON cft2.ref_type = 'vendor_payment'
+                   AND cft2.ref_id = v2.id
+                WHERE v2.status != 'Rejected'
+                  AND cft2.amount_paid > 0
+                GROUP BY v2.purchase_order_id
+            ) po_paid ON po_paid.purchase_order_id = po.id
+            LEFT JOIN projects p ON p.id = COALESCE(pr.project_id, vpr.project_id, cft.project_id)
+            LEFT JOIN vendors paid_v ON paid_v.id = vpr.vendor_id
             LEFT JOIN vendors po_v ON po_v.id = po.vendor_id
         ";
 
-        // Strictly Approved Purchase Orders that have received payment (exclude unpaid / zero-paid POs)
+        // Strictly completed vendor disbursements (> 0) for Approved POs
         $where = [
-            "po.status IN ('Approved', 'Partially Received', 'Fully Received')",
-            "COALESCE(vpr_agg.total_paid_amount, 0) > 0"
+            "cft.ref_type = 'vendor_payment'",
+            "cft.amount_paid > 0"
         ];
 
         // 1. Project filter
         if (!empty($filters['project_id']) && is_numeric($filters['project_id'])) {
             $projId = (int)$filters['project_id'];
-            $where[] = "COALESCE(pr.project_id, vpr_agg.fallback_project_id) = {$projId}";
+            $where[] = "COALESCE(pr.project_id, vpr.project_id, cft.project_id) = {$projId}";
         }
 
-        // 2. Vendor filter (matches PO vendor OR any vendor paid/requested under this PO)
+        // 2. Vendor filter (matches paid vendor on VPR OR PO vendor)
         if (!empty($filters['vendor_id']) && is_numeric($filters['vendor_id'])) {
             $vndId = (int)$filters['vendor_id'];
-            $where[] = "(po.vendor_id = {$vndId} OR EXISTS (
-                SELECT 1 FROM vendor_payment_requests v_vf
-                WHERE v_vf.purchase_order_id = po.id
-                  AND v_vf.vendor_id = {$vndId}
-                  AND v_vf.status != 'Rejected'
-            ))";
+            $where[] = "(vpr.vendor_id = {$vndId} OR po.vendor_id = {$vndId})";
         }
 
         // 3. CST record filter (All / With CST / Without CST)
@@ -141,22 +112,22 @@ class Con_PurchaseToPaymentReport extends Model
             $where[] = "cst.cst_id IS NULL";
         }
 
-        // 4. Payment status filter (Fully Paid vs Partially Paid only; unpaid POs are excluded)
+        // 4. Payment status filter (based on PO's overall paid vs PO amount)
         $payFilter = trim($filters['payment_status'] ?? '');
         if ($payFilter === 'fully_paid') {
-            $where[] = "(COALESCE(vpr_agg.total_paid_amount, 0) >= COALESCE(po_items.po_amount, 0) - 0.01)";
+            $where[] = "(COALESCE(po_paid.po_total_paid, 0) >= COALESCE(po_items.po_amount, 0) - 0.01)";
         } elseif ($payFilter === 'partially_paid') {
-            $where[] = "(COALESCE(vpr_agg.total_paid_amount, 0) < COALESCE(po_items.po_amount, 0) - 0.01)";
+            $where[] = "(COALESCE(po_paid.po_total_paid, 0) < COALESCE(po_items.po_amount, 0) - 0.01)";
         }
 
-        // 5. Date Range filter (supports PO Date, Last Payment Date, or PR Date)
-        $dateType = trim($filters['date_type'] ?? 'po_date');
-        if ($dateType === 'payment_date') {
-            $dateExpr = "DATE(vpr_agg.last_payment_date)";
+        // 5. Date Range filter (Default: Payment Date = cft.transaction_date)
+        $dateType = trim($filters['date_type'] ?? 'payment_date');
+        if ($dateType === 'po_date') {
+            $dateExpr = "DATE(COALESCE(po.order_date, po.created_at))";
         } elseif ($dateType === 'pr_date') {
             $dateExpr = "DATE(pr.created_at)";
         } else {
-            $dateExpr = "DATE(COALESCE(po.order_date, po.created_at))";
+            $dateExpr = "DATE(cft.transaction_date)";
         }
 
         if (!empty($filters['start_date'])) {
@@ -173,20 +144,24 @@ class Con_PurchaseToPaymentReport extends Model
             $rawKw   = trim($filters['search']);
             $kw      = $this->db->real_escape_string($rawKw);
             $cleanId = preg_replace('/[^0-9]/', '', $rawKw);
-            $idCond  = $cleanId !== '' ? " OR po.id = " . (int)$cleanId . " OR pr.id = " . (int)$cleanId . " OR cst.cst_id = " . (int)$cleanId : "";
+            $idCond  = $cleanId !== ''
+                ? " OR po.id = " . (int)$cleanId . " OR pr.id = " . (int)$cleanId . " OR cst.cst_id = " . (int)$cleanId . " OR vpr.id = " . (int)$cleanId
+                : "";
 
             $where[] = "(
                 CONCAT('PO-', po.id) LIKE '%{$kw}%'
                 OR CONCAT('PR-', pr.id) LIKE '%{$kw}%'
                 OR CONCAT('CST-', cst.cst_id) LIKE '%{$kw}%'
+                OR CONCAT('VPR-', vpr.id) LIKE '%{$kw}%'
                 {$idCond}
                 OR p.name LIKE '%{$kw}%'
                 OR pr_u.full_name LIKE '%{$kw}%'
                 OR po_v.name LIKE '%{$kw}%'
                 OR po_v.company_name LIKE '%{$kw}%'
-                OR vpr_agg.paid_vendor_names LIKE '%{$kw}%'
-                OR vpr_agg.vpr_vendor_names LIKE '%{$kw}%'
-                OR vpr_agg.invoice_numbers LIKE '%{$kw}%'
+                OR paid_v.name LIKE '%{$kw}%'
+                OR paid_v.company_name LIKE '%{$kw}%'
+                OR vpr.invoice_number LIKE '%{$kw}%'
+                OR cft.reference_number LIKE '%{$kw}%'
             )";
         }
 
@@ -194,53 +169,68 @@ class Con_PurchaseToPaymentReport extends Model
     }
 
     /**
-     * Get aggregated KPI metrics across ALL filtered approved POs.
+     * Get aggregated KPI metrics across ALL filtered payment rows.
+     * PO Amount, Due Amount, and PO Status counts are deduplicated per distinct PO
+     * so multi-payment POs never double-count PO totals.
      */
     public function getSummaryStats(array $filters = []): array
     {
         $fromAndWhere = $this->buildFromAndWhere($filters);
 
-        $sql = "
+        // 1. Payment-level aggregates (total payment rows & total disbursed amount)
+        $paySql = "
             SELECT
-                COUNT(po.id) AS total_pos,
-                SUM(CASE WHEN cst.cst_id IS NOT NULL THEN 1 ELSE 0 END) AS with_cst_count,
-                SUM(CASE WHEN cst.cst_id IS NULL THEN 1 ELSE 0 END) AS without_cst_count,
-                COALESCE(SUM(COALESCE(po_items.po_amount, 0)), 0) AS total_po_amount,
-                COALESCE(SUM(COALESCE(vpr_agg.total_vpr_payable, 0)), 0) AS total_vpr_payable,
-                COALESCE(SUM(COALESCE(vpr_agg.total_paid_amount, 0)), 0) AS total_paid_amount,
-                COALESCE(SUM(GREATEST(0, COALESCE(po_items.po_amount, 0) - COALESCE(vpr_agg.total_paid_amount, 0))), 0) AS total_due_amount,
-                COALESCE(SUM(COALESCE(vpr_agg.vpr_count, 0)), 0) AS total_vpr_count,
-                SUM(CASE WHEN COALESCE(vpr_agg.total_paid_amount, 0) > 0 AND COALESCE(vpr_agg.total_paid_amount, 0) >= COALESCE(po_items.po_amount, 0) - 0.01 THEN 1 ELSE 0 END) AS fully_paid_pos,
-                SUM(CASE WHEN COALESCE(vpr_agg.total_paid_amount, 0) > 0 AND COALESCE(vpr_agg.total_paid_amount, 0) < COALESCE(po_items.po_amount, 0) - 0.01 THEN 1 ELSE 0 END) AS partially_paid_pos,
-                SUM(CASE WHEN COALESCE(vpr_agg.total_paid_amount, 0) <= 0 THEN 1 ELSE 0 END) AS unpaid_pos
+                COUNT(cft.id) AS total_payments,
+                COALESCE(SUM(cft.amount_paid), 0) AS total_paid_amount
             {$fromAndWhere}
         ";
+        $payRes = $this->db->query($paySql);
+        $payRow = $payRes ? $payRes->fetch_assoc() : null;
 
-        $res = $this->db->query($sql);
-        $row = $res ? $res->fetch_assoc() : null;
+        // 2. Distinct PO-level aggregates (prevent double-counting PO amount/due on multi-payment POs)
+        $poSql = "
+            SELECT
+                COUNT(*) AS total_pos,
+                SUM(CASE WHEN t.has_cst = 1 THEN 1 ELSE 0 END) AS with_cst_count,
+                SUM(CASE WHEN t.has_cst = 0 THEN 1 ELSE 0 END) AS without_cst_count,
+                COALESCE(SUM(t.po_amount), 0) AS total_po_amount,
+                COALESCE(SUM(t.remaining_due), 0) AS total_due_amount,
+                SUM(CASE WHEN t.po_total_paid >= t.po_amount - 0.01 THEN 1 ELSE 0 END) AS fully_paid_pos,
+                SUM(CASE WHEN t.po_total_paid < t.po_amount - 0.01 THEN 1 ELSE 0 END) AS partially_paid_pos
+            FROM (
+                SELECT
+                    po.id AS po_id,
+                    MAX(CASE WHEN cst.cst_id IS NOT NULL THEN 1 ELSE 0 END) AS has_cst,
+                    MAX(COALESCE(po_items.po_amount, 0)) AS po_amount,
+                    MAX(COALESCE(po_paid.po_total_paid, 0)) AS po_total_paid,
+                    MAX(GREATEST(0, COALESCE(po_items.po_amount, 0) - COALESCE(po_paid.po_total_paid, 0))) AS remaining_due
+                {$fromAndWhere}
+                GROUP BY po.id
+            ) t
+        ";
+        $poRes = $this->db->query($poSql);
+        $poRow = $poRes ? $poRes->fetch_assoc() : null;
 
         return [
-            'total_pos'          => (int)($row['total_pos'] ?? 0),
-            'with_cst_count'     => (int)($row['with_cst_count'] ?? 0),
-            'without_cst_count'  => (int)($row['without_cst_count'] ?? 0),
-            'total_po_amount'    => (float)($row['total_po_amount'] ?? 0),
-            'total_vpr_payable'  => (float)($row['total_vpr_payable'] ?? 0),
-            'total_paid_amount'  => (float)($row['total_paid_amount'] ?? 0),
-            'total_due_amount'   => (float)($row['total_due_amount'] ?? 0),
-            'total_vpr_count'    => (int)($row['total_vpr_count'] ?? 0),
-            'fully_paid_pos'     => (int)($row['fully_paid_pos'] ?? 0),
-            'partially_paid_pos' => (int)($row['partially_paid_pos'] ?? 0),
-            'unpaid_pos'         => (int)($row['unpaid_pos'] ?? 0),
+            'total_payments'     => (int)($payRow['total_payments'] ?? 0),
+            'total_paid_amount'  => (float)($payRow['total_paid_amount'] ?? 0),
+            'total_pos'          => (int)($poRow['total_pos'] ?? 0),
+            'with_cst_count'     => (int)($poRow['with_cst_count'] ?? 0),
+            'without_cst_count'  => (int)($poRow['without_cst_count'] ?? 0),
+            'total_po_amount'    => (float)($poRow['total_po_amount'] ?? 0),
+            'total_due_amount'   => (float)($poRow['total_due_amount'] ?? 0),
+            'fully_paid_pos'     => (int)($poRow['fully_paid_pos'] ?? 0),
+            'partially_paid_pos' => (int)($poRow['partially_paid_pos'] ?? 0),
         ];
     }
 
     /**
-     * Count total filtered approved POs (for pagination).
+     * Count total filtered payment rows (for pagination).
      */
     public function countReport(array $filters = []): int
     {
         $fromAndWhere = $this->buildFromAndWhere($filters);
-        $sql = "SELECT COUNT(po.id) AS total {$fromAndWhere}";
+        $sql = "SELECT COUNT(cft.id) AS total {$fromAndWhere}";
         $res = $this->db->query($sql);
         if ($res && ($row = $res->fetch_assoc())) {
             return (int)$row['total'];
@@ -249,7 +239,7 @@ class Con_PurchaseToPaymentReport extends Model
     }
 
     /**
-     * Fetch paginated (or full for export when $limit === null) Purchase-to-Payment rows.
+     * Fetch paginated (or full when $limit === null) per-payment Purchase-to-Payment rows.
      */
     public function getReport(array $filters = [], ?int $limit = 25, int $offset = 0): array
     {
@@ -257,13 +247,22 @@ class Con_PurchaseToPaymentReport extends Model
 
         $sql = "
             SELECT
+                cft.id AS txn_id,
+                cft.amount_paid AS paid_amount,
+                cft.transaction_date AS payment_date,
+                cft.payment_method,
+                cft.payment_type AS txn_payment_type,
+                cft.reference_number,
+                vpr.id AS vpr_id,
+                vpr.payment_type AS vpr_payment_type,
+                vpr.invoice_number,
                 po.id AS po_id,
                 po.request_id AS pr_id,
                 po.status AS po_status,
                 COALESCE(po.order_date, DATE(po.created_at)) AS po_date,
                 po.created_at AS po_created_at,
                 po.upload_from AS po_upload_from,
-                COALESCE(pr.project_id, vpr_agg.fallback_project_id) AS project_id,
+                COALESCE(pr.project_id, vpr.project_id, cft.project_id) AS project_id,
                 p.name AS project_name,
                 pr.created_at AS pr_date,
                 pr.status AS pr_status,
@@ -271,21 +270,12 @@ class Con_PurchaseToPaymentReport extends Model
                 cst.cst_id,
                 cst.cst_date,
                 COALESCE(NULLIF(TRIM(po_v.company_name), ''), po_v.name) AS po_vendor_name,
+                COALESCE(NULLIF(TRIM(paid_v.company_name), ''), paid_v.name) AS paid_vendor_name,
                 COALESCE(po_items.po_amount, 0) AS po_amount,
-                COALESCE(po_items.item_count, 0) AS item_count,
-                COALESCE(vpr_agg.vpr_count, 0) AS vpr_count,
-                vpr_agg.vpr_ids,
-                vpr_agg.invoice_numbers,
-                COALESCE(vpr_agg.total_vpr_payable, 0) AS total_vpr_payable,
-                COALESCE(vpr_agg.total_vpr_approved, 0) AS total_vpr_approved,
-                COALESCE(vpr_agg.total_paid_amount, 0) AS total_paid_amount,
-                GREATEST(0, COALESCE(po_items.po_amount, 0) - COALESCE(vpr_agg.total_paid_amount, 0)) AS remaining_due,
-                vpr_agg.last_payment_date,
-                COALESCE(vpr_agg.paid_vpr_count, 0) AS paid_vpr_count,
-                vpr_agg.paid_vendor_names,
-                vpr_agg.vpr_vendor_names
+                COALESCE(po_paid.po_total_paid, 0) AS po_total_paid,
+                GREATEST(0, COALESCE(po_items.po_amount, 0) - COALESCE(po_paid.po_total_paid, 0)) AS remaining_due
             {$fromAndWhere}
-            ORDER BY vpr_agg.last_payment_date DESC, po.id DESC
+            ORDER BY DATE(cft.transaction_date) DESC, cft.id DESC
         ";
 
         if ($limit !== null && $limit > 0) {
@@ -299,7 +289,7 @@ class Con_PurchaseToPaymentReport extends Model
     }
 
     /**
-     * Get detailed VPRs and disbursement transactions for a single Purchase Order (for modal drill-down).
+     * Get detailed VPRs and disbursement transactions for a single Purchase Order.
      */
     public function getVprBreakdownByPo(int $poId): array
     {
