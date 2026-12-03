@@ -189,6 +189,13 @@ return [
     'reports/cash-commitment-forecast' => ['controller' => 'ReportsController', 'method' => 'cashCommitmentForecast'],
 
     // =========================================================================
+    // Controller: CentralPaymentReportController
+    // =========================================================================
+    'central-payment-report' => ['controller' => 'CentralPaymentReportController', 'method' => 'index'],
+    'central-payment-report/print' => ['controller' => 'CentralPaymentReportController', 'method' => 'printReport'],
+    'central-payment-report/export' => ['controller' => 'CentralPaymentReportController', 'method' => 'export'],
+
+    // =========================================================================
     // Controller: AccountShopClientController
     // =========================================================================
     'add-shop-transaction' => ['controller' => 'AccountShopClientController', 'method' => 'addShopTransaction'],

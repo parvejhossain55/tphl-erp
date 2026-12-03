@@ -4483,7 +4483,8 @@ class AccountClient extends Model
                    pc.name as category_name,
                    f.floor_no as flat_no,
                    f.flat_name as unit_name,
-                   es.emi_no,
+                   COALESCE(es.emi_no, lp.emi_no) as emi_no,
+                   parent_es.emi_no as parent_emi_no,
                    es.due_emi_amount,
                    es.service_fee as emi_service_fee,
                    es.emi_amount as emi_schedule_amount,
@@ -4532,22 +4533,26 @@ class AccountClient extends Model
                                WHEN parent_es.emi_no % 10 = 3 THEN 'rd'
                                ELSE 'th'
                            END, ' Installment(Settlement)')
-                       WHEN lp.payment_type = 'emi' AND es.emi_no IS NOT NULL THEN CONCAT(
-                           es.emi_no, 
+                       WHEN lp.settlement_type = 'emi_due_settlement' THEN 'EMI SETTLEMENT'
+                       WHEN lp.payment_type = 'emi' AND COALESCE(es.emi_no, lp.emi_no) IS NOT NULL THEN CONCAT(
+                           CASE WHEN lp.payment_status = 'partially_paid' THEN 'Advance ' ELSE '' END,
+                           COALESCE(es.emi_no, lp.emi_no), 
                            CASE 
-                               WHEN es.emi_no % 100 IN (11,12,13) THEN 'th'
-                               WHEN es.emi_no % 10 = 1 THEN 'st'
-                               WHEN es.emi_no % 10 = 2 THEN 'nd'
-                               WHEN es.emi_no % 10 = 3 THEN 'rd'
+                               WHEN COALESCE(es.emi_no, lp.emi_no) % 100 IN (11,12,13) THEN 'th'
+                               WHEN COALESCE(es.emi_no, lp.emi_no) % 10 = 1 THEN 'st'
+                               WHEN COALESCE(es.emi_no, lp.emi_no) % 10 = 2 THEN 'nd'
+                               WHEN COALESCE(es.emi_no, lp.emi_no) % 10 = 3 THEN 'rd'
                                ELSE 'th'
                            END, ' Installment'
                        )
+                       WHEN lp.payment_type = 'emi' AND lp.payment_status = 'partially_paid' THEN 'Advance Installment'
                        WHEN lp.payment_type = 'registration' THEN 'REGISTRATION'
                        WHEN lp.payment_type = 'booking_money' THEN 'BOOKING'
                        WHEN lp.payment_type = 'land_share' THEN 'LAND SHARE'
                        WHEN lp.payment_type = 'construction_fee' THEN 'CONSTRUCTION'
                        WHEN lp.payment_type = 'development_charge' THEN 'DEV CHARGE'
                        WHEN lp.payment_type = 'shop_service_charge' THEN 'SHOP SVC CHARGE'
+                       WHEN lp.payment_type = 'penalty_settlement' THEN 'LATE PENALTY SETTLEMENT'
                        WHEN lp.payment_type = 'others' AND lp.other_purpose IS NOT NULL AND TRIM(lp.other_purpose) != '' THEN CONCAT('OTHERS (', UPPER(TRIM(lp.other_purpose)), ')')
                        WHEN lp.payment_type = 'others' THEN 'OTHERS'
                        WHEN lp.payment_type = 'refund' THEN 'REFUND'
