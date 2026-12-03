@@ -45,9 +45,9 @@ class Con_PurchaseToPaymentReportController extends Controller
      */
     private function extractFilters(): array
     {
-        $dateType = trim($_GET['date_type'] ?? 'po_date');
-        if (!in_array($dateType, ['po_date', 'payment_date', 'pr_date'], true)) {
-            $dateType = 'po_date';
+        $dateType = trim($_GET['date_type'] ?? 'payment_date');
+        if (!in_array($dateType, ['payment_date', 'po_date', 'pr_date'], true)) {
+            $dateType = 'payment_date';
         }
 
         return [
@@ -185,27 +185,36 @@ class Con_PurchaseToPaymentReportController extends Controller
         $pag          = $this->resolvePagination($totalRecords);
         $rows         = $this->reportModel->getReport($filters, $pag['limitArg'], $pag['offset']);
 
-        // Calculate exact totals for the rows being printed
+        // Calculate exact totals for the rows being printed (deduplicating PO Amount/Due per distinct PO)
         $printedSummary = [
-            'total_pos'          => count($rows),
+            'total_payments'     => count($rows),
+            'total_pos'          => 0,
             'total_po_amount'    => 0.0,
             'total_paid_amount'  => 0.0,
             'total_due_amount'   => 0.0,
             'fully_paid_pos'     => 0,
             'partially_paid_pos' => 0,
         ];
+        $seenPoIds = [];
         foreach ($rows as $r) {
-            $poAmt   = (float)($r['po_amount'] ?? 0);
-            $paidAmt = (float)($r['total_paid_amount'] ?? 0);
-            $dueAmt  = (float)($r['remaining_due'] ?? 0);
+            $poId        = (int)($r['po_id'] ?? 0);
+            $poAmt       = (float)($r['po_amount'] ?? 0);
+            $paidAmt     = (float)($r['paid_amount'] ?? 0);
+            $poTotalPaid = (float)($r['po_total_paid'] ?? $paidAmt);
+            $dueAmt      = (float)($r['remaining_due'] ?? 0);
 
-            $printedSummary['total_po_amount']   += $poAmt;
             $printedSummary['total_paid_amount'] += $paidAmt;
-            $printedSummary['total_due_amount']  += $dueAmt;
-            if ($paidAmt >= $poAmt - 0.01) {
-                $printedSummary['fully_paid_pos']++;
-            } else {
-                $printedSummary['partially_paid_pos']++;
+
+            if ($poId > 0 && !isset($seenPoIds[$poId])) {
+                $seenPoIds[$poId] = true;
+                $printedSummary['total_pos']++;
+                $printedSummary['total_po_amount']  += $poAmt;
+                $printedSummary['total_due_amount'] += $dueAmt;
+                if ($poTotalPaid >= $poAmt - 0.01) {
+                    $printedSummary['fully_paid_pos']++;
+                } else {
+                    $printedSummary['partially_paid_pos']++;
+                }
             }
         }
 
@@ -259,22 +268,21 @@ class Con_PurchaseToPaymentReportController extends Controller
 
         echo "\xEF\xBB\xBF";
         echo '<table border="1" style="border-collapse:collapse; font-family:Arial,sans-serif; font-size:12px;">';
-        echo '<tr><th colspan="15" style="background:#1e293b; color:#ffffff; font-size:15px; padding:10px; text-align:left;">Purchase to Payment Report (Paid Approved Purchase Orders) — Generated ' . date('d M Y h:i A') . '</th></tr>';
+        echo '<tr><th colspan="14" style="background:#1e293b; color:#ffffff; font-size:15px; padding:10px; text-align:left;">Purchase to Payment Report (Paid Approved Purchase Orders) — Generated ' . date('d M Y h:i A') . '</th></tr>';
         echo '<tr style="background:#e2e8f0; font-weight:bold;">
                 <th>SL</th>
                 <th>Project Name</th>
                 <th>PR Number</th>
                 <th>PR Created By</th>
                 <th>PR Date</th>
-                <th>CST Record</th>
                 <th>PO Number</th>
                 <th>PO Date</th>
                 <th>PO Status</th>
                 <th>PO Vendor</th>
-                <th>Paid Vendor(s)</th>
+                <th>Paid Vendor</th>
                 <th>PO Amount (BDT)</th>
-                <th>Total Paid Amount (BDT)</th>
-                <th>Last Payment Disburse Date</th>
+                <th>Paid Amount (BDT)</th>
+                <th>Payment Date</th>
                 <th>Payment Status</th>
               </tr>';
 
@@ -282,15 +290,16 @@ class Con_PurchaseToPaymentReportController extends Controller
         foreach ($rows as $row) {
             $prDate     = !empty($row['pr_date']) ? date('d M Y', strtotime($row['pr_date'])) : 'N/A';
             $poDate     = !empty($row['po_date']) ? date('d M Y', strtotime($row['po_date'])) : 'N/A';
-            $lastPayDt  = !empty($row['last_payment_date']) ? date('d M Y', strtotime($row['last_payment_date'])) : '—';
+            $payDateStr = !empty($row['payment_date']) ? date('d M Y', strtotime($row['payment_date'])) : '—';
             $cstLabel   = !empty($row['cst_id'])
                 ? 'CST-' . $row['cst_id'] . (!empty($row['cst_date']) ? ' (' . date('d M Y', strtotime($row['cst_date'])) . ')' : '')
                 : (!empty($row['po_upload_from']) ? 'No CST (' . $row['po_upload_from'] . ')' : 'No CST');
-            $paidVendors = !empty($row['paid_vendor_names']) ? $row['paid_vendor_names'] : '—';
+            $paidVendor  = !empty($row['paid_vendor_name']) ? $row['paid_vendor_name'] : '—';
             $poAmtVal    = (float)($row['po_amount'] ?? 0);
-            $paidAmtVal  = (float)($row['total_paid_amount'] ?? 0);
+            $paidAmtVal  = (float)($row['paid_amount'] ?? 0);
+            $poTotalPaid = (float)($row['po_total_paid'] ?? $paidAmtVal);
             $dueAmtVal   = (float)($row['remaining_due'] ?? 0);
-            $payStatusTxt = ($paidAmtVal >= $poAmtVal - 0.01)
+            $payStatusTxt = ($poTotalPaid >= $poAmtVal - 0.01)
                 ? 'Fully Paid'
                 : 'Partially Paid (Due: ' . number_format($dueAmtVal, 2) . ')';
 
@@ -300,21 +309,20 @@ class Con_PurchaseToPaymentReportController extends Controller
             echo '<td>' . (!empty($row['pr_id']) ? 'PR-' . $row['pr_id'] : '—') . '</td>';
             echo '<td>' . htmlspecialchars($row['pr_created_by_name'] ?? '—') . '</td>';
             echo '<td>' . $prDate . '</td>';
-            echo '<td>' . htmlspecialchars($cstLabel) . '</td>';
             echo '<td>PO-' . (int)$row['po_id'] . '</td>';
             echo '<td>' . $poDate . '</td>';
             echo '<td>' . htmlspecialchars($row['po_status'] ?? '—') . '</td>';
             echo '<td>' . htmlspecialchars($row['po_vendor_name'] ?? '—') . '</td>';
-            echo '<td>' . htmlspecialchars($paidVendors) . '</td>';
+            echo '<td>' . htmlspecialchars($paidVendor) . '</td>';
             echo '<td style="text-align:right;">' . number_format($poAmtVal, 2) . '</td>';
             echo '<td style="text-align:right;">' . number_format($paidAmtVal, 2) . '</td>';
-            echo '<td>' . $lastPayDt . '</td>';
+            echo '<td>' . $payDateStr . '</td>';
             echo '<td>' . htmlspecialchars($payStatusTxt) . '</td>';
             echo '</tr>';
         }
 
         echo '<tr style="background:#f1f5f9; font-weight:bold;">
-                <td colspan="11" style="text-align:right;">TOTAL (' . number_format($summary['total_pos']) . ' POs)</td>
+                <td colspan="10" style="text-align:right;">TOTAL (' . number_format($summary['total_payments']) . ' Payments / ' . number_format($summary['total_pos']) . ' POs)</td>
                 <td style="text-align:right;">' . number_format($summary['total_po_amount'], 2) . '</td>
                 <td style="text-align:right;">' . number_format($summary['total_paid_amount'], 2) . '</td>
                 <td colspan="2">Partial Due Total: ' . number_format($summary['total_due_amount'], 2) . '</td>
