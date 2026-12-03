@@ -3880,9 +3880,8 @@
                                 <?php if ($canAccessP2PReportMenu): ?>
                                     <li class="slide <?= isActive('con-purchase-to-payment-report', $current_route) ?>">
                                         <a href="<?= $base_url ?>/con-purchase-to-payment-report"
-                                            class="sidebar__menu-item <?= isActive('con-purchase-to-payment-report', $current_route) ?>">
-                                            <span><i class="bi bi-file-earmark-spreadsheet me-1"></i> Purchase to Payment Report</span>
-                                        </a>
+                                            class="sidebar__menu-item text-nowrap <?= isActive('con-purchase-to-payment-report', $current_route) ?>"
+                                            style="white-space: nowrap; font-size: 13px;">Purchase to Payment Report</a>
                                     </li>
                                 <?php endif; ?>
                                 <?php if ($canAccessProcurementMenu): ?>
