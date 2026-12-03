@@ -4413,6 +4413,23 @@ public function downloadPublicReceiptPdf($paymentId = null)
     $stampColor = $isOlympusProject ? $themePrimary : ($isNatureProject ? '#0284c7' : '#2563eb');
     $stampText = $isOlympusProject ? 'OLYMPUS' : ($isNatureProject ? 'NATURE' : 'TPHL');
 
+    // Compact payment purpose / batch breakdown inside PDF amount banner
+    require_once dirname(__DIR__) . '/views/accounts/cashIn/_payment-breakdown.php';
+    $pdfBreakdownItems = buildReceiptPaymentBreakdown(!empty($actualPaidPayments) ? $actualPaidPayments : $payments, $payment);
+    $pdfBreakdownHtml = '';
+    if (!empty($pdfBreakdownItems)) {
+        $bdTag = count($pdfBreakdownItems) > 1 ? 'BREAKDOWN' : 'PURPOSE';
+        $chips = [];
+        foreach ($pdfBreakdownItems as $bdItem) {
+            $chips[] = '<span style="background: #ffffff; border: 1px solid ' . $themeBorder . '; border-radius: 3px; padding: 1px 6px; font-size: 8.5px; color: #334155; font-weight: bold;">'
+                . htmlspecialchars($bdItem['label']) . ': <b style="color: #0f172a;">TK. ' . number_format((float)$bdItem['amount'], 2) . '</b></span>';
+        }
+        $pdfBreakdownHtml = '<div style="margin-top: 6px; padding-top: 5px; border-top: 1px dashed ' . $themeBorder . '; line-height: 1.8;">'
+            . '<span style="background: ' . $themeBadgeBg . '; color: ' . $themePrimary . '; font-size: 7.5px; font-weight: bold; padding: 1.5px 5px; border-radius: 3px; margin-right: 4px;">' . $bdTag . '</span> '
+            . implode(' &nbsp; ', $chips)
+            . '</div>';
+    }
+
     $html = '
     <style>
         body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: #0f172a; font-size: 10.5px; line-height: 1.4; margin: 0; padding: 0; }
@@ -4515,6 +4532,7 @@ public function downloadPublicReceiptPdf($paymentId = null)
                 </td>
             </tr>
         </table>
+        ' . $pdfBreakdownHtml . '
     </div>
 
     <div class="proc-box">

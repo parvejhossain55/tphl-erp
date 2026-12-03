@@ -5,6 +5,7 @@ class CedCollectionStatementController extends Controller
 {
     protected $db;
     protected $emiSplitCache = [];
+    protected $cedOfficerCache = [];
 
     public function __construct($db)
     {
@@ -105,10 +106,13 @@ class CedCollectionStatementController extends Controller
         $collectorHistoryNotice = null;
         if (!empty($filters['collector_id'])) {
             $cId = (int)$filters['collector_id'];
+            $isCreatorMode = $this->shouldFilterByCreator($filters);
             $colTrxCount = 0;
-            if (!empty($collectorSummary['rows'])) {
-                foreach ($collectorSummary['rows'] as $r) {
-                    if (($r['officer_id'] ?? $r['created_by']) == $cId) {
+            $noticeRows = $isCreatorMode ? ($collectorSummary['creator_rows'] ?? []) : ($collectorSummary['rows'] ?? []);
+            if (!empty($noticeRows)) {
+                foreach ($noticeRows as $r) {
+                    $rowUserId = $isCreatorMode ? ($r['created_by'] ?? 0) : ($r['officer_id'] ?? $r['created_by']);
+                    if ((int)$rowUserId === $cId) {
                         $colTrxCount += (int)$r['total_count'];
                     }
                 }
@@ -116,6 +120,9 @@ class CedCollectionStatementController extends Controller
             if ($colTrxCount === 0) {
                 // Check if they have collections in any month (historical or current assignment)
                 $effAgentHist = $this->getEffectiveAgentSql('lb.project_id');
+                $histCollectorCond = $isCreatorMode
+                    ? "lp.created_by = {$cId}"
+                    : "({$effAgentHist} = {$cId} OR ({$effAgentHist} = 0 AND lp.created_by = {$cId}))";
                 $qHist = $this->db->query("
                     SELECT 
                         COUNT(lp.id) as total_life_trx,
@@ -126,7 +133,7 @@ class CedCollectionStatementController extends Controller
                         DATE_FORMAT(MAX(lp.payment_date), '%M %Y') as latest_month_name
                     FROM lead_payments lp
                     INNER JOIN lead_bookings lb ON lp.booking_id = lb.id
-                    WHERE ({$effAgentHist} = {$cId} OR ({$effAgentHist} = 0 AND lp.created_by = {$cId}))
+                    WHERE {$histCollectorCond}
                       AND lp.is_trashed = 0
                       AND COALESCE(lp.is_emi_discount, 0) = 0
                       AND (lp.verification_status IS NULL OR lp.verification_status != 'rejected')
@@ -449,6 +456,10 @@ class CedCollectionStatementController extends Controller
         $endDate   = !empty($_GET['end_date'])   ? trim($_GET['end_date'])   : null;
 
         $collectorId = !empty($_GET['collector_id']) && is_numeric($_GET['collector_id']) ? (int)$_GET['collector_id'] : null;
+        $collectorMode = trim($_GET['collector_mode'] ?? '');
+        if (!in_array($collectorMode, ['portfolio', 'creator'], true)) {
+            $collectorMode = '';
+        }
         $teamScope   = trim($_GET['team_scope'] ?? 'ced_only'); // 'ced_only', 'ced_mgmt', or 'all'
         if (!in_array($teamScope, ['ced_only', 'ced_mgmt', 'all'], true)) {
             $teamScope = 'ced_only';
@@ -482,6 +493,7 @@ class CedCollectionStatementController extends Controller
             'start_date'          => $startDate,
             'end_date'            => $endDate,
             'collector_id'        => $collectorId,
+            'collector_mode'      => $collectorMode,
             'team_scope'          => $teamScope,
             'project_id'          => $projectId,
             'payment_method'      => $paymentMethod,
@@ -574,6 +586,61 @@ class CedCollectionStatementController extends Controller
     }
 
     /**
+     * Check whether a user belongs to the CED portfolio scope (CED staff or has CED project assignment/history).
+     */
+    protected function isCedOfficer(int $userId): bool
+    {
+        if ($userId <= 0) {
+            return false;
+        }
+        if (array_key_exists($userId, $this->cedOfficerCache)) {
+            return $this->cedOfficerCache[$userId];
+        }
+
+        $sql = "
+            SELECT 1
+            FROM users u
+            LEFT JOIN employees e ON (u.employee_id = e.id OR e.user_id = u.id)
+            LEFT JOIN roles r ON u.role_id = r.id
+            LEFT JOIN departments d ON e.department_id = d.id
+            WHERE u.id = {$userId}
+              AND (
+                  e.department_id IN (4, 29)
+                  OR u.role_id IN (7, 37, 39)
+                  OR r.name LIKE '%client%'
+                  OR r.name LIKE '%recovery%'
+                  OR d.name LIKE '%client%'
+                  OR d.name LIKE '%ced%'
+                  OR EXISTS (SELECT 1 FROM ced_project_assignments cpa WHERE cpa.user_id = u.id)
+                  OR EXISTS (SELECT 1 FROM ced_project_assignment_history h WHERE h.user_id = u.id)
+              )
+            LIMIT 1
+        ";
+        $res = $this->db->query($sql);
+        $this->cedOfficerCache[$userId] = ($res && $res->num_rows > 0);
+        return $this->cedOfficerCache[$userId];
+    }
+
+    /**
+     * Determine whether collector_id should filter by voucher creator (lp.created_by)
+     * rather than CED assigned project portfolio.
+     */
+    protected function shouldFilterByCreator(array $filters): bool
+    {
+        if (empty($filters['collector_id'])) {
+            return false;
+        }
+        $mode = $filters['collector_mode'] ?? '';
+        if ($mode === 'creator') {
+            return true;
+        }
+        if ($mode === 'portfolio') {
+            return false;
+        }
+        return !$this->isCedOfficer((int)$filters['collector_id']);
+    }
+
+    /**
      * Build WHERE conditions for lead_payments
      */
     protected function buildLeadPaymentsConditions($startDate, $endDate, $filters)
@@ -616,7 +683,11 @@ class CedCollectionStatementController extends Controller
 
         if (!empty($filters['collector_id'])) {
             $cId = (int)$filters['collector_id'];
-            $conds[] = "({$effAgentExpr} = {$cId} OR ({$effAgentExpr} = 0 AND lp.created_by = {$cId}))";
+            if ($this->shouldFilterByCreator($filters)) {
+                $conds[] = "lp.created_by = {$cId}";
+            } else {
+                $conds[] = "({$effAgentExpr} = {$cId} OR ({$effAgentExpr} = 0 AND lp.created_by = {$cId}))";
+            }
         }
 
         if (!empty($filters['project_id'])) {
@@ -1322,6 +1393,7 @@ class CedCollectionStatementController extends Controller
             ORDER BY ced_officer_id DESC, total_amount DESC
         ";
 
+        $isCreatorMode = $this->shouldFilterByCreator($filters);
         $projectRows = [];
         $officerSummary = [];
 
@@ -1332,7 +1404,7 @@ class CedCollectionStatementController extends Controller
                 $poKey = (int)$r['project_id'] . '_' . $uId;
                 $poSplit = $emiSplit['by_project_officer'][$poKey] ?? ['regular_emi_amount' => 0.0, 'regular_emi_count' => 0, 'advance_emi_amount' => 0.0, 'advance_emi_count' => 0];
 
-                if (!empty($filters['collector_id'])) {
+                if (!empty($filters['collector_id']) && !$isCreatorMode) {
                     $targetCId = (int)$filters['collector_id'];
                     if ($uId === $targetCId || $uId === 0) {
                         $uId = $targetCId;
@@ -1437,7 +1509,7 @@ class CedCollectionStatementController extends Controller
         }
 
         // Ensure filtered collector is present even if 0 collections in this period
-        if (!empty($filters['collector_id'])) {
+        if (!empty($filters['collector_id']) && !$isCreatorMode) {
             $filteredCId = (int)$filters['collector_id'];
             if (!isset($officerSummary[$filteredCId])) {
                 $off = $allCedOfficers[$filteredCId] ?? null;
@@ -1557,7 +1629,7 @@ class CedCollectionStatementController extends Controller
 
         // Default display rows: CED Portfolio rows if in CED scope or filtering by officer, otherwise creator rows
         $isCedScope = in_array(($filters['team_scope'] ?? 'ced_only'), ['ced_only', 'ced_mgmt'], true);
-        $displayRows = $isCedScope ? $portfolioRows : $rows;
+        $displayRows = ($isCedScope && !$isCreatorMode) ? $portfolioRows : $rows;
 
         return [
             'rows'           => $displayRows,

@@ -945,11 +945,12 @@ html.dark #section-collectors thead th.col-total {
                     </div>
                 </div>
             </div>
+            <?php $histModeParam = !empty($filters['collector_mode']) ? '&collector_mode=' . urlencode($filters['collector_mode']) : ''; ?>
             <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
-                <a href="<?= $base_url ?>/ced-collection-statement?view_mode=collectors&period_type=monthly&year=<?= $collector_history_notice['latest_year'] ?>&month=<?= $collector_history_notice['latest_month'] ?>&team_scope=<?= htmlspecialchars($curTeamScope) ?>&collector_id=<?= $collector_history_notice['collector_id'] ?>" class="btn btn-sm btn-primary fw-semibold px-3 shadow-sm text-nowrap">
+                <a href="<?= $base_url ?>/ced-collection-statement?view_mode=collectors&period_type=monthly&year=<?= $collector_history_notice['latest_year'] ?>&month=<?= $collector_history_notice['latest_month'] ?>&team_scope=<?= htmlspecialchars($curTeamScope) ?>&collector_id=<?= $collector_history_notice['collector_id'] ?><?= $histModeParam ?>" class="btn btn-sm btn-primary fw-semibold px-3 shadow-sm text-nowrap">
                     <i class="fa-solid fa-calendar-check me-1"></i>Switch to <?= htmlspecialchars($collector_history_notice['latest_month_name']) ?>
                 </a>
-                <a href="<?= $base_url ?>/ced-collection-statement?view_mode=collectors&period_type=all_time&team_scope=<?= htmlspecialchars($curTeamScope) ?>&collector_id=<?= $collector_history_notice['collector_id'] ?>" class="btn btn-sm btn-outline-primary fw-semibold px-3 shadow-sm text-nowrap">
+                <a href="<?= $base_url ?>/ced-collection-statement?view_mode=collectors&period_type=all_time&team_scope=<?= htmlspecialchars($curTeamScope) ?>&collector_id=<?= $collector_history_notice['collector_id'] ?><?= $histModeParam ?>" class="btn btn-sm btn-outline-primary fw-semibold px-3 shadow-sm text-nowrap">
                     <i class="fa-solid fa-infinity me-1"></i>View All Time (<?= number_format($collector_history_notice['total_life_trx']) ?> Trx)
                 </a>
             </div>
@@ -1213,9 +1214,10 @@ html.dark #section-collectors thead th.col-total {
                                     $grandTotal = $collector_summary['grand']['total_amount'] ?? 0;
                                     foreach ($portfolioList as $row):
                                         $colFilterUrl = '?' . http_build_query(array_merge($queryParams, [
-                                            'collector_id' => $row['created_by'],
-                                            'view_mode'    => 'transactions',
-                                            'page'         => 1
+                                            'collector_id'   => $row['created_by'],
+                                            'collector_mode' => 'portfolio',
+                                            'view_mode'      => 'transactions',
+                                            'page'           => 1
                                         ])) . '#section-transactions';
                                         $initials = strtoupper(substr($row['collector_name'], 0, 2));
                                 ?>
@@ -1584,9 +1586,10 @@ html.dark #section-collectors thead th.col-total {
                                     $crSl = 1;
                                     foreach ($creatorList as $crow):
                                         $crFilterUrl = '?' . http_build_query(array_merge($queryParams, [
-                                            'collector_id' => $crow['created_by'],
-                                            'view_mode'    => 'transactions',
-                                            'page'         => 1
+                                            'collector_id'   => $crow['created_by'],
+                                            'collector_mode' => 'creator',
+                                            'view_mode'      => 'transactions',
+                                            'page'           => 1
                                         ])) . '#section-transactions';
                                         $crInitials = strtoupper(substr($crow['collector_name'], 0, 2));
                                 ?>

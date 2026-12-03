@@ -553,8 +553,66 @@ if (empty($logoSrc)) {
             padding: 6px 14px;
             margin-bottom: 8px;
             display: flex;
+            flex-direction: column;
+        }
+
+        .amt-main-row {
+            display: flex;
             align-items: center;
             justify-content: space-between;
+            width: 100%;
+        }
+
+        .amt-breakdown-bar {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 4px 6px;
+            margin-top: 5px;
+            padding-top: 5px;
+            border-top: 1px dashed var(--theme-border);
+            width: 100%;
+        }
+
+        .amt-bd-title {
+            background: var(--theme-badge-bg);
+            color: var(--theme-primary);
+            font-size: 7.5px;
+            font-weight: 800;
+            padding: 1.5px 5px;
+            border-radius: 3px;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .amt-bd-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            background: #ffffff;
+            border: 1px solid var(--theme-border);
+            border-radius: 3px;
+            padding: 1.5px 6px;
+            font-size: 8.5px;
+            line-height: 1.25;
+            white-space: nowrap;
+        }
+
+        .amt-bd-name {
+            font-weight: 700;
+            color: #334155;
+        }
+
+        .amt-bd-sep {
+            color: #94a3b8;
+            font-weight: 600;
+        }
+
+        .amt-bd-amt {
+            font-weight: 800;
+            color: #0f172a;
         }
 
         .amt-left {
@@ -952,11 +1010,28 @@ if (empty($logoSrc)) {
 
         #pdf-render-container .amount-card {
             display: flex !important;
+            flex-direction: column !important;
+            padding: 7px 14px !important;
+            margin-bottom: 8px !important;
+        }
+
+        #pdf-render-container .amt-main-row {
+            display: flex !important;
             flex-direction: row !important;
             justify-content: space-between !important;
             align-items: center !important;
-            padding: 8px 14px !important;
-            margin-bottom: 8px !important;
+            width: 100% !important;
+        }
+
+        #pdf-render-container .amt-breakdown-bar {
+            margin-top: 4px !important;
+            padding-top: 4px !important;
+            gap: 3px 5px !important;
+        }
+
+        #pdf-render-container .amt-bd-chip {
+            font-size: 8px !important;
+            padding: 1px 5px !important;
         }
 
         #pdf-render-container .amount-number-val {
@@ -1195,8 +1270,35 @@ if (empty($logoSrc)) {
             }
 
             .amount-card {
-                padding: 6px 14px !important;
+                padding: 5px 14px !important;
                 margin-bottom: 6px !important;
+            }
+
+            .amt-breakdown-bar {
+                margin-top: 4px !important;
+                padding-top: 4px !important;
+                gap: 3px 5px !important;
+            }
+
+            .amt-bd-title {
+                font-size: 7px !important;
+                padding: 1px 4px !important;
+            }
+
+            .amt-bd-chip {
+                font-size: 8px !important;
+                padding: 1px 5px !important;
+                line-height: 1.2 !important;
+            }
+
+            .amt-bd-name {
+                color: #1e293b !important;
+                font-weight: 700 !important;
+            }
+
+            .amt-bd-amt {
+                color: #0f172a !important;
+                font-weight: 800 !important;
             }
 
             .amt-paid-label {
@@ -1507,21 +1609,35 @@ if (empty($logoSrc)) {
                         }
                     ?>
                     <div class="amount-card">
-                        <div class="amt-left">
-                            <div class="amt-paid-row">
-                                <span class="amt-icon-box"><i class="fa-solid fa-landmark"></i></span>
-                                <span class="amt-paid-label">TOTAL AMOUNT PAID BY</span>
-                                <span class="amt-method-pill"><?= htmlspecialchars($paymentMethod) ?></span>
+                        <div class="amt-main-row">
+                            <div class="amt-left">
+                                <div class="amt-paid-row">
+                                    <span class="amt-icon-box"><i class="fa-solid fa-landmark"></i></span>
+                                    <span class="amt-paid-label">TOTAL AMOUNT PAID BY</span>
+                                    <span class="amt-method-pill"><?= htmlspecialchars($paymentMethod) ?></span>
+                                </div>
+                                <div class="amt-words-row">
+                                    <span class="words-pill">IN WORDS</span>
+                                    <span class="words-val"><?= htmlspecialchars($amountInWords) ?></span>
+                                </div>
                             </div>
-                            <div class="amt-words-row">
-                                <span class="words-pill">IN WORDS</span>
-                                <span class="words-val"><?= htmlspecialchars($amountInWords) ?></span>
+                            <div class="amt-divider-line"></div>
+                            <div class="amt-right">
+                                <div class="amt-number-val">TK. <?= number_format($totalAmountPaid, 2) ?></div>
                             </div>
                         </div>
-                        <div class="amt-divider-line"></div>
-                        <div class="amt-right">
-                            <div class="amt-number-val">TK. <?= number_format($totalAmountPaid, 2) ?></div>
+                        <?php if (!empty($paymentBreakdownItems)): ?>
+                        <div class="amt-breakdown-bar">
+                            <span class="amt-bd-title"><?= count($paymentBreakdownItems) > 1 ? 'BREAKDOWN' : 'PURPOSE' ?></span>
+                            <?php foreach ($paymentBreakdownItems as $bdItem): ?>
+                                <span class="amt-bd-chip">
+                                    <span class="amt-bd-name"><?= htmlspecialchars($bdItem['label']) ?></span>
+                                    <span class="amt-bd-sep">:</span>
+                                    <span class="amt-bd-amt">TK. <?= number_format((float)$bdItem['amount'], 2) ?></span>
+                                </span>
+                            <?php endforeach; ?>
                         </div>
+                        <?php endif; ?>
                     </div>
 
                     <?php
