@@ -63,20 +63,16 @@ class Con_PurchaseToPaymentReportController extends Controller
     }
 
     /**
-     * Main Report Page
-     * Route: con-purchase-to-payment-report
+     * Resolve per_page and pagination offset consistently for both Web View & Print View.
      */
-    public function index()
+    private function resolvePagination(int $totalRecords): array
     {
-        $this->checkAccess(false);
-
-        $filters = $this->extractFilters();
-
-        $rawPerPage = strtolower(trim((string)($_GET['per_page'] ?? 'all')));
+        $rawPerPage     = strtolower(trim((string)($_GET['per_page'] ?? 'all')));
         $allowedNumeric = [10, 25, 50, 100, 250, 500];
+
         if ($rawPerPage === 'all') {
-            $perPage   = 'all';
-            $limitArg  = null;
+            $perPage  = 'all';
+            $limitArg = null;
         } else {
             $perPageInt = (int)$rawPerPage;
             if (!in_array($perPageInt, $allowedNumeric, true)) {
@@ -88,7 +84,6 @@ class Con_PurchaseToPaymentReportController extends Controller
             }
         }
 
-        $totalRecords = $this->reportModel->countReport($filters);
         if ($limitArg === null) {
             $totalPages  = 1;
             $currentPage = 1;
@@ -99,19 +94,40 @@ class Con_PurchaseToPaymentReportController extends Controller
             $offset      = ($currentPage - 1) * $limitArg;
         }
 
-        $rows         = $this->reportModel->getReport($filters, $limitArg, $offset);
+        return [
+            'perPage'     => $perPage,
+            'limitArg'    => $limitArg,
+            'totalPages'  => $totalPages,
+            'currentPage' => $currentPage,
+            'offset'      => $offset,
+        ];
+    }
+
+    /**
+     * Main Report Page
+     * Route: con-purchase-to-payment-report
+     */
+    public function index()
+    {
+        $this->checkAccess(false);
+
+        $filters      = $this->extractFilters();
+        $totalRecords = $this->reportModel->countReport($filters);
+        $pag          = $this->resolvePagination($totalRecords);
+
+        $rows         = $this->reportModel->getReport($filters, $pag['limitArg'], $pag['offset']);
         $summary      = $this->reportModel->getSummaryStats($filters);
         $projectsList = $this->reportModel->getProjectsList();
         $vendorsList  = $this->reportModel->getVendorsList();
 
         $pagination = [
-            'currentPage'  => $currentPage,
-            'perPage'      => $perPage,
+            'currentPage'  => $pag['currentPage'],
+            'perPage'      => $pag['perPage'],
             'totalRecords' => $totalRecords,
-            'totalPages'   => $totalPages,
-            'offset'       => $offset,
-            'startRecord'  => $totalRecords > 0 ? ($offset + 1) : 0,
-            'endRecord'    => min($offset + count($rows), $totalRecords),
+            'totalPages'   => $pag['totalPages'],
+            'offset'       => $pag['offset'],
+            'startRecord'  => $totalRecords > 0 ? ($pag['offset'] + 1) : 0,
+            'endRecord'    => min($pag['offset'] + count($rows), $totalRecords),
         ];
 
         return $this->view('phase2/purchase-orders/purchase-to-payment-report', [
@@ -157,16 +173,41 @@ class Con_PurchaseToPaymentReportController extends Controller
     }
 
     /**
-     * Standalone Professional A4 Landscape Print View (ALL filtered rows, minimal monochrome styling)
+     * Standalone Professional A4 Landscape Print View (respects selected per_page & page, minimal monochrome styling)
      * Route: con-purchase-to-payment-report/print
      */
     public function printReport()
     {
         $this->checkAccess(false);
 
-        $filters = $this->extractFilters();
-        $rows    = $this->reportModel->getReport($filters, null, 0);
-        $summary = $this->reportModel->getSummaryStats($filters);
+        $filters      = $this->extractFilters();
+        $totalRecords = $this->reportModel->countReport($filters);
+        $pag          = $this->resolvePagination($totalRecords);
+        $rows         = $this->reportModel->getReport($filters, $pag['limitArg'], $pag['offset']);
+
+        // Calculate exact totals for the rows being printed
+        $printedSummary = [
+            'total_pos'          => count($rows),
+            'total_po_amount'    => 0.0,
+            'total_paid_amount'  => 0.0,
+            'total_due_amount'   => 0.0,
+            'fully_paid_pos'     => 0,
+            'partially_paid_pos' => 0,
+        ];
+        foreach ($rows as $r) {
+            $poAmt   = (float)($r['po_amount'] ?? 0);
+            $paidAmt = (float)($r['total_paid_amount'] ?? 0);
+            $dueAmt  = (float)($r['remaining_due'] ?? 0);
+
+            $printedSummary['total_po_amount']   += $poAmt;
+            $printedSummary['total_paid_amount'] += $paidAmt;
+            $printedSummary['total_due_amount']  += $dueAmt;
+            if ($paidAmt >= $poAmt - 0.01) {
+                $printedSummary['fully_paid_pos']++;
+            } else {
+                $printedSummary['partially_paid_pos']++;
+            }
+        }
 
         $selectedProjectName = !empty($filters['project_id'])
             ? $this->reportModel->getProjectNameById((int)$filters['project_id'])
@@ -179,14 +220,18 @@ class Con_PurchaseToPaymentReportController extends Controller
         $base_url  = $GLOBALS['base_url'] ?? '';
 
         $viewData = [
-            'base_url'            => $base_url,
-            'page_title'          => 'Purchase to Payment Report',
-            'rows'                => $rows,
-            'summary'             => $summary,
-            'filters'             => $filters,
-            'selectedProjectName' => $selectedProjectName,
-            'selectedVendorName'  => $selectedVendorName,
-            'printedBy'           => $printedBy,
+            'base_url'             => $base_url,
+            'page_title'           => 'Purchase to Payment Report',
+            'rows'                 => $rows,
+            'summary'              => $printedSummary,
+            'filters'              => $filters,
+            'selectedProjectName'  => $selectedProjectName,
+            'selectedVendorName'   => $selectedVendorName,
+            'printedBy'            => $printedBy,
+            'startOffset'          => $pag['offset'],
+            'totalMatchingRecords' => $totalRecords,
+            'perPage'              => $pag['perPage'],
+            'currentPage'          => $pag['currentPage'],
         ];
 
         extract($viewData);

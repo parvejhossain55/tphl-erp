@@ -162,7 +162,7 @@ $hasActiveFilters = !empty($filters['project_id'])
                class="btn btn-success btn-sm shadow-sm fw-semibold">
                 <i class="bi bi-file-earmark-excel me-1"></i> Export Excel
             </a>
-            <a href="<?= htmlspecialchars(p2pBuildUrl($base_url, $filters, [], '/con-purchase-to-payment-report/print')) ?>"
+            <a href="<?= htmlspecialchars(p2pBuildUrl($base_url, $filters, ['per_page' => ($pagination['perPage'] ?? 'all'), 'page' => ($pagination['currentPage'] ?? 1)], '/con-purchase-to-payment-report/print')) ?>"
                target="_blank"
                class="btn btn-outline-secondary btn-sm shadow-sm fw-semibold">
                 <i class="bi bi-printer me-1"></i> Print

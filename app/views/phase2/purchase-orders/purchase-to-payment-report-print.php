@@ -9,8 +9,12 @@ $rows                = $rows ?? [];
 $summary             = $summary ?? [];
 $filters             = $filters ?? [];
 $selectedProjectName = $selectedProjectName ?? null;
-$selectedVendorName  = $selectedVendorName ?? null;
-$printedBy           = $printedBy ?? 'System User';
+$selectedVendorName   = $selectedVendorName ?? null;
+$printedBy            = $printedBy ?? 'System User';
+$startOffset          = (int)($startOffset ?? 0);
+$totalMatchingRecords = (int)($totalMatchingRecords ?? count($rows));
+$perPage              = $perPage ?? 'all';
+$currentPage          = (int)($currentPage ?? 1);
 
 function p2pPrintMoney($val) {
     return '&#2547; ' . number_format((float)$val, 2);
@@ -414,7 +418,13 @@ $partialCount = (int)($summary['partially_paid_pos'] ?? 0);
 
         <!-- Compact One-Line Summary Strip (No Bulky Colored Cards) -->
         <div class="summary-line">
-            <span class="s-item">Paid POs: <strong><?= number_format($totalPos) ?></strong> (Full: <?= number_format($fullCount) ?>, Partial: <?= number_format($partialCount) ?>)</span>
+            <span class="s-item">
+                <?php if ($perPage !== 'all' && $totalPos < $totalMatchingRecords): ?>
+                    Showing: <strong><?= number_format($totalPos) ?></strong> of <?= number_format($totalMatchingRecords) ?> Paid POs (Page <?= $currentPage ?> | Full: <?= number_format($fullCount) ?>, Partial: <?= number_format($partialCount) ?>)
+                <?php else: ?>
+                    Paid POs: <strong><?= number_format($totalPos) ?></strong> (Full: <?= number_format($fullCount) ?>, Partial: <?= number_format($partialCount) ?>)
+                <?php endif; ?>
+            </span>
             <span class="s-item">Total PO Amount: <strong><?= p2pPrintMoney($totalPoAmt) ?></strong></span>
             <span class="s-item">Total Paid Amount: <strong><?= p2pPrintMoney($totalPaidAmt) ?></strong></span>
             <span class="s-item">Partial Due Balance: <strong><?= p2pPrintMoney($totalDueAmt) ?></strong></span>
@@ -464,7 +474,7 @@ $partialCount = (int)($summary['partially_paid_pos'] ?? 0);
                         $vendorDiff  = ($paidVendors !== '' && $poVendor !== '' && strcasecmp($paidVendors, $poVendor) !== 0);
                         ?>
                         <tr>
-                            <td class="text-center"><?= $idx + 1 ?></td>
+                            <td class="text-center"><?= $startOffset + $idx + 1 ?></td>
                             <td class="fw-bold"><?= htmlspecialchars($row['project_name'] ?? 'N/A') ?></td>
                             <td>
                                 <?php if ($prId > 0): ?>
