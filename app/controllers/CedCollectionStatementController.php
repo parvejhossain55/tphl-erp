@@ -1815,6 +1815,7 @@ class CedCollectionStatementController extends Controller
                 COALESCE(parent_es.emi_no, p_parent.emi_no) AS settled_emi_no,
                 es.due_date AS emi_due_date,
                 parent_es.due_date AS settled_due_date,
+                pesi.is_active AS emi_is_active,
                 COALESCE(NULLIF(TRIM(l.full_name), ''), NULLIF(TRIM(l.lead_name), '')) AS client_name,
                 COALESCE(NULLIF(TRIM(l.phone), ''), NULLIF(TRIM(l.phone_number), ''), NULLIF(TRIM(l.alt_phone_number), ''), NULLIF(TRIM(l.`2nd_owner_phone`), '')) AS client_phone,
                 p.id AS project_id,
@@ -1833,6 +1834,7 @@ class CedCollectionStatementController extends Controller
             LEFT JOIN lead_payments p_parent ON lp.parent_payment_id = p_parent.id
             LEFT JOIN emi_schedules es ON (lp.id = es.lead_payment_id)
             LEFT JOIN emi_schedules parent_es ON (p_parent.id = parent_es.lead_payment_id)
+            LEFT JOIN project_emi_schedule_items pesi ON (pesi.project_id = lb.project_id AND pesi.emi_no = COALESCE(es.emi_no, lp.emi_no))
             LEFT JOIN users u_v ON lp.verified_by = u_v.id
             LEFT JOIN employees e_v ON (u_v.employee_id = e_v.id OR e_v.user_id = u_v.id)
             LEFT JOIN roles r_v ON u_v.role_id = r_v.id
@@ -1901,51 +1903,55 @@ class CedCollectionStatementController extends Controller
             ];
         }
 
-        // 2. Advance EMI (partially_paid EMI)
-        if ($pt === 'emi' && $ps === 'partially_paid') {
+        $isAdvance = (isset($t['emi_is_active']) && $t['emi_is_active'] !== null && $t['emi_is_active'] !== '' && (int)$t['emi_is_active'] === 0);
+        $isPartial = ($ps === 'partially_paid');
+        $partialSuffix = $isPartial ? ' (Partial)' : '';
+
+        // 2. Advance EMI (project EMI explicitly deactivated / not yet asked)
+        if ($pt === 'emi' && $isAdvance) {
             if ($emiNo) {
                 return [
                     'category'    => 'advance_emi',
-                    'label'       => 'Advance ' . $getOrdinal($emiNo) . ' Installment',
-                    'full_label'  => 'Advance ' . $getOrdinal($emiNo) . ' Installment',
+                    'label'       => 'Advance ' . $getOrdinal($emiNo) . ' Installment' . $partialSuffix,
+                    'full_label'  => 'Advance ' . $getOrdinal($emiNo) . ' Installment' . $partialSuffix,
                     'badge_class' => 'badge-subtle-advance',
                     'icon'        => 'fa-solid fa-forward',
                     'number'      => $emiNo,
-                    'type_title'  => 'Advance ' . $getOrdinal($emiNo) . ' Installment'
+                    'type_title'  => 'Advance ' . $getOrdinal($emiNo) . ' Installment' . $partialSuffix
                 ];
             }
             return [
                 'category'    => 'advance_emi',
-                'label'       => 'Advance EMI',
-                'full_label'  => 'Advance Installment',
+                'label'       => 'Advance EMI' . $partialSuffix,
+                'full_label'  => 'Advance Installment' . $partialSuffix,
                 'badge_class' => 'badge-subtle-advance',
                 'icon'        => 'fa-solid fa-forward',
                 'number'      => null,
-                'type_title'  => 'Advance Installment'
+                'type_title'  => 'Advance Installment' . $partialSuffix
             ];
         }
 
-        // 3. Regular EMI
+        // 3. Regular EMI (full or partial)
         if ($pt === 'emi') {
             if ($emiNo) {
                 return [
                     'category'    => 'emi',
-                    'label'       => $getOrdinal($emiNo) . ' Installment',
-                    'full_label'  => $getOrdinal($emiNo) . ' Monthly Installment',
+                    'label'       => $getOrdinal($emiNo) . ' Installment' . $partialSuffix,
+                    'full_label'  => $getOrdinal($emiNo) . ' Monthly Installment' . $partialSuffix,
                     'badge_class' => 'badge-subtle-emi',
                     'icon'        => 'fa-solid fa-calendar-check',
                     'number'      => $emiNo,
-                    'type_title'  => $getOrdinal($emiNo) . ' Installment'
+                    'type_title'  => $getOrdinal($emiNo) . ' Installment' . $partialSuffix
                 ];
             }
             return [
                 'category'    => 'emi',
-                'label'       => 'EMI Payment',
-                'full_label'  => 'Monthly Installment',
+                'label'       => 'EMI Payment' . $partialSuffix,
+                'full_label'  => 'Monthly Installment' . $partialSuffix,
                 'badge_class' => 'badge-subtle-emi',
                 'icon'        => 'fa-solid fa-calendar-check',
                 'number'      => null,
-                'type_title'  => 'Monthly Installment'
+                'type_title'  => 'Monthly Installment' . $partialSuffix
             ];
         }
 
