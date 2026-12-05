@@ -41,11 +41,16 @@ if (!function_exists('resolveReceiptItemMeta')) {
             || (stripos($instLabel, 'settlement') !== false)
             || (stripos($payDetails, 'settlement') !== false);
 
-        $isAdvance = !$isSettlement && (
-            ($payStatus === 'partially_paid')
-            || (stripos($instLabel, 'advance') !== false)
-            || (stripos($payDetails, 'advance') !== false)
-        );
+        $isPartial = !$isSettlement && ($payStatus === 'partially_paid');
+
+        if (array_key_exists('emi_is_active', $p) && $p['emi_is_active'] !== null && $p['emi_is_active'] !== '') {
+            $isAdvance = !$isSettlement && ((int)$p['emi_is_active'] === 0);
+        } else {
+            $isAdvance = !$isSettlement && (
+                (stripos($instLabel, 'advance') !== false)
+                || (stripos($payDetails, 'advance') !== false)
+            );
+        }
 
         // Extract installment number (for EMI / Settlement)
         $emiNo = 0;
@@ -107,9 +112,15 @@ if (!function_exists('resolveReceiptItemMeta')) {
             }
             if ($isAdvance) {
                 $lbl = $emiNo > 0
-                    ? ('Advance ' . formatReceiptOrdinal($emiNo) . ' Installment')
-                    : 'Advance Installment';
+                    ? ('Advance ' . formatReceiptOrdinal($emiNo) . ' Installment' . ($isPartial ? ' (Partial)' : ''))
+                    : ('Advance Installment' . ($isPartial ? ' (Partial)' : ''));
                 return ['group' => 4, 'kind' => 'emi_advance', 'emi_no' => $emiNo, 'sub' => 3, 'label' => $lbl];
+            }
+            if ($isPartial) {
+                $lbl = $emiNo > 0
+                    ? (formatReceiptOrdinal($emiNo) . ' Installment (Partial)')
+                    : 'EMI Installment (Partial)';
+                return ['group' => 4, 'kind' => 'emi_partial', 'emi_no' => $emiNo, 'sub' => 2, 'label' => $lbl];
             }
             $lbl = $emiNo > 0
                 ? (formatReceiptOrdinal($emiNo) . ' Installment')

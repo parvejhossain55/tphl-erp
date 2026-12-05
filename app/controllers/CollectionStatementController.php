@@ -971,6 +971,7 @@ class CollectionStatementController extends Controller
                     lp.other_purpose,
                     COALESCE(es.emi_no, lp.emi_no) AS emi_no,
                     COALESCE(parent_es.emi_no, p_parent.emi_no) AS settled_emi_no,
+                    pesi.is_active AS emi_is_active,
                     lp.amount,
                     lp.payment_method,
                     lp.bank_name,
@@ -1002,6 +1003,7 @@ class CollectionStatementController extends Controller
                 LEFT JOIN lead_payments p_parent ON lp.parent_payment_id = p_parent.id
                 LEFT JOIN emi_schedules es ON (lp.id = es.lead_payment_id)
                 LEFT JOIN emi_schedules parent_es ON (p_parent.id = parent_es.lead_payment_id)
+                LEFT JOIN project_emi_schedule_items pesi ON (pesi.project_id = lb.project_id AND pesi.emi_no = COALESCE(es.emi_no, lp.emi_no))
                 LEFT JOIN users u_cr ON lp.created_by = u_cr.id
                 LEFT JOIN employees e_cr ON (u_cr.employee_id = e_cr.id OR e_cr.user_id = u_cr.id)
                 LEFT JOIN users u_v ON lp.verified_by = u_v.id
@@ -1027,6 +1029,7 @@ class CollectionStatementController extends Controller
                     '' AS other_purpose,
                     NULL AS emi_no,
                     NULL AS settled_emi_no,
+                    NULL AS emi_is_active,
                     mci.amount,
                     mci.payment_method,
                     mci.bank_name,
