@@ -1064,10 +1064,24 @@ class PayrollController extends Controller
         $cycleEnd   = $cycleInfo['end'];
         $cycleDays  = (int) $cycleInfo['days'];
 
+        // Resolve linked meal project standard rate (matches Payroll Workplace logic)
+        $standardMealRate = 120.00;
+        $mpRes = $this->db->query("SELECT standard_meal_amount FROM meal_projects WHERE payroll_project_id = $projectId ORDER BY id DESC LIMIT 1");
+        if ($mpRes && ($mpRow = $mpRes->fetch_assoc()) && (float) $mpRow['standard_meal_amount'] > 0) {
+            $standardMealRate = (float) $mpRow['standard_meal_amount'];
+        } else {
+            $escStart = $this->db->real_escape_string($cycleStart);
+            $escEnd   = $this->db->real_escape_string($cycleEnd);
+            $mpRes2 = $this->db->query("SELECT standard_meal_amount FROM meal_projects WHERE from_date = '{$escStart}' AND to_date = '{$escEnd}' ORDER BY id DESC LIMIT 1");
+            if ($mpRes2 && ($mpRow2 = $mpRes2->fetch_assoc()) && (float) $mpRow2['standard_meal_amount'] > 0) {
+                $standardMealRate = (float) $mpRow2['standard_meal_amount'];
+            }
+        }
+
         // 1. Fetch only employees that were saved in the workspace and NOT deselected (is_excluded = 0)
         $sql = "
             SELECT e.id, e.full_name, e.employee_id, e.email, e.gross_salary, e.basic_salary, e.designation_id,
-                   e.workplace, e.joining_date, e.resign_date, e.deleted_at, e.per_meal_amount, e.account_number, e.bank_name, e.account_holder_name,
+                   e.workplace, e.joining_date, e.resign_date, e.deleted_at, e.per_meal_amount, e.is_meal_deduction, e.per_meal_percentage, e.account_number, e.bank_name, e.account_holder_name,
                    IF(e.account_number IS NOT NULL AND TRIM(e.account_number) != '', 'bank', 'cash') AS payment_method,
                    desg.name AS designation_name,
                    dept.name AS department_name,
@@ -1106,6 +1120,7 @@ class PayrollController extends Controller
             LEFT JOIN designations desg ON e.designation_id = desg.id
             LEFT JOIN departments dept ON e.department_id = dept.id
             WHERE p.payroll_project_id = $projectId
+              AND e.deleted_at IS NULL
               AND (p.is_excluded = 0 OR p.is_excluded IS NULL)
         ";
         if ($departmentId > 0) {
@@ -1149,6 +1164,18 @@ class PayrollController extends Controller
                 : (!empty($emp['deleted_at']) ? substr(trim($emp['deleted_at']), 0, 10) : '');
             $serviceDays = $this->computeServiceDays($cycleStart, $cycleEnd, $emp['joining_date'] ?? null, $resignRaw ?: null);
             $unpaidDays = (float) ($emp['late_unpaid_absent_days'] ?? 0);
+
+            // Compute effective meal rate using the same percentage logic as Payroll Workplace
+            $mealPct = (isset($emp['per_meal_percentage']) && $emp['per_meal_percentage'] !== '' && (float) $emp['per_meal_percentage'] >= 0)
+                ? (float) $emp['per_meal_percentage']
+                : 100.00;
+            if ($mealPct == 100.00 && !empty($emp['per_meal_amount']) && (float) $emp['per_meal_amount'] > 0 && (float) $emp['per_meal_amount'] != $standardMealRate) {
+                $effectiveMealRate = (float) $emp['per_meal_amount'];
+            } else {
+                $effectiveMealRate = max(0, round($standardMealRate * ($mealPct / 100), 2));
+            }
+            $emp['effective_meal_rate'] = $effectiveMealRate;
+            $emp['per_meal_amount'] = $effectiveMealRate;
 
             // Sync attendance, cycle, and effective days fields from workspace saved data
             $emp['matched_in_tipsoi'] = true;

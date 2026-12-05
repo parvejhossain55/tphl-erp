@@ -426,11 +426,15 @@
                 }
                 const specialVal = (emp.special_allowance !== null && emp.special_allowance !== undefined && emp.special_allowance !== '') ? parseFloat(emp.special_allowance) : (parseFloat(emp.configured_items && itemMap.special ? emp.configured_items[itemMap.special] : 0) || 0);
 
+                const hasSavedPayslip = parseInt(emp.saved_payslip_id, 10) > 0;
+                tr.dataset.hasSavedPayslip = hasSavedPayslip ? '1' : '0';
                 const mealCount = parseFloat(emp.meal_count !== undefined && emp.meal_count !== null ? emp.meal_count : (emp.tipsoi_present || 0));
                 const unpaidAbsentsDays = parseFloat(emp.late_unpaid_absent_days !== undefined && emp.late_unpaid_absent_days !== null ? emp.late_unpaid_absent_days : (emp.absent_days || 0));
                 const advanceSalary = parseFloat(emp.advance_salary || 0);
                 const subsidizedLunch = parseFloat(emp.subsidized_lunch || 0);
-                const unpaidAbsentAmount = (emp.unpaid_absent_amount !== undefined && emp.unpaid_absent_amount !== null && parseFloat(emp.unpaid_absent_amount) > 0) ? parseFloat(emp.unpaid_absent_amount) : (unpaidAbsentsDays * daily);
+                const unpaidAbsentAmount = (hasSavedPayslip && emp.unpaid_absent_amount !== undefined && emp.unpaid_absent_amount !== null && emp.unpaid_absent_amount !== '')
+                    ? parseFloat(emp.unpaid_absent_amount)
+                    : ((emp.unpaid_absent_amount !== undefined && emp.unpaid_absent_amount !== null && parseFloat(emp.unpaid_absent_amount) > 0) ? parseFloat(emp.unpaid_absent_amount) : (unpaidAbsentsDays * daily));
                 const effDays = Math.max(0, Math.round((serviceDays - unpaidAbsentsDays) * 100) / 100);
                 const effDaysDisp = Number.isInteger(effDays) ? String(effDays) : effDays.toFixed(2);
 
@@ -529,9 +533,11 @@
             const mealCount = parseFloat(row.querySelector('.in-mealcount').value) || 0;
             const currentSubLunch = row.querySelector('.in-sublunch');
             
+            const isSavedWorkspaceRow = row.dataset.hasSavedPayslip === '1';
+
             if (!isInitial) {
                 // User interacted
-            } else if (!currentSubLunch.value || currentSubLunch.value === "0.00" || currentSubLunch.value === "0") {
+            } else if (!isSavedWorkspaceRow && (!currentSubLunch.value || currentSubLunch.value === "0.00" || currentSubLunch.value === "0")) {
                 if (mealCount > 0 && perMeal > 0) {
                     currentSubLunch.value = (mealCount * perMeal).toFixed(2);
                 }
@@ -541,7 +547,7 @@
             const currentUnpaid = row.querySelector('.in-unpaid');
             if (!isInitial) {
                 // User interacted
-            } else if (!currentUnpaid.value || currentUnpaid.value === "0.00" || currentUnpaid.value === "0") {
+            } else if (!isSavedWorkspaceRow && (!currentUnpaid.value || currentUnpaid.value === "0.00" || currentUnpaid.value === "0")) {
                 if (absentDays > 0 && daily > 0) {
                     currentUnpaid.value = (absentDays * daily).toFixed(2);
                 }
