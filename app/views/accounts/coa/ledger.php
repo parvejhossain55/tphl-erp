@@ -92,13 +92,23 @@ $isNormalDebit = $ledgerData['is_normal_debit'] ?? true;
                     <select name="party_id" class="form-select form-select-sm select2-party">
                         <option value="">-- All Vendors & Sub-Ledgers --</option>
                         <?php 
-                        $vendorParties = array_filter($parties ?? [], function($p) { return ($p['party_type'] ?? '') === 'vendor'; });
-                        $clientParties = array_filter($parties ?? [], function($p) { return ($p['party_type'] ?? '') === 'client'; });
-                        $otherParties  = array_filter($parties ?? [], function($p) { return !in_array(($p['party_type'] ?? ''), ['vendor', 'client']); });
+                        $vendorParties       = array_filter($parties ?? [], function($p) { return ($p['party_type'] ?? '') === 'vendor'; });
+                        $officeVendorParties = array_filter($parties ?? [], function($p) { return ($p['party_type'] ?? '') === 'office_vendor'; });
+                        $clientParties       = array_filter($parties ?? [], function($p) { return ($p['party_type'] ?? '') === 'client'; });
+                        $otherParties        = array_filter($parties ?? [], function($p) { return !in_array(($p['party_type'] ?? ''), ['vendor', 'office_vendor', 'client']); });
                         ?>
                         <?php if (!empty($vendorParties)): ?>
                             <optgroup label="🏢 Vendors (ভেন্ডরসমূহ)">
                                 <?php foreach ($vendorParties as $pty): ?>
+                                    <option value="<?= $pty['party_id'] ?>" <?= ($partyId == $pty['party_id']) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($pty['party_name']) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </optgroup>
+                        <?php endif; ?>
+                        <?php if (!empty($officeVendorParties)): ?>
+                            <optgroup label="🏪 Office Procurement Vendors">
+                                <?php foreach ($officeVendorParties as $pty): ?>
                                     <option value="<?= $pty['party_id'] ?>" <?= ($partyId == $pty['party_id']) ? 'selected' : '' ?>>
                                         <?= htmlspecialchars($pty['party_name']) ?>
                                     </option>

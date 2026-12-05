@@ -25,8 +25,11 @@ $isRevision = (!empty($existingOpo) && ($existingOpo['status'] ?? '') === 'revis
             </h4>
         </div>
         <div class="d-flex flex-wrap gap-2 mt-2 mt-md-0">
-            <a href="<?= $GLOBALS['base_url'] ?>/con-vendor-create" target="_blank" class="btn btn-outline-success btn-sm fw-semibold shadow-sm">
-                <i class="fa-solid fa-user-plus me-1"></i> Vendor Not Listed? Enroll New Vendor
+            <button type="button" class="btn btn-outline-success btn-sm fw-semibold shadow-sm" onclick="openQuickAddOfficeVendorModal(null)">
+                <i class="fa-solid fa-store me-1"></i> + Add New Office Vendor
+            </button>
+            <a href="<?= $GLOBALS['base_url'] ?>/office-procurement/vendors" target="_blank" class="btn btn-outline-primary btn-sm fw-semibold shadow-sm">
+                <i class="fa-solid fa-list me-1"></i> Office Vendor List
             </a>
             <?php if (!empty($existingOpo)): ?>
                 <a href="<?= $GLOBALS['base_url'] ?>/office-procurement/order/<?= (int)$existingOpo['id'] ?>" class="btn btn-info btn-sm text-white fw-semibold shadow-sm">
@@ -107,19 +110,19 @@ $isRevision = (!empty($existingOpo) && ($existingOpo['status'] ?? '') === 'revis
         </div>
     </div>
 
-    <!-- Vendor Enrollment Guidance -->
+    <!-- Office Vendor Guidance -->
     <div class="alert alert-info-transparent border border-info-subtle fs-12 py-2 px-3 mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
         <div>
             <i class="fa-solid fa-circle-info text-info me-1.5"></i>
-            Add quotations from multiple active vendors below and select the winning vendor. If a vendor is not in the list, enroll and approve them first via <strong>Vendor Enrollment</strong>, then refresh this page.
+            Add quotations from multiple active <strong>Office Procurement Vendors</strong> below and select the winning vendor. Vendor not listed? Click <strong>+ Quick Add Vendor</strong> to add instantly (no approval wait).
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a href="<?= $GLOBALS['base_url'] ?>/vendor-enrollment-requests?tab=pending" target="_blank" class="btn btn-outline-info btn-sm fw-semibold">
-                <i class="fa-solid fa-clock-rotate-left me-1"></i> Vendor Enrollment Status
+            <a href="<?= $GLOBALS['base_url'] ?>/office-procurement/vendors" target="_blank" class="btn btn-outline-info btn-sm fw-semibold">
+                <i class="fa-solid fa-store me-1"></i> Manage Office Vendors
             </a>
-            <a href="<?= $GLOBALS['base_url'] ?>/con-vendor-create" target="_blank" class="btn btn-outline-success btn-sm fw-semibold">
-                <i class="fa-solid fa-user-plus me-1"></i> + Vendor Enrollment
-            </a>
+            <button type="button" class="btn btn-outline-success btn-sm fw-semibold" onclick="openQuickAddOfficeVendorModal(null)">
+                <i class="fa-solid fa-plus me-1"></i> + Quick Add Vendor
+            </button>
             <button type="button" class="btn btn-primary btn-sm fw-semibold" onclick="addCstVendorRow()">
                 <i class="fa-solid fa-plus me-1"></i> Add Vendor Row
             </button>
@@ -179,9 +182,9 @@ $isRevision = (!empty($existingOpo) && ($existingOpo['status'] ?? '') === 'revis
                                                 <?php endforeach; ?>
                                             </select>
                                         </div>
-                                        <a href="<?= $GLOBALS['base_url'] ?>/con-vendor-create" target="_blank" class="btn btn-sm btn-outline-success btn-icon flex-shrink-0" title="Vendor Not Found? Enroll New Vendor">
-                                            <i class="fa-solid fa-user-plus"></i>
-                                        </a>
+                                        <button type="button" class="btn btn-sm btn-outline-success btn-icon flex-shrink-0" title="Vendor Not Found? Quick Add Office Vendor" onclick="openQuickAddOfficeVendorModal(this)">
+                                            <i class="fa-solid fa-plus"></i>
+                                        </button>
                                     </div>
                                 </td>
                                 <td>
@@ -254,9 +257,9 @@ $isRevision = (!empty($existingOpo) && ($existingOpo['status'] ?? '') === 'revis
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <a href="<?= $GLOBALS['base_url'] ?>/con-vendor-create" target="_blank" class="btn btn-sm btn-outline-success btn-icon flex-shrink-0" title="Vendor Not Found? Enroll New Vendor">
-                    <i class="fa-solid fa-user-plus"></i>
-                </a>
+                <button type="button" class="btn btn-sm btn-outline-success btn-icon flex-shrink-0" title="Vendor Not Found? Quick Add Office Vendor" onclick="openQuickAddOfficeVendorModal(this)">
+                    <i class="fa-solid fa-plus"></i>
+                </button>
             </div>
         </td>
         <td>
@@ -283,6 +286,176 @@ $isRevision = (!empty($existingOpo) && ($existingOpo['status'] ?? '') === 'revis
         </td>
     </tr>
 </template>
+
+<!-- Quick Add Office Vendor Modal (Instant Active, AJAX) -->
+<div class="modal fade" id="quickAddOfficeVendorModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-success text-white py-2.5">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="fa-solid fa-store me-1.5"></i> Quick Add Office Procurement Vendor
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="quickAddOfficeVendorForm">
+                <input type="hidden" name="ajax" value="1">
+                <div class="modal-body p-3">
+                    <div id="quickVendorAlert" class="alert alert-danger py-2 px-3 fs-12 d-none mb-3"></div>
+                    <div class="row g-2.5">
+                        <div class="col-12">
+                            <label class="form-label fw-semibold fs-12 mb-1">Business / Shop / Vendor Name <span class="text-danger">*</span></label>
+                            <input type="text" name="company_name" id="qvCompanyName" class="form-control form-control-sm" required placeholder="e.g., Star Tech & Engineering Ltd.">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold fs-12 mb-1">Phone Number <span class="text-danger">*</span></label>
+                            <input type="text" name="phone" id="qvPhone" class="form-control form-control-sm" required placeholder="e.g., 01711-000000">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold fs-12 mb-1">Contact Person <span class="text-muted fw-normal">(Optional)</span></label>
+                            <input type="text" name="contact_person" id="qvContactPerson" class="form-control form-control-sm" placeholder="e.g., Md. Karim">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold fs-12 mb-1">Email <span class="text-muted fw-normal">(Optional)</span></label>
+                            <input type="email" name="email" id="qvEmail" class="form-control form-control-sm" placeholder="vendor@example.com">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold fs-12 mb-1">Category <span class="text-muted fw-normal">(Optional)</span></label>
+                            <input type="text" name="category" id="qvCategory" class="form-control form-control-sm" placeholder="e.g., IT & Electronics">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold fs-12 mb-1">Address <span class="text-muted fw-normal">(Optional)</span></label>
+                            <input type="text" name="address" id="qvAddress" class="form-control form-control-sm" placeholder="Shop / Office location">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light py-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success btn-sm fw-bold px-3" id="qvSubmitBtn">
+                        <i class="fa-solid fa-check me-1"></i> Save &amp; Select Vendor
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+var quickVendorTargetSelect = null;
+
+function openQuickAddOfficeVendorModal(triggerBtn) {
+    quickVendorTargetSelect = null;
+    if (triggerBtn) {
+        var tr = triggerBtn.closest('tr');
+        if (tr) {
+            quickVendorTargetSelect = tr.querySelector('select.cst-vendor-select');
+        }
+    }
+    var form = document.getElementById('quickAddOfficeVendorForm');
+    if (form) form.reset();
+    var alertBox = document.getElementById('quickVendorAlert');
+    if (alertBox) {
+        alertBox.classList.add('d-none');
+        alertBox.textContent = '';
+    }
+    var modalEl = document.getElementById('quickAddOfficeVendorModal');
+    if (modalEl && typeof bootstrap !== 'undefined') {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        setTimeout(function() {
+            var inp = document.getElementById('qvCompanyName');
+            if (inp) inp.focus();
+        }, 250);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    var qvForm = document.getElementById('quickAddOfficeVendorForm');
+    if (qvForm) {
+        qvForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            var alertBox = document.getElementById('quickVendorAlert');
+            var btn = document.getElementById('qvSubmitBtn');
+            if (alertBox) alertBox.classList.add('d-none');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Saving...';
+            }
+
+            var fd = new FormData(qvForm);
+            fetch('<?= $GLOBALS['base_url'] ?>/office-procurement/vendors/store', {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: fd
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(res) {
+                if (!res || !res.success || !res.vendor) {
+                    if (alertBox) {
+                        alertBox.textContent = (res && res.message) ? res.message : 'Failed to save vendor.';
+                        alertBox.classList.remove('d-none');
+                    }
+                    return;
+                }
+
+                var v = res.vendor;
+                var label = v.display_name + (v.phone ? ' (' + v.phone + ')' : '');
+
+                // Append to all live row dropdowns
+                document.querySelectorAll('#cstRowsContainer select.cst-vendor-select').forEach(function(sel) {
+                    var opt = new Option(label, String(v.id), false, false);
+                    sel.appendChild(opt);
+                });
+
+                // Append to the row template for future rows
+                var tpl = document.getElementById('cstRowTemplate');
+                if (tpl && tpl.content) {
+                    var tplSel = tpl.content.querySelector('select.cst-vendor-select');
+                    if (tplSel) {
+                        var tplOpt = document.createElement('option');
+                        tplOpt.value = String(v.id);
+                        tplOpt.textContent = label;
+                        tplSel.appendChild(tplOpt);
+                    }
+                }
+
+                // Auto-select in targeted row (or first empty row)
+                var targetSel = quickVendorTargetSelect;
+                if (!targetSel) {
+                    var allSels = document.querySelectorAll('#cstRowsContainer select.cst-vendor-select');
+                    for (var i = 0; i < allSels.length; i++) {
+                        if (!allSels[i].value) {
+                            targetSel = allSels[i];
+                            break;
+                        }
+                    }
+                }
+                if (targetSel) {
+                    targetSel.value = String(v.id);
+                    if (typeof jQuery !== 'undefined') {
+                        jQuery(targetSel).val(String(v.id)).trigger('change');
+                    }
+                }
+
+                var modalEl = document.getElementById('quickAddOfficeVendorModal');
+                if (modalEl && typeof bootstrap !== 'undefined') {
+                    bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                }
+            })
+            .catch(function() {
+                if (alertBox) {
+                    alertBox.textContent = 'Network error while saving vendor. Please try again.';
+                    alertBox.classList.remove('d-none');
+                }
+            })
+            .finally(function() {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-check me-1"></i> Save &amp; Select Vendor';
+                }
+            });
+        });
+    }
+});
+</script>
 
 <script>
 var cstRowIndex = <?= count($rowsToRender) ?>;
