@@ -898,7 +898,7 @@ html.dark #section-collectors thead th.col-total {
                         <div class="col-xl-2 col-lg-2 col-md-3 col-sm-6">
                             <label class="form-label extra-small fw-bold text-muted mb-1 text-uppercase" style="font-size: 11px;">Verification</label>
                             <select name="verification_status" class="form-select form-select-sm">
-                                <option value="">All Status</option>
+                                <option value="">All Valid (Excl. Rejected)</option>
                                 <option value="verified" <?= $curVer === 'verified' ? 'selected' : '' ?>>Verified Only</option>
                                 <option value="pending" <?= $curVer === 'pending' ? 'selected' : '' ?>>Pending Verification</option>
                                 <option value="rejected" <?= $curVer === 'rejected' ? 'selected' : '' ?>>Rejected</option>
@@ -1193,6 +1193,7 @@ html.dark #section-collectors thead th.col-total {
                                     <th class="text-end col-settlement" style="min-width: 130px;">Advance EMI (BDT)</th>
                                     <th class="text-end col-booking" style="min-width: 120px;">Booking/Reg (BDT)</th>
                                     <th class="text-end col-penalty" style="min-width: 120px;">Penalty (BDT)</th>
+                                    <th class="text-end col-other" style="min-width: 120px;">Other (BDT)</th>
                                     <th class="text-end col-total" style="min-width: 140px;">Total Collected (BDT)</th>
                                     <th style="min-width: 140px;">% Share</th>
                                     <th class="text-center" style="width: 85px;">Action</th>
@@ -1204,7 +1205,7 @@ html.dark #section-collectors thead th.col-total {
                                 if (empty($portfolioList)): 
                                 ?>
                                     <tr>
-                                        <td colspan="13" class="text-center py-5 text-muted">
+                                        <td colspan="14" class="text-center py-5 text-muted">
                                             <i class="fa-solid fa-users-slash fa-2x mb-2 text-secondary opacity-50"></i>
                                             <div>No portfolio collection records found for the selected period &amp; filters.</div>
                                         </td>
@@ -1326,6 +1327,15 @@ html.dark #section-collectors thead th.col-total {
                                                 <span class="text-muted">-</span>
                                             <?php endif; ?>
                                         </td>
+                                        <!-- Other -->
+                                        <td class="text-end font-monospace text-secondary fw-semibold col-other">
+                                            <?php if (($row['other_amount'] ?? 0) > 0): ?>
+                                                <div>৳<?= number_format($row['other_amount'], 2) ?></div>
+                                                <small class="text-muted extra-small">(<?= $row['other_count'] ?? 0 ?> Trx)</small>
+                                            <?php else: ?>
+                                                <span class="text-muted">-</span>
+                                            <?php endif; ?>
+                                        </td>
                                         <!-- Total Amount -->
                                         <td class="text-end font-monospace fw-bold fs-13 col-total">
                                             ৳<?= number_format($row['total_amount'], 2) ?>
@@ -1378,6 +1388,9 @@ html.dark #section-collectors thead th.col-total {
                                         <td class="text-end font-monospace text-danger col-penalty">
                                             ৳<?= number_format($g['penalty_amount'] ?? 0, 2) ?>
                                         </td>
+                                        <td class="text-end font-monospace text-secondary col-other">
+                                            ৳<?= number_format($g['other_amount'] ?? 0, 2) ?>
+                                        </td>
                                         <td class="text-end font-monospace text-primary fs-14 col-total cs-total-badge">
                                             ৳<?= number_format($g['total_amount'], 2) ?>
                                         </td>
@@ -1412,7 +1425,9 @@ html.dark #section-collectors thead th.col-total {
                                     <th class="text-end col-dev-charge" style="min-width: 130px;">Dev Charge (BDT)</th>
                                     <th class="text-end col-emi" style="min-width: 130px;">Regular EMI (BDT)</th>
                                     <th class="text-end col-settlement" style="min-width: 130px;">Advance EMI (BDT)</th>
+                                    <th class="text-end col-booking" style="min-width: 120px;">Booking/Reg (BDT)</th>
                                     <th class="text-end col-penalty" style="min-width: 120px;">Penalty (BDT)</th>
+                                    <th class="text-end col-other" style="min-width: 120px;">Other (BDT)</th>
                                     <th class="text-end col-total" style="min-width: 140px;">Total Inflow (BDT)</th>
                                     <th style="min-width: 200px;">Voucher Entered In Software By</th>
                                     <th class="text-center" style="width: 85px;">Action</th>
@@ -1424,7 +1439,7 @@ html.dark #section-collectors thead th.col-total {
                                 if (empty($projectRows)): 
                                 ?>
                                     <tr>
-                                        <td colspan="12" class="text-center py-5 text-muted">
+                                        <td colspan="14" class="text-center py-5 text-muted">
                                             <i class="fa-solid fa-city fa-2x mb-2 text-secondary opacity-50"></i>
                                             <div>No project inflows recorded for this period.</div>
                                         </td>
@@ -1437,15 +1452,20 @@ html.dark #section-collectors thead th.col-total {
                                     $prjDevAmt   = 0;
                                     $prjEmiAmt   = 0;
                                     $prjAdvAmt   = 0;
+                                    $prjBookRegAmt = 0;
                                     $prjPenAmt   = 0;
+                                    $prjOtherAmt = 0;
                                     foreach ($projectRows as $pr):
-                                        $prjTotalTrx += $pr['total_count'];
-                                        $prjTotalAmt += $pr['total_amount'];
-                                        $prjLandAmt  += ($pr['land_share_amount'] ?? 0);
-                                        $prjDevAmt   += $pr['dev_charge_amount'];
-                                        $prjEmiAmt   += $pr['emi_amount'];
-                                        $prjAdvAmt   += ($pr['advance_emi_amount'] ?? 0);
-                                        $prjPenAmt   += ($pr['penalty_amount'] ?? 0);
+                                        $prBookReg = ($pr['booking_amount'] ?? 0) + ($pr['registration_amount'] ?? 0);
+                                        $prjTotalTrx   += $pr['total_count'];
+                                        $prjTotalAmt   += $pr['total_amount'];
+                                        $prjLandAmt    += ($pr['land_share_amount'] ?? 0);
+                                        $prjDevAmt     += $pr['dev_charge_amount'];
+                                        $prjEmiAmt     += $pr['emi_amount'];
+                                        $prjAdvAmt     += ($pr['advance_emi_amount'] ?? 0);
+                                        $prjBookRegAmt += $prBookReg;
+                                        $prjPenAmt     += ($pr['penalty_amount'] ?? 0);
+                                        $prjOtherAmt   += ($pr['other_amount'] ?? 0);
 
                                         $prjFilterUrl = '?' . http_build_query(array_merge($queryParams, [
                                             'project_id' => $pr['project_id'],
@@ -1493,8 +1513,14 @@ html.dark #section-collectors thead th.col-total {
                                         <td class="text-end font-monospace text-info fw-semibold col-settlement">
                                             <?= ($pr['advance_emi_amount'] ?? 0) > 0 ? '৳' . number_format($pr['advance_emi_amount'], 2) : '<span class="text-muted">-</span>' ?>
                                         </td>
+                                        <td class="text-end font-monospace col-booking">
+                                            <?= $prBookReg > 0 ? '<span class="text-purple fw-semibold" style="color: #9333ea;">৳' . number_format($prBookReg, 2) . '</span>' : '<span class="text-muted">-</span>' ?>
+                                        </td>
                                         <td class="text-end font-monospace text-danger fw-semibold col-penalty">
                                             <?= ($pr['penalty_amount'] ?? 0) > 0 ? '৳' . number_format($pr['penalty_amount'], 2) : '<span class="text-muted">-</span>' ?>
+                                        </td>
+                                        <td class="text-end font-monospace text-secondary fw-semibold col-other">
+                                            <?= ($pr['other_amount'] ?? 0) > 0 ? '৳' . number_format($pr['other_amount'], 2) : '<span class="text-muted">-</span>' ?>
                                         </td>
                                         <td class="text-end font-monospace fw-bold fs-13 col-total">
                                             ৳<?= number_format($pr['total_amount'], 2) ?>
@@ -1534,8 +1560,14 @@ html.dark #section-collectors thead th.col-total {
                                         <td class="text-end font-monospace text-info col-settlement">
                                             ৳<?= number_format($prjAdvAmt, 2) ?>
                                         </td>
+                                        <td class="text-end font-monospace text-purple col-booking" style="color: #9333ea;">
+                                            ৳<?= number_format($prjBookRegAmt, 2) ?>
+                                        </td>
                                         <td class="text-end font-monospace text-danger col-penalty">
                                             ৳<?= number_format($prjPenAmt, 2) ?>
+                                        </td>
+                                        <td class="text-end font-monospace text-secondary col-other">
+                                            ৳<?= number_format($prjOtherAmt, 2) ?>
                                         </td>
                                         <td class="text-end font-monospace text-primary fs-14 col-total cs-total-badge">
                                             ৳<?= number_format($prjTotalAmt, 2) ?>
@@ -1566,6 +1598,7 @@ html.dark #section-collectors thead th.col-total {
                                     <th class="text-end col-settlement" style="min-width: 130px;">Advance EMI (BDT)</th>
                                     <th class="text-end col-booking" style="min-width: 120px;">Booking/Reg (BDT)</th>
                                     <th class="text-end col-penalty" style="min-width: 120px;">Penalty (BDT)</th>
+                                    <th class="text-end col-other" style="min-width: 120px;">Other (BDT)</th>
                                     <th class="text-end col-total" style="min-width: 140px;">Total Collected (BDT)</th>
                                     <th style="min-width: 140px;">% Share</th>
                                     <th class="text-center" style="width: 85px;">Action</th>
@@ -1577,7 +1610,7 @@ html.dark #section-collectors thead th.col-total {
                                 if (empty($creatorList)): 
                                 ?>
                                     <tr>
-                                        <td colspan="13" class="text-center py-5 text-muted">
+                                        <td colspan="14" class="text-center py-5 text-muted">
                                             <i class="fa-solid fa-keyboard fa-2x mb-2 text-secondary opacity-50"></i>
                                             <div>No voucher creators found for this period.</div>
                                         </td>
@@ -1643,6 +1676,9 @@ html.dark #section-collectors thead th.col-total {
                                         <td class="text-end font-monospace text-danger fw-semibold col-penalty">
                                             <?= ($crow['penalty_amount'] ?? 0) > 0 ? '৳' . number_format($crow['penalty_amount'], 2) : '<span class="text-muted">-</span>' ?>
                                         </td>
+                                        <td class="text-end font-monospace text-secondary fw-semibold col-other">
+                                            <?= ($crow['other_amount'] ?? 0) > 0 ? '৳' . number_format($crow['other_amount'], 2) : '<span class="text-muted">-</span>' ?>
+                                        </td>
                                         <td class="text-end font-monospace fw-bold fs-13 col-total">
                                             ৳<?= number_format($crow['total_amount'], 2) ?>
                                         </td>
@@ -1691,6 +1727,9 @@ html.dark #section-collectors thead th.col-total {
                                         </td>
                                         <td class="text-end font-monospace text-danger col-penalty">
                                             ৳<?= number_format($cg['penalty_amount'] ?? 0, 2) ?>
+                                        </td>
+                                        <td class="text-end font-monospace text-secondary col-other">
+                                            ৳<?= number_format($cg['other_amount'] ?? 0, 2) ?>
                                         </td>
                                         <td class="text-end font-monospace text-primary fs-14 col-total cs-total-badge">
                                             ৳<?= number_format($cg['total_amount'], 2) ?>
