@@ -7,6 +7,10 @@ class AssetManagement
     public function __construct($db)
     {
         $this->db = $db;
+        if (file_exists(__DIR__ . '/OfficeProcurementVendor.php')) {
+            require_once __DIR__ . '/OfficeProcurementVendor.php';
+            new \OfficeProcurementVendor($db);
+        }
     }
 
     // =========================================================================
@@ -969,7 +973,7 @@ class AssetManagement
                        u_purchased.full_name AS purchased_by_name,
                        u_assign.full_name AS assigned_to_name,
                        cat.name AS category_name,
-                       COALESCE(NULLIF(TRIM(v.company_name), ''), NULLIF(TRIM(v.name), ''), NULLIF(TRIM(pea.vendor_name), '')) AS vendor_name,
+                       COALESCE(NULLIF(TRIM(v.company_name), ''), NULLIF(TRIM(v.contact_person), ''), NULLIF(TRIM(pea.vendor_name), '')) AS vendor_name,
                        pea.vendor_id,
   
   
@@ -994,7 +998,7 @@ class AssetManagement
                 FROM project_extra_assets pea
                 LEFT JOIN office_branches ob ON ob.id = pea.office_branch_id
                 LEFT JOIN office_procurement_categories cat ON cat.id = pea.item_category_id
-                LEFT JOIN vendors v ON v.id = pea.vendor_id
+                LEFT JOIN office_procurement_vendors v ON v.id = pea.vendor_id
                 LEFT JOIN projects p ON p.id = pea.project_id
                 LEFT JOIN users u_req ON u_req.id = pea.requested_by
                 LEFT JOIN employees e_req ON e_req.user_id = u_req.id
@@ -1066,7 +1070,7 @@ class AssetManagement
 
         if (!empty($filters['restrict_user'])) {
             $uId = (int)($filters['user_id'] ?? 0);
-            $sql .= " AND (pea.requested_by = {$uId} OR pea.reporting_user_id = {$uId} OR e_req.reporting_user_id = {$uId})";
+            $sql .= " AND (pea.requested_by = {$uId} OR pea.reporting_user_id = {$uId} OR e_req.reporting_user_id = {$uId} OR pea.assigned_cst_user_id = {$uId})";
         }
 
         if (!empty($filters['tab'])) {
@@ -1184,7 +1188,7 @@ class AssetManagement
                     u_purchased.full_name AS purchased_by_name,
                     u_assign.full_name AS assigned_to_name,
                     cat.name AS category_name,
-                    COALESCE(NULLIF(TRIM(v.company_name), ''), NULLIF(TRIM(v.name), ''), NULLIF(TRIM(pea.vendor_name), '')) AS vendor_name,
+                    COALESCE(NULLIF(TRIM(v.company_name), ''), NULLIF(TRIM(v.contact_person), ''), NULLIF(TRIM(pea.vendor_name), '')) AS vendor_name,
                     pea.vendor_id,
                     ar.id AS approval_request_id,
                     ar.op_head_status,
@@ -1207,7 +1211,7 @@ class AssetManagement
              FROM project_extra_assets pea
              LEFT JOIN office_branches ob ON ob.id = pea.office_branch_id
              LEFT JOIN office_procurement_categories cat ON cat.id = pea.item_category_id
-             LEFT JOIN vendors v ON v.id = pea.vendor_id
+             LEFT JOIN office_procurement_vendors v ON v.id = pea.vendor_id
              LEFT JOIN projects p ON p.id = pea.project_id
              LEFT JOIN users u_req ON u_req.id = pea.requested_by
              LEFT JOIN employees e_req ON e_req.user_id = u_req.id
@@ -1322,7 +1326,7 @@ class AssetManagement
         $vendorId = !empty($data['vendor_id']) ? (int)$data['vendor_id'] : null;
         $vendorName = !empty($data['vendor_name']) ? trim($data['vendor_name']) : null;
         if ($vendorId && empty($vendorName)) {
-            $vStmt = $this->db->prepare("SELECT COALESCE(NULLIF(TRIM(company_name), ''), name) AS display_name FROM vendors WHERE id = ?");
+            $vStmt = $this->db->prepare("SELECT COALESCE(NULLIF(TRIM(company_name), ''), contact_person) AS display_name FROM office_procurement_vendors WHERE id = ?");
             if ($vStmt) {
                 $vStmt->bind_param('i', $vendorId);
                 $vStmt->execute();
@@ -1414,7 +1418,7 @@ class AssetManagement
         if ($result && $step === 'purchase_head' && !empty($vendorId)) {
             $vId = (int)$vendorId;
             $vName = null;
-            $vStmt = $this->db->prepare("SELECT COALESCE(NULLIF(TRIM(company_name), ''), name) AS display_name FROM vendors WHERE id = ?");
+            $vStmt = $this->db->prepare("SELECT COALESCE(NULLIF(TRIM(company_name), ''), contact_person) AS display_name FROM office_procurement_vendors WHERE id = ?");
             if ($vStmt) {
                 $vStmt->bind_param('i', $vId);
                 $vStmt->execute();
@@ -1655,7 +1659,7 @@ class AssetManagement
                 $vendorPayableAccId = $autoPosting->getAccountIdByCode('2110');
                 $procurementOffice = !empty($req['asset_location']) ? $req['asset_location'] : null;
 
-                $partyType = !empty($req['vendor_id']) ? 'vendor' : 'employee';
+                $partyType = !empty($req['vendor_id']) ? 'office_vendor' : 'employee';
                 $partyId   = !empty($req['vendor_id']) ? (int)$req['vendor_id'] : ($req['assigned_to'] ?? $req['requested_by'] ?? 1);
 
                 $autoPosting->postAccrualEntry(

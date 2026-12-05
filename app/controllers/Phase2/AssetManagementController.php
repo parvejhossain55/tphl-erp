@@ -423,7 +423,7 @@ class AssetManagementController extends Controller
 
         if ($activeTab === 'my_requests') {
             $filters['created_by'] = $userId;
-        } elseif (!$isGlobalViewer && !in_array($activeTab, ['all_requests', 'pending_approval'])) {
+        } elseif (!$isGlobalViewer && !in_array($activeTab, ['all_requests', 'pending_approval', 'assigned_to_me'], true)) {
             $filters['restrict_user'] = true;
         }
 
@@ -441,7 +441,7 @@ class AssetManagementController extends Controller
         $pendingCount = 0;
         $pendingFilters = $filters;
         $pendingFilters['tab'] = 'pending_approval';
-        unset($pendingFilters['created_by']);
+        unset($pendingFilters['created_by'], $pendingFilters['restrict_user']);
         $pendingList = $this->model->getExtraPurchases($pendingFilters);
         $pendingCount = count($pendingList);
 
@@ -488,11 +488,13 @@ class AssetManagementController extends Controller
             $bankAccounts = $bRes->fetch_all(MYSQLI_ASSOC);
         }
 
-        $vendors = [];
-        $vRes = $this->db->query("SELECT id, COALESCE(NULLIF(TRIM(company_name), ''), name) AS name, company_name FROM vendors WHERE LOWER(status) = 'active' ORDER BY name ASC");
-        if ($vRes) {
-            $vendors = $vRes->fetch_all(MYSQLI_ASSOC);
+        require_once dirname(dirname(__DIR__)) . '/models/OfficeProcurementVendor.php';
+        $officeVendorModel = new \OfficeProcurementVendor($this->db);
+        $vendors = $officeVendorModel->getActiveVendors();
+        foreach ($vendors as &$vItem) {
+            $vItem['name'] = $vItem['display_name'];
         }
+        unset($vItem);
 
         $autoOpenRequest = null;
         $viewId = (int)($_GET['view'] ?? $_GET['id'] ?? 0);
@@ -733,11 +735,13 @@ class AssetManagementController extends Controller
             $bankAccounts = $bRes->fetch_all(MYSQLI_ASSOC);
         }
 
-        $vendors = [];
-        $vRes = $this->db->query("SELECT id, COALESCE(NULLIF(TRIM(company_name), ''), name) AS name, company_name FROM vendors WHERE LOWER(status) = 'active' ORDER BY name ASC");
-        if ($vRes) {
-            $vendors = $vRes->fetch_all(MYSQLI_ASSOC);
+        require_once dirname(dirname(__DIR__)) . '/models/OfficeProcurementVendor.php';
+        $officeVendorModel = new \OfficeProcurementVendor($this->db);
+        $vendors = $officeVendorModel->getActiveVendors();
+        foreach ($vendors as &$vItem) {
+            $vItem['name'] = $vItem['display_name'];
         }
+        unset($vItem);
 
         require_once dirname(dirname(__DIR__)) . '/models/OfficeProcurementOrder.php';
         $opoModel = new \OfficeProcurementOrder($this->db);
@@ -1166,7 +1170,7 @@ class AssetManagementController extends Controller
                             }
 
                             $procurementOffice = !empty($req['asset_location']) ? $req['asset_location'] : null;
-                            $partyType = !empty($req['vendor_id']) ? 'vendor' : 'employee';
+                            $partyType = !empty($req['vendor_id']) ? 'office_vendor' : 'employee';
                             $partyId   = !empty($req['vendor_id']) ? (int)$req['vendor_id'] : ($req['assigned_to'] ?? $req['requested_by']);
                             $autoPosting->postAccrualEntry(
                                 'asset_procurement',
@@ -1333,7 +1337,7 @@ class AssetManagementController extends Controller
                     $procurementOffice = !empty($req['asset_location']) ? $req['asset_location'] : null;
 
                     if ($req && $amountToPay > 0) {
-                        $partyType = !empty($req['vendor_id']) ? 'vendor' : 'employee';
+                        $partyType = !empty($req['vendor_id']) ? 'office_vendor' : 'employee';
                         $partyId   = !empty($req['vendor_id']) ? (int)$req['vendor_id'] : ($req['assigned_to'] ?? $req['requested_by'] ?? 1);
                         $autoPosting->postDisbursementEntry(
                             'asset_procurement',

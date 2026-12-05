@@ -33,7 +33,7 @@ function cprBuildUrl($base_url, $filters, $overrides = [], $path = '/central-pay
 $totalPoReqAmt = (float)($summary['total_po_req_amount'] ?? 0);
 $totalPaidAmt  = (float)($summary['total_paid_amount'] ?? 0);
 $totalDueAmt   = (float)($summary['total_due_amount'] ?? 0);
-$paidPct       = $totalPoReqAmt > 0 ? min(100, round(($totalPaidAmt / $totalPoReqAmt) * 100, 1)) : 0;
+$paidPct       = $totalPoReqAmt > 0 ? min(100, round(($totalPaidAmt / $totalPoReqAmt) * 100,1)) : 0;
 $moduleStats   = $summary['module_stats'] ?? [];
 
 $hasActiveFilters = !empty($filters['module'])

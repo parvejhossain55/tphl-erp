@@ -8,6 +8,8 @@ class OfficeProcurementOrder
     {
         $this->db = $db;
         $this->ensureSchema();
+        require_once __DIR__ . '/OfficeProcurementVendor.php';
+        new \OfficeProcurementVendor($db);
     }
 
     /**
@@ -298,17 +300,22 @@ class OfficeProcurementOrder
     }
 
     /**
-     * Get all active vendors for CST selection
+     * Get all active Office Procurement vendors for CST selection & OPO filter
      */
     public function getActiveVendors()
     {
         $res = @$this->db->query("
             SELECT id,
-                   COALESCE(NULLIF(TRIM(company_name), ''), name) AS display_name,
-                   company_name, name, phone, email
-            FROM vendors
-            WHERE LOWER(status) = 'active'
-            ORDER BY display_name ASC
+                   company_name AS display_name,
+                   company_name,
+                   contact_person,
+                   contact_person AS name,
+                   phone,
+                   email,
+                   category
+            FROM office_procurement_vendors
+            WHERE status = 'active'
+            ORDER BY company_name ASC
         ");
         return $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
     }
@@ -320,13 +327,13 @@ class OfficeProcurementOrder
     {
         $stmt = $this->db->prepare("
             SELECT q.*,
-                   COALESCE(NULLIF(TRIM(v.company_name), ''), v.name) AS vendor_name,
+                   COALESCE(NULLIF(TRIM(v.company_name), ''), v.contact_person) AS vendor_name,
                    v.company_name AS vendor_company_name,
                    v.phone AS vendor_phone,
                    v.email AS vendor_email,
                    u.full_name AS created_by_name
             FROM office_procurement_quotations q
-            LEFT JOIN vendors v ON v.id = q.vendor_id
+            LEFT JOIN office_procurement_vendors v ON v.id = q.vendor_id
             LEFT JOIN users u ON u.id = q.created_by
             WHERE q.extra_purchase_id = ?
             ORDER BY q.is_selected DESC, q.unit_price ASC, q.id ASC
@@ -425,9 +432,9 @@ class OfficeProcurementOrder
                 throw new \RuntimeException('Selected vendor must have a valid rate greater than 0.');
             }
 
-            // Look up selected vendor display name (company_name fallback name)
+            // Look up selected office vendor display name
             $vendorDisplayName = null;
-            $vStmt = $this->db->prepare("SELECT COALESCE(NULLIF(TRIM(company_name), ''), name) AS display_name FROM vendors WHERE id = ?");
+            $vStmt = $this->db->prepare("SELECT COALESCE(NULLIF(TRIM(company_name), ''), contact_person) AS display_name FROM office_procurement_vendors WHERE id = ?");
             if ($vStmt) {
                 $vStmt->bind_param('i', $selectedVendorId);
                 $vStmt->execute();
@@ -549,8 +556,8 @@ class OfficeProcurementOrder
                    pea.purchase_confirmed_by, pea.purchase_confirmed_at,
                    pea.asset_received_by, pea.asset_received_at, pea.asset_received_note,
                    pea.overall_status AS pr_overall_status, pea.workflow_stage,
-                   COALESCE(NULLIF(TRIM(v.company_name), ''), v.name) AS vendor_name,
-                   v.company_name AS vendor_company_name, v.name AS vendor_contact_name,
+                   COALESCE(NULLIF(TRIM(v.company_name), ''), v.contact_person, pea.vendor_name) AS vendor_name,
+                   v.company_name AS vendor_company_name, v.contact_person AS vendor_contact_name,
                    v.phone AS vendor_phone, v.email AS vendor_email, v.address AS vendor_address,
                    p.name AS project_name,
                    ob.name AS branch_name,
@@ -574,7 +581,7 @@ class OfficeProcurementOrder
                    u_ah.full_name AS accounts_head_by_name
             FROM office_procurement_orders opo
             JOIN project_extra_assets pea ON pea.id = opo.extra_purchase_id
-            LEFT JOIN vendors v ON v.id = opo.vendor_id
+            LEFT JOIN office_procurement_vendors v ON v.id = opo.vendor_id
             LEFT JOIN projects p ON p.id = pea.project_id
             LEFT JOIN office_branches ob ON ob.id = pea.office_branch_id
             LEFT JOIN office_procurement_categories cat ON cat.id = pea.item_category_id
@@ -626,7 +633,7 @@ class OfficeProcurementOrder
                    pea.requested_by, pea.assigned_cst_user_id, pea.payment_status, pea.paid_amount,
                    pea.mgmt_status, pea.overall_status AS pr_overall_status, pea.workflow_stage,
                    pea.assignee_payment_received_at, pea.purchase_confirmed_at, pea.asset_received_at,
-                   COALESCE(NULLIF(TRIM(v.company_name), ''), v.name) AS vendor_name,
+                   COALESCE(NULLIF(TRIM(v.company_name), ''), v.contact_person, pea.vendor_name) AS vendor_name,
                    COALESCE(ob.name, pea.asset_location, 'Head Office') AS location_name,
                    cat.name AS category_name,
                    u_req.full_name AS requested_by_name,
@@ -638,7 +645,7 @@ class OfficeProcurementOrder
                    ar.accounts_head_status
             FROM office_procurement_orders opo
             JOIN project_extra_assets pea ON pea.id = opo.extra_purchase_id
-            LEFT JOIN vendors v ON v.id = opo.vendor_id
+            LEFT JOIN office_procurement_vendors v ON v.id = opo.vendor_id
             LEFT JOIN office_branches ob ON ob.id = pea.office_branch_id
             LEFT JOIN office_procurement_categories cat ON cat.id = pea.item_category_id
             LEFT JOIN users u_req ON u_req.id = pea.requested_by
@@ -667,7 +674,7 @@ class OfficeProcurementOrder
 
         if (!empty($filters['search'])) {
             $s = '%' . trim($filters['search']) . '%';
-            $sql .= " AND (opo.opo_number LIKE ? OR opo.item_name LIKE ? OR v.company_name LIKE ? OR v.name LIKE ?)";
+            $sql .= " AND (opo.opo_number LIKE ? OR opo.item_name LIKE ? OR v.company_name LIKE ? OR v.contact_person LIKE ?)";
             $params = array_merge($params, [$s, $s, $s, $s]);
             $types .= 'ssss';
         }
@@ -984,7 +991,7 @@ class OfficeProcurementOrder
                 $narration = "Office Asset Servicing (PR-{$prId}): " . ($req['item_name'] ?? '');
             }
 
-            $partyType = !empty($req['vendor_id']) ? 'vendor' : 'employee';
+            $partyType = !empty($req['vendor_id']) ? 'office_vendor' : 'employee';
             $partyId   = !empty($req['vendor_id']) ? (int)$req['vendor_id'] : ($req['assigned_to'] ?? $req['requested_by'] ?? 1);
             $office    = !empty($req['branch_name']) ? $req['branch_name'] : (!empty($req['asset_location']) ? $req['asset_location'] : 'Head Office');
 

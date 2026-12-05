@@ -397,52 +397,37 @@
                 $sidebarPendingPOCostsCount += (int)($dhPocRes->fetch_assoc()['c'] ?? 0);
             }
 
-            // Pending Office Procurement Requests awaiting user/role action
-            $dhProcRes = $db->query("
-                SELECT COUNT(*) AS c 
-                FROM project_extra_assets pea 
-                JOIN employees e ON (e.user_id = pea.requested_by OR e.id = pea.requested_by) AND e.deleted_at IS NULL
-                WHERE pea.dept_head_status = 'pending' AND (pea.reporting_user_id = {$sidebarUserId} OR e.reporting_user_id = {$sidebarUserId})
-            ");
-            if ($dhProcRes) {
-                $sidebarPendingProcurementCount += (int)($dhProcRes->fetch_assoc()['c'] ?? 0);
-            }
-            if ($sidebarUserId === 242) {
-                $procRes = $db->query("SELECT COUNT(*) AS c FROM project_extra_assets WHERE dept_head_status IN ('approved', 'not_required') AND it_head_status = 'pending'");
-                if ($procRes) $sidebarPendingProcurementCount += (int)($procRes->fetch_assoc()['c'] ?? 0);
-            }
-            if (in_array($sidebarRoleId, [20, 32], true)) {
-                $procRes = $db->query("
-                    SELECT COUNT(*) AS c 
-                    FROM project_extra_assets pea 
-                    LEFT JOIN approval_requests ar ON (ar.source_table IN ('project_extra_assets', 'purchase_requests') AND ar.source_id = pea.id)
-                    WHERE (
-                        (pea.dept_head_status IN ('approved', 'not_required') AND pea.it_head_status IN ('approved', 'not_required') AND pea.operations_status = 'pending')
-                        OR
-                        (pea.qc_audit_status = 'approved' AND pea.mgmt_status = 'pending' AND (pea.total_price <= 10000.01 OR ar.op_head_status IS NULL OR ar.op_head_status != 'approved'))
-                    )
-                ");
-                if ($procRes) $sidebarPendingProcurementCount += (int)($procRes->fetch_assoc()['c'] ?? 0);
-            } elseif (in_array($sidebarRoleId, [17, 31])) {
-                $procRes = $db->query("SELECT COUNT(*) AS c FROM project_extra_assets WHERE operations_status = 'approved' AND purchase_head_status = 'pending'");
-                if ($procRes) $sidebarPendingProcurementCount += (int)($procRes->fetch_assoc()['c'] ?? 0);
-            } elseif (in_array($sidebarRoleId, [24, 25])) {
-                $procRes = $db->query("SELECT COUNT(*) AS c FROM project_extra_assets WHERE purchase_head_status = 'approved' AND qc_audit_status = 'pending'");
-                if ($procRes) $sidebarPendingProcurementCount += (int)($procRes->fetch_assoc()['c'] ?? 0);
-            } elseif (in_array($sidebarRoleId, [1, 3, 38])) {
-                $procRes = $db->query("
-                    SELECT COUNT(*) AS c 
-                    FROM project_extra_assets pea 
-                    LEFT JOIN approval_requests ar ON (ar.source_table IN ('project_extra_assets', 'purchase_requests') AND ar.source_id = pea.id)
-                    WHERE (
-                        (pea.qc_audit_status = 'approved' AND pea.mgmt_status = 'pending' AND (pea.total_price <= 10000.01 OR ar.op_head_status = 'approved'))
-                        OR (pea.dept_head_status = 'pending')
-                    )
-                ");
-                if ($procRes) $sidebarPendingProcurementCount += (int)($procRes->fetch_assoc()['c'] ?? 0);
-            } elseif (in_array($sidebarRoleId, [6, 30])) {
-                $procRes = $db->query("SELECT COUNT(*) AS c FROM project_extra_assets WHERE mgmt_status = 'approved' AND payment_status = 'unpaid'");
-                if ($procRes) $sidebarPendingProcurementCount += (int)($procRes->fetch_assoc()['c'] ?? 0);
+            // Pending Office Procurement Requests awaiting user/role action (exact match with Pending My Action tab)
+            if (file_exists(dirname(dirname(__DIR__)) . '/models/AssetManagement.php')) {
+                require_once dirname(dirname(__DIR__)) . '/models/AssetManagement.php';
+                $sbAssetModel     = new AssetManagement($db);
+                $sbRoleNameLower  = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+                $sbIsChiefOfficer = (in_array($sidebarRoleId, [33, 34, 35], true) || in_array($sbRoleNameLower, ['chief officer', 'management viewer', 'seal ceo'], true));
+                $sbIsSuperAdmin   = (in_array($sidebarRoleId, [1, 3, 38], true) || in_array($sbRoleNameLower, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($sbRoleNameLower, 'director') !== false || strpos($sbRoleNameLower, 'dceo') !== false) && !$sbIsChiefOfficer;
+                $sbIsOperations   = ($sbIsSuperAdmin || in_array($sidebarRoleId, [20, 32], true) || strpos($sbRoleNameLower, 'operation head') !== false || strpos($sbRoleNameLower, 'admin & operation') !== false) && !$sbIsChiefOfficer;
+                $sbIsOpHead       = (in_array($sidebarRoleId, [20, 32], true) || strpos($sbRoleNameLower, 'operation head') !== false || strpos($sbRoleNameLower, 'admin & operation') !== false) && !$sbIsChiefOfficer;
+                $sbIsPurchaseHead = ($sbIsSuperAdmin || in_array($sidebarRoleId, [17, 31], true)) && !$sbIsChiefOfficer;
+                $sbIsQcAudit      = ($sbIsSuperAdmin || in_array($sidebarRoleId, [24, 25], true)) && !$sbIsChiefOfficer;
+                $sbIsManagement   = $sbIsSuperAdmin && !$sbIsChiefOfficer;
+                $sbIsAccounts     = ($sbIsSuperAdmin || in_array($sidebarRoleId, [6, 30], true) || strpos($sbRoleNameLower, 'account') !== false) && !$sbIsChiefOfficer;
+                $sbIsGlobalViewer = in_array($sidebarRoleId, [1, 3, 38, 33, 34, 35, 6, 17, 20, 24, 25, 30, 31, 32], true);
+
+                if (!$sbIsChiefOfficer) {
+                    $sbPendingList = $sbAssetModel->getExtraPurchases([
+                        'tab'              => 'pending_approval',
+                        'user_id'          => $sidebarUserId,
+                        'role_id'          => $sidebarRoleId,
+                        'is_admin'         => $sbIsSuperAdmin,
+                        'is_global_viewer' => $sbIsGlobalViewer,
+                        'is_operations'    => $sbIsOperations,
+                        'is_op_head'       => $sbIsOpHead,
+                        'is_purchase_head' => $sbIsPurchaseHead,
+                        'is_qc_audit'      => $sbIsQcAudit,
+                        'is_management'    => $sbIsManagement,
+                        'is_accounts'      => $sbIsAccounts,
+                    ]);
+                    $sidebarPendingProcurementCount = count($sbPendingList);
+                }
             }
             // 1. Pending Purchase Requests awaiting role-specific action
             if (in_array($sidebarRoleId, [1, 3, 38])) {
@@ -4637,6 +4622,13 @@
                             <?php if ($sbOpoPending > 0): ?>
                                 <span class="badge bg-warning text-dark rounded-pill ms-auto me-2"><?= $sbOpoPending ?></span>
                             <?php endif; ?>
+                        </a>
+                    </li>
+                    <li class="slide <?= isActive('office-procurement-vendors', $current_route) ?>">
+                        <a href="<?= $base_url ?>/office-procurement/vendors"
+                            class="sidebar__menu-item <?= isActive('office-procurement-vendors', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-store"></i></div>
+                            <span class="sidebar__menu-label">Office Procurement Vendors</span>
                         </a>
                     </li>
                     <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [18, 16, 21])): ?>
