@@ -51,10 +51,12 @@ class EmployeeDashboardController extends Controller
             $stmt = $this->db->prepare("
                 SELECT e.*,
                        d.name AS department_name,
-                       des.name AS designation_name
+                       des.name AS designation_name,
+                       ob.name AS office_branch_name
                 FROM employees e
                 LEFT JOIN departments d    ON e.department_id  = d.id
                 LEFT JOIN designations des ON e.designation_id = des.id
+                LEFT JOIN office_branches ob ON e.office_branch_id = ob.id
                 WHERE e.id = ? LIMIT 1
             ");
             $stmt->bind_param("i", $employeeId);
@@ -383,10 +385,21 @@ class EmployeeDashboardController extends Controller
         }
         $profileCompletionPct = $totalCompletionFields > 0 ? round(($completedCount / $totalCompletionFields) * 100) : 0;
 
+        // Fetch active office branches for optional Office Branch selector in My Profile
+        $this->employeeModel->ensureOfficeBranchSchema();
+        $officeBranches = [];
+        $obRes = $this->db->query("SELECT id, name FROM office_branches WHERE status = 'active' ORDER BY id ASC");
+        if ($obRes) {
+            while ($obRow = $obRes->fetch_assoc()) {
+                $officeBranches[] = $obRow;
+            }
+        }
+
         $this->view('employee-modules/my-profile', [
             'current_route'         => 'my-profile',
             'page_title'            => 'My Profile',
             'employee'              => $employee,
+            'officeBranches'        => $officeBranches,
             'attendancePct'         => $attendancePct,
             'taskPct'               => $taskPct,
             'leavePct'              => $leavePct,
@@ -528,19 +541,50 @@ class EmployeeDashboardController extends Controller
         $experience       = trim($_POST['experience'] ?? '');
         $responsibilities = trim($_POST['responsibilities'] ?? '');
 
+        // Optional Office Branch update: only update if a valid active branch ID is provided
+        $newOfficeBranchId = null;
+        if (isset($_POST['office_branch_id']) && trim((string)$_POST['office_branch_id']) !== '') {
+            $candidateBranchId = (int)$_POST['office_branch_id'];
+            if ($candidateBranchId > 0) {
+                $bChk = $this->db->prepare("SELECT id FROM office_branches WHERE id = ? AND status = 'active' LIMIT 1");
+                if ($bChk) {
+                    $bChk->bind_param("i", $candidateBranchId);
+                    $bChk->execute();
+                    $bRow = $bChk->get_result()->fetch_assoc();
+                    $bChk->close();
+                    if ($bRow) {
+                        $newOfficeBranchId = $candidateBranchId;
+                    }
+                }
+            }
+        }
+
         if ($dob && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dob)) {
             $ts = strtotime($dob);
             $dob = $ts ? date('Y-m-d', $ts) : null;
         }
 
-        $stmt = $this->db->prepare("
-            UPDATE employees
-            SET father_name = ?, phone = ?, emergency_contact = ?, dob = ?, qualification = ?, address = ?, social_media1 = ?, nid = ?, experience = ?, responsibilities = ?
-            WHERE id = ?
-        ");
-        $stmt->bind_param("ssssssssssi", $fatherName, $phone, $emergencyContact, $dob, $qualification, $address, $socialMedia1, $nid, $experience, $responsibilities, $employeeId);
+        if ($newOfficeBranchId !== null) {
+            $stmt = $this->db->prepare("
+                UPDATE employees
+                SET father_name = ?, phone = ?, emergency_contact = ?, dob = ?, qualification = ?, address = ?, social_media1 = ?, nid = ?, experience = ?, responsibilities = ?, office_branch_id = ?
+                WHERE id = ?
+            ");
+            $stmt->bind_param("ssssssssssii", $fatherName, $phone, $emergencyContact, $dob, $qualification, $address, $socialMedia1, $nid, $experience, $responsibilities, $newOfficeBranchId, $employeeId);
+        } else {
+            $stmt = $this->db->prepare("
+                UPDATE employees
+                SET father_name = ?, phone = ?, emergency_contact = ?, dob = ?, qualification = ?, address = ?, social_media1 = ?, nid = ?, experience = ?, responsibilities = ?
+                WHERE id = ?
+            ");
+            $stmt->bind_param("ssssssssssi", $fatherName, $phone, $emergencyContact, $dob, $qualification, $address, $socialMedia1, $nid, $experience, $responsibilities, $employeeId);
+        }
         $ok = $stmt->execute();
         $stmt->close();
+
+        if ($ok && $newOfficeBranchId !== null) {
+            $_SESSION['user']['office_branch_id'] = $newOfficeBranchId;
+        }
 
         if ($ok) {
             echo json_encode([

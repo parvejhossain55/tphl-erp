@@ -208,6 +208,57 @@ $base_url = $GLOBALS['base_url'] ?? '';
                     </div>
                 <?php endif; ?>
             </div>
+
+            <?php if (!empty($branchBreakdown) && count($branchBreakdown) > 1): ?>
+                <div class="mt-2 d-flex align-items-center gap-2 flex-wrap small">
+                    <span class="text-muted fw-semibold"><i class="fa-solid fa-building-circle-check text-primary me-1"></i> Office-wise Count:</span>
+                    <?php foreach ($branchBreakdown as $bName => $bCnt): ?>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">
+                            <?= htmlspecialchars($bName) ?>: <strong><?= (int)$bCnt ?></strong>
+                        </span>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        <?php endif; ?>
+
+        <?php if (!empty($is_enrolled) && !empty($branches)): ?>
+            <!-- Today's Meal Office Switch Bar -->
+            <div class="mt-3 pt-3 border-top d-flex align-items-center justify-content-between flex-wrap gap-2 no-print">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="fw-semibold small" style="color: #0f766e;">
+                        <i class="fa-solid fa-building-user me-1"></i> Today's Lunch Office (<?= date('d M Y', strtotime($today)) ?>):
+                    </span>
+                    <?php if (!empty($isTodayVisiting)): ?>
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1">
+                            <i class="fa-solid fa-location-dot me-1"></i> Visiting: <?= htmlspecialchars($todayBranchName ?? '') ?> (Home: <?= htmlspecialchars($homeBranchName ?? '') ?>)
+                        </span>
+                    <?php else: ?>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                            <i class="fa-solid fa-house-user me-1"></i> <?= htmlspecialchars($todayBranchName ?? '') ?> (Home)
+                        </span>
+                    <?php endif; ?>
+                </div>
+
+                <?php if (!empty($can_toggle_meal)): ?>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <select id="pageTodayMealBranchSelect" class="form-select form-select-sm fw-semibold" style="min-width: 210px;">
+                            <?php foreach ($branches as $br): ?>
+                                <?php $brId = (int)$br['id']; ?>
+                                <option value="<?= $brId ?>" <?= ($brId === (int)($todayBranchId ?? 0)) ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($br['name']) ?><?= ($brId === (int)($homeBranchId ?? 0)) ? ' (Home)' : '' ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <button type="button" id="btnPageSwitchTodayBranch" class="btn btn-sm fw-semibold text-white" style="background-color: #0f766e; border-color: #0f766e;" onclick="switchPageTodayMealBranch()">
+                            <i class="fa-solid fa-right-left me-1"></i> Switch Today's Office
+                        </button>
+                    </div>
+                <?php else: ?>
+                    <span class="small text-muted">
+                        <i class="fa-regular fa-clock me-1"></i> Office switch locked after 11:00 AM cutoff
+                    </span>
+                <?php endif; ?>
+            </div>
         <?php endif; ?>
     </div>
 
@@ -365,6 +416,7 @@ $base_url = $GLOBALS['base_url'] ?? '';
                         <th style="width: 140px;">Date</th>
                         <th style="width: 110px;">Day</th>
                         <th style="width: 160px;">Meal Status</th>
+                        <th style="width: 170px;">Meal Office</th>
                         <th style="width: 120px;" class="text-end">Deduction (৳)</th>
                         <th>Attendance Context</th>
                         <th>Opt-Out / Note</th>
@@ -374,7 +426,7 @@ $base_url = $GLOBALS['base_url'] ?? '';
                 <tbody>
                     <?php if (empty($dates)): ?>
                         <tr>
-                            <td colspan="8" class="text-center py-4 text-muted">
+                            <td colspan="9" class="text-center py-4 text-muted">
                                 <i class="fa-solid fa-calendar-xmark fs-2 mb-2 d-block"></i>
                                 No date records found for this meal project.
                             </td>
@@ -446,6 +498,26 @@ $base_url = $GLOBALS['base_url'] ?? '';
                                         <?php endif; ?>
                                     <?php endif; ?>
                                 </td>
+                                <td>
+                                    <?php if ($isConsumed === 1): ?>
+                                        <?php
+                                        $recBranchId = (int)($rec['office_branch_id'] ?? ($homeBranchId ?? 0));
+                                        $recBranchName = !empty($rec['branch_name']) ? $rec['branch_name'] : ($homeBranchName ?? 'Office');
+                                        $isRecVisiting = (!empty($homeBranchId) && $recBranchId > 0 && $recBranchId !== (int)$homeBranchId);
+                                        ?>
+                                        <?php if ($isRecVisiting): ?>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1" title="Visiting meal (Home: <?= htmlspecialchars($homeBranchName ?? '') ?>)">
+                                                <i class="fa-solid fa-location-dot me-1"></i><?= htmlspecialchars($recBranchName) ?> <small>(Visiting)</small>
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="badge bg-light text-dark border px-2 py-1">
+                                                <i class="fa-solid fa-building text-muted me-1"></i><?= htmlspecialchars($recBranchName) ?>
+                                            </span>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <span class="text-muted small">—</span>
+                                    <?php endif; ?>
+                                </td>
                                 <td class="text-end fw-bold <?= ($isConsumed === 1) ? 'text-danger' : 'text-muted' ?>">
                                     <?php if ($isConsumed === 1): ?>
                                         ৳<?= number_format($stats['employee_rate'], 2) ?>
@@ -495,7 +567,7 @@ $base_url = $GLOBALS['base_url'] ?? '';
                 </tbody>
                 <tfoot style="background: var(--clr-bg-secondary, rgba(0,0,0,0.03));">
                     <tr class="fw-bold">
-                        <td colspan="3" class="text-end">Total Counted Meals:</td>
+                        <td colspan="4" class="text-end">Total Counted Meals:</td>
                         <td>
                             <span class="badge bg-success px-3 py-2 fs-6">
                                 <?= (int)$stats['total_consumed'] ?> Meals
@@ -548,6 +620,54 @@ function searchTable() {
     applyTableFilters();
 }
 
+function getMealTestQuerySuffix() {
+    const sp = new URLSearchParams(window.location.search);
+    return (sp.has('test_meal') || sp.has('preview_meal') || sp.has('test_modal')) ? '?test_meal=1' : '';
+}
+
+function switchPageTodayMealBranch() {
+    const sel = document.getElementById('pageTodayMealBranchSelect');
+    const btn = document.getElementById('btnPageSwitchTodayBranch');
+    if (!sel || !btn) return;
+    const branchId = parseInt(sel.value, 10) || 0;
+    if (!branchId) return;
+
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Updating...';
+
+    fetch('<?= $base_url ?>/api/employee/switch-today-branch' + getMealTestQuerySuffix(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ branch_id: branchId })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data && data.success) {
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Office Updated',
+                    text: data.message || 'Today\'s lunch office updated successfully.',
+                    timer: 1500,
+                    showConfirmButton: false
+                }).then(() => window.location.reload());
+            } else {
+                window.location.reload();
+            }
+        } else {
+            alert((data && data.message) ? data.message : 'Failed to switch today\'s office branch.');
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+        }
+    })
+    .catch(() => {
+        alert('Network error while switching office branch.');
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+    });
+}
+
 function togglePageMealService(action) {
     const btn = document.getElementById('btnPageToggleMeal');
     if (!btn) return;
@@ -560,7 +680,7 @@ function togglePageMealService(action) {
     btn.disabled = true;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Updating...';
 
-    fetch('<?= $base_url ?>/api/employee/toggle-all-time-meal', {
+    fetch('<?= $base_url ?>/api/employee/toggle-all-time-meal' + getMealTestQuerySuffix(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: action })

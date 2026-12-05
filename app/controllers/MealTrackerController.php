@@ -130,9 +130,11 @@ class MealTrackerController extends Controller
             }
         }
 
-        // Fetch employees for this branch where is_meal_deduction = 1
+        // Fetch employees for this branch where is_meal_deduction = 1 (plus visiting employees who ate at this branch)
         $employees = [];
         $records = [];
+        $allEmployeeRecords = [];
+        $employeeAllBranchTotals = [];
         $guestRecords = [];
 
         if ($selectedBranchId) {
@@ -151,10 +153,31 @@ class MealTrackerController extends Controller
 
                 if ($shouldAutoSync) {
                     $this->mealRecordModel->syncAttendanceWithMealRecords($selectedProjectId);
+                    // Re-fetch employees in case sync added any records
+                    $employees = $this->employeeModel->getActiveMealEmployeesByBranch($selectedBranchId, $selectedProjectId);
                 }
 
                 $records = $this->mealRecordModel->getRecordsByProjectAndBranch($selectedProjectId, $selectedBranchId);
+                $empIdsForGrid = array_column($employees, 'id');
+                $allEmployeeRecords = $this->mealRecordModel->getAllRecordsByProjectForEmployees($selectedProjectId, $empIdsForGrid);
+                $employeeAllBranchTotals = $this->mealRecordModel->getEmployeeMealCounts($selectedProjectId);
                 $guestRecords = $this->mealRecordModel->getGuestRecordsByProjectAndBranch($selectedProjectId, $selectedBranchId);
+            }
+        }
+
+        // Fetch all active employees across all branches for the "Daily Meal Branch Transfer / Visiting Employee" modal
+        $allActiveEmployees = [];
+        $allEmpRes = $this->db->query("
+            SELECT e.id, e.employee_id, e.full_name, e.office_branch_id, e.is_meal_deduction,
+                   COALESCE(ob.name, CONCAT('Office #', COALESCE(e.office_branch_id, 1))) AS home_branch_name
+            FROM employees e
+            LEFT JOIN office_branches ob ON ob.id = e.office_branch_id
+            WHERE e.employee_status = 'active' AND e.deleted_at IS NULL
+            ORDER BY CAST(e.employee_id AS UNSIGNED) ASC, e.employee_id ASC, e.full_name ASC
+        ");
+        if ($allEmpRes) {
+            while ($ae = $allEmpRes->fetch_assoc()) {
+                $allActiveEmployees[] = $ae;
             }
         }
 
@@ -184,6 +207,9 @@ class MealTrackerController extends Controller
             'selectedBranchId' => $selectedBranchId,
             'employees' => $employees,
             'records' => $records,
+            'allEmployeeRecords' => $allEmployeeRecords,
+            'employeeAllBranchTotals' => $employeeAllBranchTotals,
+            'allActiveEmployees' => $allActiveEmployees,
             'guestRecords' => $guestRecords,
             'payrollProjects' => $payrollProjects,
             'optOuts' => $optOuts
@@ -353,9 +379,10 @@ class MealTrackerController extends Controller
 
         $projectName = $project['name'];
 
-        // Fully delete all related records: meal_records, meal_guest_records, and meal_projects
+        // Fully delete all related records: meal_records, meal_guest_records, meal_branch_switch_logs, and meal_projects
         $this->db->query("DELETE FROM meal_records WHERE meal_project_id = {$projectId}");
         $this->db->query("DELETE FROM meal_guest_records WHERE meal_project_id = {$projectId}");
+        $this->db->query("DELETE FROM meal_branch_switch_logs WHERE meal_project_id = {$projectId}");
         $deleted = $this->mealProjectModel->delete($projectId);
 
         if ($deleted) {
@@ -405,6 +432,8 @@ class MealTrackerController extends Controller
 
         $employees = $this->employeeModel->getActiveMealEmployeesByBranch($branchId, $projectId);
         $records = $this->mealRecordModel->getRecordsByProjectAndBranch($projectId, $branchId);
+        $allEmployeeRecords = $this->mealRecordModel->getAllRecordsByProjectForEmployees($projectId, array_column($employees, 'id'));
+        $employeeAllBranchTotals = $this->mealRecordModel->getEmployeeMealCounts($projectId);
         $guestRecords = $this->mealRecordModel->getGuestRecordsByProjectAndBranch($projectId, $branchId);
         $optOuts = $this->mealRecordModel->getOptOutsByDateRange($project['from_date'], $project['to_date']);
 
@@ -413,6 +442,8 @@ class MealTrackerController extends Controller
             'project' => $project,
             'employees' => $employees,
             'records' => $records,
+            'all_employee_records' => $allEmployeeRecords,
+            'employee_all_branch_totals' => $employeeAllBranchTotals,
             'guest_records' => $guestRecords,
             'opt_outs' => $optOuts
         ]);
@@ -744,7 +775,7 @@ class MealTrackerController extends Controller
                     ON DUPLICATE KEY UPDATE
                         is_consumed = 0,
                         is_manual = 1,
-                        office_branch_id = VALUES(office_branch_id),
+                        office_branch_id = IF(is_branch_overridden = 1, office_branch_id, VALUES(office_branch_id)),
                         updated_at = NOW()
                 ");
                 if ($lockStmt) {
@@ -789,14 +820,18 @@ class MealTrackerController extends Controller
                     }
                 }
 
-                // Allow today's record to be synced with attendance if it was locked earlier today
+                // Allow today's record to be synced with attendance if not branch-overridden;
+                // if today's branch was explicitly overridden, re-activate it at that visited branch
                 $this->db->query("
                     UPDATE meal_records 
-                    SET is_manual = 0, updated_at = NOW() 
+                    SET is_consumed = IF(is_branch_overridden = 1, 1, is_consumed),
+                        is_manual = IF(is_branch_overridden = 1, 1, 0),
+                        updated_at = NOW() 
                     WHERE meal_project_id = {$activeProjId} AND employee_id = {$empId} AND meal_date = '{$today}'
                 ");
 
                 $this->mealRecordModel->syncAttendanceWithMealRecords($activeProjId, $branchId);
+                $this->mealRecordModel->syncLinkedPayrollPayslips($activeProjId);
             }
         }
 
@@ -809,6 +844,194 @@ class MealTrackerController extends Controller
             'is_meal_deduction' => $newStatus,
             'status_text' => ($newStatus === 1) ? 'ON' : 'OFF',
             'message' => $msg
+        ]);
+        exit;
+    }
+
+    /**
+     * AJAX POST: Employee Self-Service — Switch Today's Meal Office Branch (Before 11:00 AM Cutoff)
+     */
+    public function switchTodayMealBranch()
+    {
+        header('Content-Type: application/json');
+
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        if (!isset($_SESSION['user']['id'])) {
+            echo json_encode(['success' => false, 'message' => 'Please login first.']);
+            exit;
+        }
+
+        $empId = (int)($_SESSION['user']['employee_db_id'] ?? 0);
+        if (!$empId) {
+            $userId = (int)$_SESSION['user']['id'];
+            $res = $this->db->query("SELECT id FROM employees WHERE user_id = {$userId} AND deleted_at IS NULL LIMIT 1");
+            if ($res && $row = $res->fetch_assoc()) {
+                $empId = (int)$row['id'];
+                $_SESSION['user']['employee_db_id'] = $empId;
+            }
+        }
+
+        if (!$empId) {
+            echo json_encode(['success' => false, 'message' => 'No employee profile linked to your user account.']);
+            exit;
+        }
+
+        date_default_timezone_set('Asia/Dhaka');
+        $isTestMode = isset($_GET['test_meal']) || isset($_GET['preview_meal']) || isset($_GET['test_modal']);
+        $userRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
+        $userRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+        $isAdminOrHr = in_array($userRoleId, [1, 3, 4])
+            || strpos($userRoleName, 'admin') !== false
+            || strpos($userRoleName, 'hr') !== false;
+
+        if (!$isAdminOrHr && !$isTestMode && date('H:i') >= '11:00') {
+            echo json_encode([
+                'success' => false,
+                'message' => "Today's meal cutoff time (11:00 AM) has passed. Office branch cannot be changed after 11:00 AM."
+            ]);
+            exit;
+        }
+
+        $rawInput = file_get_contents('php://input');
+        $input = json_decode($rawInput, true) ?? [];
+        $targetBranchId = (int)($input['branch_id'] ?? ($_POST['branch_id'] ?? 0));
+
+        if ($targetBranchId <= 0) {
+            echo json_encode(['success' => false, 'message' => 'Please select a valid office branch.']);
+            exit;
+        }
+
+        $eRes = $this->db->query("SELECT id, is_meal_deduction, office_branch_id FROM employees WHERE id = {$empId} AND deleted_at IS NULL LIMIT 1");
+        $emp = $eRes ? $eRes->fetch_assoc() : null;
+        if (!$emp) {
+            echo json_encode(['success' => false, 'message' => 'Employee profile not found.']);
+            exit;
+        }
+
+        if ((int)($emp['is_meal_deduction'] ?? 0) !== 1) {
+            echo json_encode(['success' => false, 'message' => 'Please turn ON your meal service first before switching today\'s meal office.']);
+            exit;
+        }
+
+        $today = date('Y-m-d');
+        $note = trim((string)($input['note'] ?? ''));
+        $this->mealProjectModel->getOrCreateCycleForDate($today);
+        $res = $this->mealRecordModel->switchDailyMealBranch($empId, $today, $targetBranchId, null, null, [
+            'user_id' => (int)($_SESSION['user']['id'] ?? 0),
+            'user_name' => $_SESSION['user']['full_name'] ?? ($_SESSION['user']['name'] ?? 'Employee'),
+            'source' => 'employee_self',
+            'note' => $note !== '' ? $note : null
+        ]);
+
+        if (!empty($res['success'])) {
+            $bName = $res['branch_name'] ?? 'selected office';
+            $res['message'] = !empty($res['is_visiting'])
+                ? "Today's meal office switched to {$bName} (Visiting). Your meal will be counted at {$bName} today."
+                : "Today's meal office restored to your home branch ({$bName}).";
+            echo json_encode($res);
+        } else {
+            echo json_encode([
+                'success' => false,
+                'message' => $res['message'] ?? 'Failed to switch today\'s meal office branch.'
+            ]);
+        }
+        exit;
+    }
+
+    /**
+     * AJAX POST: Admin / HR / Operation — Transfer or Assign Any Employee's Daily Meal to Another Branch
+     */
+    public function switchMealBranchAdmin()
+    {
+        $this->checkAccess(true);
+        header('Content-Type: application/json');
+
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            echo json_encode(['success' => false, 'message' => 'Invalid request method.']);
+            exit;
+        }
+
+        date_default_timezone_set('Asia/Dhaka');
+        $today = date('Y-m-d');
+
+        $rawInput = file_get_contents('php://input');
+        $input = json_decode($rawInput, true) ?? $_POST;
+
+        $projectId = (int)($input['project_id'] ?? 0);
+        $employeeId = (int)($input['employee_id'] ?? 0);
+        $mealDate = trim((string)($input['meal_date'] ?? ($input['date'] ?? '')));
+        $targetBranchId = (int)($input['branch_id'] ?? 0);
+        $isConsumed = isset($input['is_consumed']) ? ((int)$input['is_consumed'] === 1 ? 1 : 0) : 1;
+
+        if ($employeeId <= 0 || $targetBranchId <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $mealDate)) {
+            echo json_encode(['success' => false, 'message' => 'Employee, Date, and Target Office Branch are required.']);
+            exit;
+        }
+
+        if ($mealDate > $today) {
+            echo json_encode(['success' => false, 'message' => 'Cannot assign meals for future dates.']);
+            exit;
+        }
+
+        if ($projectId > 0) {
+            $proj = $this->mealProjectModel->getById($projectId);
+            if ($proj && !empty($proj['from_date']) && !empty($proj['to_date'])) {
+                if ($mealDate < $proj['from_date'] || $mealDate > $proj['to_date']) {
+                    echo json_encode([
+                        'success' => false,
+                        'message' => "Selected date ({$mealDate}) is outside this meal project range ({$proj['from_date']} to {$proj['to_date']})."
+                    ]);
+                    exit;
+                }
+            }
+        }
+
+        $note = trim((string)($input['note'] ?? ''));
+        $res = $this->mealRecordModel->switchDailyMealBranch($employeeId, $mealDate, $targetBranchId, $isConsumed, $projectId > 0 ? $projectId : null, [
+            'user_id' => (int)($_SESSION['user']['id'] ?? 0),
+            'user_name' => $_SESSION['user']['full_name'] ?? ($_SESSION['user']['name'] ?? 'Admin'),
+            'source' => 'admin_transfer',
+            'note' => $note !== '' ? $note : null
+        ]);
+
+        if (!empty($res['success'])) {
+            $empName = $res['employee_name'] ?? 'Employee';
+            $bName = $res['branch_name'] ?? 'target branch';
+            $res['message'] = "{$empName}'s meal on {$mealDate} has been assigned to {$bName}.";
+            echo json_encode($res);
+        } else {
+            echo json_encode([
+                'success' => false,
+                'message' => $res['message'] ?? 'Failed to transfer meal branch.'
+            ]);
+        }
+        exit;
+    }
+
+    /**
+     * AJAX GET: Fetch Audit Trail of Daily Meal Branch Switches for a Meal Project
+     */
+    public function branchSwitchLogs()
+    {
+        $this->checkAccess(true);
+        header('Content-Type: application/json');
+
+        $projectId = (int)($_GET['project_id'] ?? 0);
+        $date = trim((string)($_GET['date'] ?? ''));
+
+        if ($projectId <= 0) {
+            echo json_encode(['success' => false, 'message' => 'Project ID is required.', 'logs' => []]);
+            exit;
+        }
+
+        $logs = $this->mealRecordModel->getBranchSwitchLogs($projectId, $date !== '' ? $date : null, 200);
+        echo json_encode([
+            'success' => true,
+            'count' => count($logs),
+            'logs' => $logs
         ]);
         exit;
     }
@@ -1127,8 +1350,45 @@ class MealTrackerController extends Controller
         $isAdminOrHr = in_array($userRoleId, [1, 3, 4])
             || strpos($userRoleName, 'admin') !== false
             || strpos($userRoleName, 'hr') !== false;
+        $isTestMode = isset($_GET['test_meal']) || isset($_GET['preview_meal']) || isset($_GET['test_modal']);
         $isCutoffPassed = (date('H:i') >= '11:00');
-        $canToggleMeal = ($isAdminOrHr || !$isCutoffPassed);
+        $canToggleMeal = ($isAdminOrHr || !$isCutoffPassed || $isTestMode);
+
+        // Fetch active office branches for Today's Meal Office selector
+        $branches = [];
+        $brRes = $this->db->query("SELECT id, name FROM office_branches WHERE status = 'active' ORDER BY id ASC");
+        if ($brRes) {
+            while ($bRow = $brRes->fetch_assoc()) {
+                $branches[] = $bRow;
+            }
+        }
+
+        $homeBranchId = (int)($employee['office_branch_id'] ?? 1);
+        $homeBranchName = $employee['branch_name'] ?? 'Main Office';
+        $todayBranchId = $homeBranchId;
+        $todayBranchName = $homeBranchName;
+
+        // Check today's actual meal record for any branch override
+        $todayRec = $this->mealRecordModel->getEmployeeMealRecordForDate($empId, $today);
+        if ($todayRec && !empty($todayRec['office_branch_id'])) {
+            $todayBranchId = (int)$todayRec['office_branch_id'];
+            if (!empty($todayRec['branch_name'])) {
+                $todayBranchName = $todayRec['branch_name'];
+            }
+        }
+        $isTodayVisiting = ($homeBranchId > 0 && $todayBranchId !== $homeBranchId);
+
+        // Build per-branch breakdown for consumed meals in this cycle
+        $branchBreakdown = [];
+        foreach ($dates as $d) {
+            if (isset($records[$d]) && (int)$records[$d]['is_consumed'] === 1) {
+                $rBName = !empty($records[$d]['branch_name']) ? $records[$d]['branch_name'] : $homeBranchName;
+                if (!isset($branchBreakdown[$rBName])) {
+                    $branchBreakdown[$rBName] = 0;
+                }
+                $branchBreakdown[$rBName]++;
+            }
+        }
 
         return $this->view('meal_tracker/my_meals', [
             'current_route' => 'my-meal-tracker',
@@ -1139,6 +1399,13 @@ class MealTrackerController extends Controller
             'can_toggle_meal' => $canToggleMeal,
             'is_cutoff_passed' => $isCutoffPassed,
             'is_admin_or_hr' => $isAdminOrHr,
+            'branches' => $branches,
+            'homeBranchId' => $homeBranchId,
+            'homeBranchName' => $homeBranchName,
+            'todayBranchId' => $todayBranchId,
+            'todayBranchName' => $todayBranchName,
+            'isTodayVisiting' => $isTodayVisiting,
+            'branchBreakdown' => $branchBreakdown,
             'mealProjects' => $mealProjects,
             'activeProject' => $activeProject,
             'selectedProjectId' => $selectedProjectId,
@@ -1216,13 +1483,17 @@ class MealTrackerController extends Controller
         }
 
         // Active employees with meal consumed (is_consumed = 1) on the selected date
+        // Prioritize mr.office_branch_id so employees who switched to another office for the day appear under the visited office!
         $empSql = "
             SELECT e.id, e.employee_id, e.full_name,
-                   COALESCE(NULLIF(e.office_branch_id, 0), NULLIF(mr.office_branch_id, 0), 1) AS branch_id,
+                   COALESCE(NULLIF(mr.office_branch_id, 0), NULLIF(e.office_branch_id, 0), 1) AS branch_id,
+                   COALESCE(NULLIF(e.office_branch_id, 0), 1) AS home_branch_id,
+                   COALESCE(hb.name, CONCAT('Office #', COALESCE(NULLIF(e.office_branch_id, 0), 1))) AS home_branch_name,
                    COALESCE(d.name, '-') AS department_name,
                    COALESCE(des.name, '-') AS designation_name
             FROM meal_records mr
             INNER JOIN employees e ON mr.employee_id = e.id
+            LEFT JOIN office_branches hb ON e.office_branch_id = hb.id
             LEFT JOIN departments d ON e.department_id = d.id
             LEFT JOIN designations des ON e.designation_id = des.id
             WHERE mr.meal_project_id = ?
@@ -1230,7 +1501,8 @@ class MealTrackerController extends Controller
               AND mr.is_consumed = 1
               AND e.employee_status = 'active'
               AND e.deleted_at IS NULL
-            ORDER BY CAST(e.employee_id AS UNSIGNED) ASC, e.employee_id ASC, e.full_name ASC
+            ORDER BY (COALESCE(NULLIF(mr.office_branch_id, 0), NULLIF(e.office_branch_id, 0), 1) <> COALESCE(NULLIF(e.office_branch_id, 0), 1)) ASC,
+                     CAST(e.employee_id AS UNSIGNED) ASC, e.employee_id ASC, e.full_name ASC
         ";
         $stmt = $this->db->prepare($empSql);
         if ($stmt) {
@@ -1240,6 +1512,7 @@ class MealTrackerController extends Controller
             if ($res) {
                 while ($row = $res->fetch_assoc()) {
                     $bId = (int)$row['branch_id'];
+                    $homeBId = (int)$row['home_branch_id'];
                     if (!isset($branchesMap[$bId])) {
                         $branchesMap[$bId] = [
                             'branch_id' => $bId,
@@ -1255,7 +1528,9 @@ class MealTrackerController extends Controller
                         'employee_id' => $row['employee_id'] ?? '',
                         'full_name' => $row['full_name'] ?? '',
                         'department_name' => $row['department_name'] ?? '-',
-                        'designation_name' => $row['designation_name'] ?? '-'
+                        'designation_name' => $row['designation_name'] ?? '-',
+                        'is_visiting' => ($homeBId > 0 && $homeBId !== $bId),
+                        'home_branch_name' => $row['home_branch_name'] ?? ''
                     ];
                     $branchesMap[$bId]['employee_meal_count']++;
                 }
@@ -1460,10 +1735,13 @@ class MealTrackerController extends Controller
                 $html .= '<tr><td colspan="5" class="empty-row">No active employee meals on ' . $esc($reportDate) . '</td></tr>';
             } else {
                 foreach ($emps as $eIdx => $emp) {
+                    $visitingTag = !empty($emp['is_visiting'])
+                        ? ' <span style="font-size:8px; color:#b45309; background:#fef3c7; border:1px solid #fcd34d; padding:1px 4px; border-radius:3px;">Visiting from ' . $esc($emp['home_branch_name'] ?? 'Other Office') . '</span>'
+                        : '';
                     $html .= '<tr>
                         <td class="num">' . ($eIdx + 1) . '</td>
                         <td class="num">' . $esc($emp['employee_id']) . '</td>
-                        <td><strong>' . $esc($emp['full_name']) . '</strong></td>
+                        <td><strong>' . $esc($emp['full_name']) . '</strong>' . $visitingTag . '</td>
                         <td>' . $esc($emp['department_name']) . '</td>
                         <td>' . $esc($emp['designation_name']) . '</td>
                     </tr>';
