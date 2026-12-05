@@ -118,16 +118,23 @@ class OfficeProcurementOrder
         ];
 
         $existing = [];
+        $existingTypes = [];
         $res = @$this->db->query("SHOW COLUMNS FROM `project_extra_assets`");
         if ($res) {
             while ($r = $res->fetch_assoc()) {
                 $existing[$r['Field']] = true;
+                $existingTypes[$r['Field']] = (string)($r['Type'] ?? '');
             }
         }
         foreach ($peaCols as $col => $def) {
             if (!isset($existing[$col])) {
                 @$this->db->query("ALTER TABLE `project_extra_assets` ADD COLUMN `{$col}` {$def}");
             }
+        }
+
+        // Ensure overall_status supports 'process_on_purchase' and 'received' (not restricted by legacy ENUM)
+        if (isset($existingTypes['overall_status']) && stripos($existingTypes['overall_status'], 'enum(') !== false) {
+            @$this->db->query("ALTER TABLE `project_extra_assets` MODIFY COLUMN `overall_status` VARCHAR(50) NULL DEFAULT 'pending'");
         }
     }
 
