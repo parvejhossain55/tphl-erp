@@ -6,6 +6,10 @@ class Report extends Model
     public function __construct($db = null)
     {
         parent::__construct($db);
+        if ($this->db && file_exists(__DIR__ . '/OfficeProcurementVendor.php')) {
+            require_once __DIR__ . '/OfficeProcurementVendor.php';
+            new \OfficeProcurementVendor($this->db);
+        }
     }
 
     /**
@@ -479,13 +483,14 @@ class Report extends Model
                 c.root_type,
                 jd.party_type,
                 jd.party_id,
-                COALESCE(NULLIF(TRIM(v.company_name), ''), v.name, u.full_name, l.full_name, 'General / Direct Entry') as party_name,
+                COALESCE(NULLIF(TRIM(v.company_name), ''), v.name, NULLIF(TRIM(ov.company_name), ''), ov.contact_person, u.full_name, l.full_name, 'General / Direct Entry') as party_name,
                 COALESCE(SUM(jd.debit), 0) as total_debit,
                 COALESCE(SUM(jd.credit), 0) as total_credit
             FROM journal_details jd
             INNER JOIN journals j ON jd.journal_id = j.id
             INNER JOIN chart_of_accounts c ON jd.account_id = c.id
             LEFT JOIN vendors v ON (jd.party_type = 'vendor' AND jd.party_id = v.id)
+            LEFT JOIN office_procurement_vendors ov ON (jd.party_type = 'office_vendor' AND jd.party_id = ov.id)
             LEFT JOIN users u ON (jd.party_id = u.id)
             LEFT JOIN leads l ON (jd.party_type = 'client' AND jd.party_id = l.id)
             $where
@@ -534,7 +539,7 @@ class Report extends Model
                 c.account_name,
                 jd.party_type,
                 jd.party_id,
-                COALESCE(NULLIF(TRIM(v.company_name), ''), v.name, u.full_name, 'General Accounts Payable') as party_name,
+                COALESCE(NULLIF(TRIM(v.company_name), ''), v.name, NULLIF(TRIM(ov.company_name), ''), ov.contact_person, u.full_name, 'General Accounts Payable') as party_name,
                 j.date as journal_date,
                 DATEDIFF('" . $this->db->real_escape_string($asOfDate) . "', j.date) as age_days,
                 COALESCE(SUM(jd.credit), 0) - COALESCE(SUM(jd.debit), 0) as net_payable
@@ -542,6 +547,7 @@ class Report extends Model
             INNER JOIN journals j ON jd.journal_id = j.id
             INNER JOIN chart_of_accounts c ON jd.account_id = c.id
             LEFT JOIN vendors v ON (jd.party_type = 'vendor' AND jd.party_id = v.id)
+            LEFT JOIN office_procurement_vendors ov ON (jd.party_type = 'office_vendor' AND jd.party_id = ov.id)
             LEFT JOIN users u ON (jd.party_id = u.id)
             $where
             GROUP BY c.id, c.account_code, c.account_name, jd.party_type, jd.party_id, party_name, j.date
