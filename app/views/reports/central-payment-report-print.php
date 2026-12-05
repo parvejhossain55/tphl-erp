@@ -9,6 +9,8 @@ $rows                 = $rows ?? [];
 $summary              = $summary ?? [];
 $filters              = $filters ?? [];
 $selectedModuleLabel  = $selectedModuleLabel ?? null;
+$selectedModules      = $selectedModules ?? [];
+$modulesList          = $modulesList ?? [];
 $selectedProjectName  = $selectedProjectName ?? null;
 $selectedVendorName   = $selectedVendorName ?? null;
 $printedBy            = $printedBy ?? 'System User';
@@ -410,6 +412,57 @@ if ($startRaw !== '' || $endRaw !== '') $subtitleParts[] = $dateBasisLabel . ': 
             <span class="s-item">Total Paid: <strong><?= cprPrintMoney($totalPaidAmt) ?></strong></span>
             <span class="s-item">Partial Due: <strong><?= cprPrintMoney($totalDueAmt) ?></strong></span>
         </div>
+
+        <?php
+        $printModStats = $summary['module_stats'] ?? [];
+        $printModKeys  = !empty($selectedModules) ? $selectedModules : array_keys($printModStats);
+        if (count($printModKeys) > 1):
+        ?>
+            <table class="data-table" style="margin-bottom: 10px;">
+                <thead>
+                    <tr>
+                        <th style="width: 32%;">Selected Payment Module (<?= htmlspecialchars($dateBasisLabel . ': ' . $dateRangeLabel) ?>)</th>
+                        <th class="text-center" style="width: 11%;">Payments</th>
+                        <th class="text-center" style="width: 12%;">Records</th>
+                        <th class="text-right" style="width: 15%;">PO / Req Amt (&#2547;)</th>
+                        <th class="text-right" style="width: 15%;">Total Paid (&#2547;)</th>
+                        <th class="text-right" style="width: 15%;">Remaining Due (&#2547;)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($printModKeys as $pmk): ?>
+                        <?php
+                        $pmSt = $printModStats[$pmk] ?? [
+                            'label'         => $modulesList[$pmk]['label'] ?? $pmk,
+                            'count'         => 0,
+                            'docs'          => 0,
+                            'po_req_amount' => 0.0,
+                            'paid'          => 0.0,
+                            'due'           => 0.0,
+                        ];
+                        ?>
+                        <tr>
+                            <td class="fw-bold"><?= htmlspecialchars($pmSt['label']) ?></td>
+                            <td class="text-center num"><?= number_format((int)$pmSt['count']) ?></td>
+                            <td class="text-center num"><?= number_format((int)$pmSt['docs']) ?></td>
+                            <td class="text-right num"><?= cprPrintMoney($pmSt['po_req_amount']) ?></td>
+                            <td class="text-right num fw-bold"><?= cprPrintMoney($pmSt['paid']) ?></td>
+                            <td class="text-right num"><?= cprPrintMoney($pmSt['due']) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td>COMBINED TOTAL (<?= count($printModKeys) ?> Modules)</td>
+                        <td class="text-center num"><?= number_format($totalPayments) ?></td>
+                        <td class="text-center num"><?= number_format($totalDocs) ?></td>
+                        <td class="text-right num"><?= cprPrintMoney($totalPoReqAmt) ?></td>
+                        <td class="text-right num"><?= cprPrintMoney($totalPaidAmt) ?></td>
+                        <td class="text-right num"><?= cprPrintMoney($totalDueAmt) ?></td>
+                    </tr>
+                </tfoot>
+            </table>
+        <?php endif; ?>
 
         <!-- Full-Width 10-Column Table -->
         <table class="data-table">

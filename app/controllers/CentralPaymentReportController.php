@@ -50,8 +50,13 @@ class CentralPaymentReportController extends Controller
             return $ts ? date('Y-m-d', $ts) : '';
         };
 
+        $selectedModules = $this->reportModel->normalizeSelectedModules([
+            'modules' => $_GET['modules'] ?? null,
+            'module'  => $_GET['module'] ?? null,
+        ]);
+
         return [
-            'module'         => trim($_GET['module'] ?? ''),
+            'modules'        => $selectedModules,
             'project_id'     => trim($_GET['project_id'] ?? ''),
             'vendor_id'      => trim($_GET['vendor_id'] ?? ''),
             'payment_status' => trim($_GET['payment_status'] ?? ''),
@@ -165,8 +170,15 @@ class CentralPaymentReportController extends Controller
         $printedSummary = $this->reportModel->computeSummary($rows);
         $modulesList    = $this->reportModel->getModulesList();
 
-        $selectedModuleLabel = (!empty($filters['module']) && isset($modulesList[$filters['module']]))
-            ? $modulesList[$filters['module']]['label']
+        $selectedModuleKeys   = $filters['modules'] ?? [];
+        $selectedModuleLabels = [];
+        foreach ($selectedModuleKeys as $mKey) {
+            if (isset($modulesList[$mKey])) {
+                $selectedModuleLabels[] = $modulesList[$mKey]['label'];
+            }
+        }
+        $selectedModuleLabel = !empty($selectedModuleLabels)
+            ? implode(', ', $selectedModuleLabels)
             : null;
 
         if ($filters['project_id'] === 'none') {
@@ -191,6 +203,8 @@ class CentralPaymentReportController extends Controller
             'summary'              => $printedSummary,
             'filters'              => $filters,
             'selectedModuleLabel'  => $selectedModuleLabel,
+            'selectedModules'      => $selectedModuleKeys,
+            'modulesList'          => $modulesList,
             'selectedProjectName'  => $selectedProjectName,
             'selectedVendorName'   => $selectedVendorName,
             'printedBy'            => $printedBy,
@@ -213,9 +227,23 @@ class CentralPaymentReportController extends Controller
     {
         $this->checkAccess();
 
-        $filters = $this->extractFilters();
-        $rows    = $this->reportModel->getAllFilteredRows($filters);
-        $summary = $this->reportModel->computeSummary($rows);
+        $filters     = $this->extractFilters();
+        $rows        = $this->reportModel->getAllFilteredRows($filters);
+        $summary     = $this->reportModel->computeSummary($rows);
+        $modulesList = $this->reportModel->getModulesList();
+
+        $selectedModuleKeys = $filters['modules'] ?? [];
+        $selLabels = [];
+        foreach ($selectedModuleKeys as $mk) {
+            if (isset($modulesList[$mk])) {
+                $selLabels[] = $modulesList[$mk]['label'];
+            }
+        }
+        $moduleHeaderTxt = !empty($selLabels) ? implode(', ', $selLabels) : 'All Payment Modules';
+        $dateBasisTxt    = (($filters['date_type'] ?? 'payment_date') === 'request_date') ? 'PO/Request Date' : 'Payment Date';
+        $dateRangeTxt    = (!empty($filters['start_date']) || !empty($filters['end_date']))
+            ? trim(($filters['start_date'] ?: 'Start') . ' to ' . ($filters['end_date'] ?: 'Present'))
+            : 'All Dates';
 
         $filename = 'Central_Payment_Report_' . date('Y-m-d_His') . '.xls';
         header('Content-Type: application/vnd.ms-excel; charset=utf-8');
@@ -225,7 +253,7 @@ class CentralPaymentReportController extends Controller
 
         echo "\xEF\xBB\xBF";
         echo '<table border="1" style="border-collapse:collapse; font-family:Arial,sans-serif; font-size:12px;">';
-        echo '<tr><th colspan="13" style="background:#1e293b; color:#ffffff; font-size:15px; padding:10px; text-align:left;">Central Payment Report (All Payment Modules) — Generated ' . date('d M Y h:i A') . '</th></tr>';
+        echo '<tr><th colspan="13" style="background:#1e293b; color:#ffffff; font-size:15px; padding:10px; text-align:left;">Central Payment Report (' . htmlspecialchars($moduleHeaderTxt) . ') — ' . htmlspecialchars($dateBasisTxt . ': ' . $dateRangeTxt) . ' — Generated ' . date('d M Y h:i A') . '</th></tr>';
         echo '<tr style="background:#e2e8f0; font-weight:bold;">
                 <th>SL</th>
                 <th>Module</th>
@@ -277,6 +305,47 @@ class CentralPaymentReportController extends Controller
                 <td style="text-align:right;">' . number_format($summary['total_paid_amount'], 2) . '</td>
                 <td colspan="2">Partial Due Total: ' . number_format($summary['total_due_amount'], 2) . '</td>
               </tr>';
+
+        // Per-module summary breakdown when multiple modules are selected or present
+        $breakdownKeys = !empty($selectedModuleKeys) ? $selectedModuleKeys : array_keys($summary['module_stats'] ?? []);
+        if (count($breakdownKeys) > 1) {
+            echo '<tr><td colspan="13" style="border:none; height:12px;"></td></tr>';
+            echo '<tr><th colspan="13" style="background:#334155; color:#ffffff; text-align:left; padding:6px;">Module-wise Summary (' . htmlspecialchars($dateBasisTxt . ': ' . $dateRangeTxt) . ')</th></tr>';
+            echo '<tr style="background:#e2e8f0; font-weight:bold;">
+                    <th colspan="5">Payment Module</th>
+                    <th colspan="2" style="text-align:center;">Payments</th>
+                    <th colspan="2" style="text-align:center;">Unique Records</th>
+                    <th style="text-align:right;">PO / Req Amount (BDT)</th>
+                    <th style="text-align:right;">Total Paid (BDT)</th>
+                    <th colspan="2" style="text-align:right;">Remaining Due (BDT)</th>
+                  </tr>';
+            foreach ($breakdownKeys as $bk) {
+                $st = $summary['module_stats'][$bk] ?? [
+                    'label'         => $modulesList[$bk]['label'] ?? $bk,
+                    'count'         => 0,
+                    'docs'          => 0,
+                    'po_req_amount' => 0.0,
+                    'paid'          => 0.0,
+                    'due'           => 0.0,
+                ];
+                echo '<tr>
+                        <td colspan="5">' . htmlspecialchars($st['label']) . '</td>
+                        <td colspan="2" style="text-align:center;">' . number_format((int)$st['count']) . '</td>
+                        <td colspan="2" style="text-align:center;">' . number_format((int)$st['docs']) . '</td>
+                        <td style="text-align:right;">' . number_format((float)$st['po_req_amount'], 2) . '</td>
+                        <td style="text-align:right; font-weight:bold;">' . number_format((float)$st['paid'], 2) . '</td>
+                        <td colspan="2" style="text-align:right;">' . number_format((float)$st['due'], 2) . '</td>
+                      </tr>';
+            }
+            echo '<tr style="background:#f1f5f9; font-weight:bold;">
+                    <td colspan="5" style="text-align:right;">COMBINED TOTAL</td>
+                    <td colspan="2" style="text-align:center;">' . number_format($summary['total_payments']) . '</td>
+                    <td colspan="2" style="text-align:center;">' . number_format($summary['total_docs']) . '</td>
+                    <td style="text-align:right;">' . number_format($summary['total_po_req_amount'], 2) . '</td>
+                    <td style="text-align:right;">' . number_format($summary['total_paid_amount'], 2) . '</td>
+                    <td colspan="2" style="text-align:right;">' . number_format($summary['total_due_amount'], 2) . '</td>
+                  </tr>';
+        }
         echo '</table>';
         exit;
     }

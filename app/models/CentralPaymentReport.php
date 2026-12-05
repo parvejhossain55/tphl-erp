@@ -88,11 +88,50 @@ class CentralPaymentReport extends Model
     }
 
     /**
-     * Fetch and normalize all paid rows matching filters across all payment modules.
+     * Normalize selected payment modules from either `modules` (array/CSV) or legacy `module` (string/CSV).
+     * Returns an array of valid module keys; empty array means "All Modules".
+     */
+    public function normalizeSelectedModules(array $filters = []): array
+    {
+        $validKeys = array_keys($this->getModulesList());
+        $rawList   = [];
+
+        if (isset($filters['modules'])) {
+            if (is_array($filters['modules'])) {
+                $rawList = $filters['modules'];
+            } elseif (is_string($filters['modules']) && trim($filters['modules']) !== '') {
+                $rawList = explode(',', $filters['modules']);
+            }
+        }
+
+        if (empty($rawList) && isset($filters['module'])) {
+            if (is_array($filters['module'])) {
+                $rawList = $filters['module'];
+            } elseif (is_string($filters['module']) && trim($filters['module']) !== '') {
+                $rawList = explode(',', $filters['module']);
+            }
+        }
+
+        $selected = [];
+        foreach ($rawList as $item) {
+            $k = trim((string)$item);
+            if ($k !== '' && in_array($k, $validKeys, true) && !in_array($k, $selected, true)) {
+                $selected[] = $k;
+            }
+        }
+
+        return $selected;
+    }
+
+    /**
+     * Fetch and normalize all paid rows matching filters across selected (or all) payment modules.
      */
     public function getAllFilteredRows(array $filters = []): array
     {
-        $targetModule  = trim($filters['module'] ?? '');
+        $selectedModules = $this->normalizeSelectedModules($filters);
+        $includeModule   = function (string $key) use ($selectedModules): bool {
+            return empty($selectedModules) || in_array($key, $selectedModules, true);
+        };
         $projectFilter = trim($filters['project_id'] ?? '');
         $vendorId      = (!empty($filters['vendor_id']) && is_numeric($filters['vendor_id'])) ? (int)$filters['vendor_id'] : 0;
         $dateType      = trim($filters['date_type'] ?? 'payment_date');
@@ -139,7 +178,7 @@ class CentralPaymentReport extends Model
         // ---------------------------------------------------------------------
         // 1. VENDOR PAYMENT (Approved POs — identical logic to Purchase to Payment Report)
         // ---------------------------------------------------------------------
-        if (($targetModule === '' || $targetModule === 'vendor_payment') && $this->tableExists('con_financial_transactions')) {
+        if ($includeModule('vendor_payment') && $this->tableExists('con_financial_transactions')) {
             $dateCond = $buildDateCond('cft.transaction_date', 'COALESCE(po.order_date, DATE(po.created_at), DATE(pr.created_at))');
             $projCond = $buildProjectCond('COALESCE(pr.project_id, vpr.project_id, cft.project_id)');
             $vndCond  = $vendorId > 0 ? " AND (vpr.vendor_id = {$vendorId} OR po.vendor_id = {$vendorId})" : '';
@@ -212,7 +251,7 @@ class CentralPaymentReport extends Model
         // ---------------------------------------------------------------------
         // 2. OFFICE PROCUREMENT (project_extra_assets + office_procurement_orders -> OPO)
         // ---------------------------------------------------------------------
-        if (($targetModule === '' || $targetModule === 'office_procurement') && $this->tableExists('project_extra_assets')) {
+        if ($includeModule('office_procurement') && $this->tableExists('project_extra_assets')) {
             $hasOpoTable = $this->tableExists('office_procurement_orders');
             $opoJoin = $hasOpoTable
                 ? "LEFT JOIN office_procurement_orders opo ON opo.id = pea.opo_id"
@@ -276,7 +315,7 @@ class CentralPaymentReport extends Model
             // -----------------------------------------------------------------
             // 3. CONTRACTOR BILLS (per payment in con_financial_transactions)
             // -----------------------------------------------------------------
-            if (($targetModule === '' || $targetModule === 'contractor_bill') && $this->tableExists('contractor_bill_requests') && $this->tableExists('con_financial_transactions')) {
+            if ($includeModule('contractor_bill') && $this->tableExists('contractor_bill_requests') && $this->tableExists('con_financial_transactions')) {
                 $dateCond = $buildDateCond('cft.transaction_date', 'COALESCE(cbr.bill_date, DATE(cbr.created_at))');
                 $projCond = $buildProjectCond('COALESCE(cbr.project_id, cft.project_id)');
 
@@ -328,7 +367,7 @@ class CentralPaymentReport extends Model
             // -----------------------------------------------------------------
             // 4. SE LABOR BILLS (per payment in con_labor_payment_logs)
             // -----------------------------------------------------------------
-            if (($targetModule === '' || $targetModule === 'labor_requisition') && $this->tableExists('con_labor_requisitions') && $this->tableExists('con_labor_payment_logs')) {
+            if ($includeModule('labor_requisition') && $this->tableExists('con_labor_requisitions') && $this->tableExists('con_labor_payment_logs')) {
                 $dateCond = $buildDateCond('COALESCE(cpl.payment_date, cpl.created_at)', 'COALESCE(clr.requisition_date, DATE(clr.created_at))');
                 $projCond = $buildProjectCond('clr.project_id');
 
@@ -376,7 +415,7 @@ class CentralPaymentReport extends Model
             // -----------------------------------------------------------------
             // 5. PROJECT OTHER COSTS
             // -----------------------------------------------------------------
-            if (($targetModule === '' || $targetModule === 'project_other_cost') && $this->tableExists('project_other_costs')) {
+            if ($includeModule('project_other_cost') && $this->tableExists('project_other_costs')) {
                 $dateCond = $buildDateCond('COALESCE(poc.payment_at, poc.updated_at)', 'DATE(poc.created_at)');
                 $projCond = $buildProjectCond('poc.project_id');
 
@@ -418,7 +457,7 @@ class CentralPaymentReport extends Model
             // -----------------------------------------------------------------
             // 6. FUND REQUISITIONS
             // -----------------------------------------------------------------
-            if (($targetModule === '' || $targetModule === 'fund_requisition') && $this->tableExists('fund_requisitions')) {
+            if ($includeModule('fund_requisition') && $this->tableExists('fund_requisitions')) {
                 $dateCond = $buildDateCond('COALESCE(fr.paid_at, fr.updated_at)', 'DATE(fr.created_at)');
                 $projCond = $buildProjectCond('fr.project_id');
 
@@ -460,7 +499,7 @@ class CentralPaymentReport extends Model
             // -----------------------------------------------------------------
             // 7. LAND FUND REQUISITIONS
             // -----------------------------------------------------------------
-            if (($targetModule === '' || $targetModule === 'land_fund_requisition') && $this->tableExists('land_fund_requisitions')) {
+            if ($includeModule('land_fund_requisition') && $this->tableExists('land_fund_requisitions')) {
                 $dateCond = $buildDateCond('COALESCE(lfr.accounts_paid_at, lfr.updated_at)', 'DATE(lfr.created_at)');
                 $projCond = $buildProjectCond('la.project_id');
 
@@ -503,7 +542,7 @@ class CentralPaymentReport extends Model
             // -----------------------------------------------------------------
             // 8. CASHOUT REQUESTS (per payment in cashout_payments)
             // -----------------------------------------------------------------
-            if (($targetModule === '' || $targetModule === 'cashout_request') && $this->tableExists('cashout_payments')) {
+            if ($includeModule('cashout_request') && $this->tableExists('cashout_payments')) {
                 $dateCond = $buildDateCond('COALESCE(cp.payment_date, cp.created_at)', 'DATE(COALESCE(cr.created_at, cp.created_at))');
                 $projCond = $buildProjectCond('cr.project_id');
 
@@ -551,7 +590,7 @@ class CentralPaymentReport extends Model
             // -----------------------------------------------------------------
             // 9. OPERATIONAL FUNDS (con_financial_transactions)
             // -----------------------------------------------------------------
-            if (($targetModule === '' || $targetModule === 'operational_fund') && $this->tableExists('con_financial_transactions') && $this->tableExists('operational_fund_requests')) {
+            if ($includeModule('operational_fund') && $this->tableExists('con_financial_transactions') && $this->tableExists('operational_fund_requests')) {
                 $dateCond = $buildDateCond('cft.transaction_date', 'DATE(COALESCE(ofr.created_at, cft.created_at))');
                 $projCond = $buildProjectCond('COALESCE(ofr.project_id, cft.project_id)');
 
@@ -600,7 +639,7 @@ class CentralPaymentReport extends Model
             // -----------------------------------------------------------------
             // 10. SALES INCENTIVE PAYMENTS
             // -----------------------------------------------------------------
-            if (($targetModule === '' || $targetModule === 'sales_incentive') && $this->tableExists('project_incentive_payments')) {
+            if ($includeModule('sales_incentive') && $this->tableExists('project_incentive_payments')) {
                 $dateCond = $buildDateCond('COALESCE(pip.payment_date, pip.created_at)', 'DATE(COALESCE(pic.created_at, pip.created_at))');
                 $projCond = $buildProjectCond('pic.project_id');
 
@@ -713,14 +752,16 @@ class CentralPaymentReport extends Model
      */
     public function computeSummary(array $rows): array
     {
-        $totalPayments    = count($rows);
-        $totalPaid        = 0.0;
-        $totalPoReqAmt    = 0.0;
-        $totalDue         = 0.0;
-        $fullyPaidDocs    = 0;
+        $totalPayments     = count($rows);
+        $totalPaid         = 0.0;
+        $totalPoReqAmt     = 0.0;
+        $totalDue          = 0.0;
+        $fullyPaidDocs     = 0;
         $partiallyPaidDocs = 0;
-        $seenDocs         = [];
-        $moduleStats      = [];
+        $seenDocs          = [];
+        $seenModuleDocs    = [];
+        $moduleStats       = [];
+        $modulesCatalog    = $this->getModulesList();
 
         foreach ($rows as $r) {
             $paidAmt = (float)($r['paid_amount'] ?? 0);
@@ -728,25 +769,61 @@ class CentralPaymentReport extends Model
             $dueAmt  = (float)($r['remaining_due'] ?? 0);
             $docKey  = (string)($r['source_doc_key'] ?? '');
             $mKey    = (string)($r['module_key'] ?? 'other');
-            $mLabel  = (string)($r['module_label'] ?? $mKey);
+            $mLabel  = (string)($modulesCatalog[$mKey]['label'] ?? ($r['module_label'] ?? $mKey));
+            $isFull  = !empty($r['is_fully_paid']);
 
             $totalPaid += $paidAmt;
 
             if (!isset($moduleStats[$mKey])) {
-                $moduleStats[$mKey] = ['label' => $mLabel, 'count' => 0, 'paid' => 0.0];
+                $moduleStats[$mKey] = [
+                    'label'               => $mLabel,
+                    'short'               => $modulesCatalog[$mKey]['short'] ?? $mLabel,
+                    'count'               => 0,
+                    'docs'                => 0,
+                    'po_req_amount'       => 0.0,
+                    'paid'                => 0.0,
+                    'due'                 => 0.0,
+                    'fully_paid_docs'     => 0,
+                    'partially_paid_docs' => 0,
+                ];
             }
             $moduleStats[$mKey]['count']++;
             $moduleStats[$mKey]['paid'] += $paidAmt;
+
+            if ($docKey !== '' && !isset($seenModuleDocs[$mKey][$docKey])) {
+                $seenModuleDocs[$mKey][$docKey] = true;
+                $moduleStats[$mKey]['docs']++;
+                $moduleStats[$mKey]['po_req_amount'] += $reqAmt;
+                $moduleStats[$mKey]['due']           += $dueAmt;
+                if ($isFull) {
+                    $moduleStats[$mKey]['fully_paid_docs']++;
+                } else {
+                    $moduleStats[$mKey]['partially_paid_docs']++;
+                }
+            }
 
             if ($docKey !== '' && !isset($seenDocs[$docKey])) {
                 $seenDocs[$docKey] = true;
                 $totalPoReqAmt += $reqAmt;
                 $totalDue      += $dueAmt;
-                if (!empty($r['is_fully_paid'])) {
+                if ($isFull) {
                     $fullyPaidDocs++;
                 } else {
                     $partiallyPaidDocs++;
                 }
+            }
+        }
+
+        // Order module_stats consistently by catalog order
+        $orderedModuleStats = [];
+        foreach ($modulesCatalog as $k => $meta) {
+            if (isset($moduleStats[$k])) {
+                $orderedModuleStats[$k] = $moduleStats[$k];
+            }
+        }
+        foreach ($moduleStats as $k => $st) {
+            if (!isset($orderedModuleStats[$k])) {
+                $orderedModuleStats[$k] = $st;
             }
         }
 
@@ -758,7 +835,7 @@ class CentralPaymentReport extends Model
             'total_due_amount'    => $totalDue,
             'fully_paid_docs'     => $fullyPaidDocs,
             'partially_paid_docs' => $partiallyPaidDocs,
-            'module_stats'        => $moduleStats,
+            'module_stats'        => $orderedModuleStats,
         ];
     }
 

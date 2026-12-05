@@ -535,20 +535,119 @@ $curStepTitle = $stepTitles[$approvalStep] ?? 'Step Approval';
             </div>
             <?php endif; ?>
 
-            <!-- 4. Confirm Purchase & Add to Asset Tracker Card -->
-            <?php if ($canConfirmPurchase): ?>
+            <!-- 4. OPO Post-Disbursement Handover Cards (Direct on PR View Page) -->
+            <?php
+            $vPrId       = (int)($req['id'] ?? 0);
+            $vUid        = (int)($_SESSION['user']['id'] ?? 0);
+            $vRoleId     = (int)($_SESSION['user']['role_id'] ?? 0);
+            $vIsAdmin    = in_array($vRoleId, [1, 3, 38], true) && empty($isChiefOfficer);
+            $vIsAssignee = ((int)($req['assigned_cst_user_id'] ?? 0) === $vUid);
+            $vIsReqOwner = ((int)($req['requested_by'] ?? 0) === $vUid);
+            $vOpoStatus  = $opoData['status'] ?? '';
+            $vIsPaid     = (($req['payment_status'] ?? '') === 'paid');
+
+            $vCanReceivePayment = !empty($opoData) && $vIsPaid && empty($req['assignee_payment_received_at']) && ($vIsAssignee || $vIsAdmin) && !in_array($vOpoStatus, ['process_on_purchase', 'purchased', 'received'], true);
+            $vCanMarkPurchased  = !empty($opoData) && ($vOpoStatus === 'process_on_purchase' || !empty($req['assignee_payment_received_at'])) && empty($req['purchase_confirmed_at']) && ($vIsAssignee || $vIsAdmin) && !in_array($vOpoStatus, ['purchased', 'received'], true);
+            $vCanReceiveAsset   = !empty($opoData) && $vOpoStatus === 'purchased' && empty($req['asset_received_at']) && ($vIsReqOwner || $vIsAdmin);
+            ?>
+
+            <?php if ($vCanReceivePayment): ?>
+            <div class="card custom-card border-0 shadow-sm mb-3" style="border-left: 4px solid #0284c7 !important; background: #f0f9ff;">
+                <div class="card-body p-3">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <h6 class="mb-0 fw-bold fs-13 text-primary">
+                            <i class="fa-solid fa-hand-holding-dollar me-1"></i> Confirm Payment Received
+                        </h6>
+                        <span class="badge bg-primary text-white fs-10">CST Assignee Action</span>
+                    </div>
+                    <p class="fs-12 text-secondary mb-3">
+                        Accounts has disbursed <strong>TK <?= number_format((float)($req['paid_amount'] ?? $reqTotal), 2) ?></strong>. Confirm payment receipt to set status to <strong>Process on Purchase</strong>.
+                    </p>
+                    <form action="<?= $GLOBALS['base_url'] ?>/office-procurement/order/receive-payment/<?= $vPrId ?>" method="POST">
+                        <input type="hidden" name="redirect_to" value="<?= $GLOBALS['base_url'] ?>/asset-extra-purchase/<?= $vPrId ?>">
+                        <input type="text" name="note" class="form-control form-control-sm mb-2" placeholder="Optional note...">
+                        <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold shadow-sm py-2">
+                            <i class="fa-solid fa-check-circle me-1"></i> Received Payment (Start Purchase)
+                        </button>
+                    </form>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($vCanMarkPurchased): ?>
+            <div class="card custom-card border-0 shadow-sm mb-3" style="border-left: 4px solid #7c3aed !important; background: #f5f3ff;">
+                <div class="card-body p-3">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <h6 class="mb-0 fw-bold fs-13" style="color:#6d28d9;">
+                            <i class="fa-solid fa-bag-shopping me-1"></i> Purchased &amp; Send to Requester
+                        </h6>
+                        <span class="badge text-white fs-10" style="background:#7c3aed;">CST Assignee Action</span>
+                    </div>
+                    <p class="fs-12 text-secondary mb-3">
+                        Once you finish buying the item from the vendor, upload the invoice/bill and mark it as <strong>Purchased &amp; Sent to Requester</strong>.
+                    </p>
+                    <form action="<?= $GLOBALS['base_url'] ?>/office-procurement/order/mark-purchased/<?= $vPrId ?>" method="POST" enctype="multipart/form-data">
+                        <input type="hidden" name="redirect_to" value="<?= $GLOBALS['base_url'] ?>/asset-extra-purchase/<?= $vPrId ?>">
+                        <div class="mb-2">
+                            <label class="form-label fs-11 fw-semibold mb-1">Purchase Date <span class="text-danger">*</span></label>
+                            <input type="date" name="purchase_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label fs-11 fw-semibold mb-1">Vendor Invoice / Bill (Optional)</label>
+                            <input type="file" name="purchase_document" class="form-control form-control-sm">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label fs-11 fw-semibold mb-1">Return Balance (TK, if any saved)</label>
+                            <input type="number" step="0.01" min="0" name="return_amount" class="form-control form-control-sm" placeholder="0.00">
+                        </div>
+                        <div class="mb-2">
+                            <textarea name="purchase_note" class="form-control form-control-sm" rows="2" placeholder="Purchase remarks / serial numbers..."></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-sm w-100 fw-bold text-white shadow-sm py-2" style="background:#7c3aed;">
+                            <i class="fa-solid fa-box-check me-1"></i> Mark Purchased &amp; Send to Requester
+                        </button>
+                    </form>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($vCanReceiveAsset): ?>
+            <div class="card custom-card border-0 shadow-sm mb-3" style="border-left: 4px solid #16a34a !important; background: #f0fdf4;">
+                <div class="card-body p-3">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <h6 class="mb-0 fw-bold fs-13 text-success">
+                            <i class="fa-solid fa-box-open me-1"></i> Confirm Asset Received
+                        </h6>
+                        <span class="badge bg-success text-white fs-10">Requester Action</span>
+                    </div>
+                    <p class="fs-12 text-secondary mb-3">
+                        Item has been purchased! Click <strong>Received Asset</strong> to confirm delivery, auto-generate an Asset Tracker code, and finalize Accounts/Financial Statements.
+                    </p>
+                    <form action="<?= $GLOBALS['base_url'] ?>/office-procurement/order/receive-asset/<?= $vPrId ?>" method="POST">
+                        <input type="hidden" name="redirect_to" value="<?= $GLOBALS['base_url'] ?>/asset-extra-purchase/<?= $vPrId ?>">
+                        <textarea name="asset_received_note" class="form-control form-control-sm mb-2" rows="2" placeholder="Condition / receipt remarks (optional)..."></textarea>
+                        <button type="submit" class="btn btn-success btn-sm w-100 fw-bold shadow-sm py-2">
+                            <i class="fa-solid fa-circle-check me-1"></i> Received Asset
+                        </button>
+                    </form>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <!-- 4B. Legacy Confirm Purchase & Add to Asset Tracker Card (Non-OPO PRs only) -->
+            <?php if ($canConfirmPurchase && empty($opoData)): ?>
             <div class="card custom-card border-0 shadow-sm mb-3" style="border-left: 4px solid #0d9488 !important; background: #f0fdfa;">
                 <div class="card-body p-3">
                     <div class="d-flex align-items-center justify-content-between mb-2">
-                        <h6 class="mb-0 fw-bold fs-13 text-teal">
+                        <h6 class="mb-0 fw-bold fs-13 text-success">
                             <i class="fa-solid fa-box-check me-1"></i> Confirm Purchase Received
                         </h6>
-                        <span class="badge bg-teal text-white fs-10">Operations Action</span>
+                        <span class="badge bg-success text-white fs-10">Operations Action</span>
                     </div>
                     <p class="fs-12 text-secondary mb-3">
-                        Payment has been disbursed. Operations team can confirm items are received to register into Product Master & Asset Tracker.
+                        Payment has been disbursed. Operations team can confirm items are received to register into Product Master &amp; Asset Tracker.
                     </p>
-                    <button type="button" class="btn btn-teal btn-sm w-100 fw-bold shadow-sm py-2 text-white" data-bs-toggle="modal" data-bs-target="#confirmPurchaseModal">
+                    <button type="button" class="btn btn-success btn-sm w-100 fw-bold shadow-sm py-2 text-white" data-bs-toggle="modal" data-bs-target="#confirmPurchaseModal">
                         <i class="fa-solid fa-box-check me-1"></i> Confirm &amp; Mark Purchased
                     </button>
                 </div>
