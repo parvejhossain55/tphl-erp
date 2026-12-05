@@ -542,9 +542,6 @@ function openAssignCstModal(prId, itemName, currentAssigneeId) {
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <div class="col-md-12">
-                            <?= renderCOADropdown($coaList ?? [], null, 'account_id', false, 'officeproc') ?>
-                        </div>
                         <div class="col-md-6">
                             <label class="form-label">Branch / Location <span class="text-danger">*</span></label>
                             <select name="office_branch_id" id="new_request_branch_id" class="form-select" required onchange="var opt = this.options[this.selectedIndex]; document.getElementById('new_request_asset_location').value = (opt && opt.value) ? opt.text : '';">
@@ -556,7 +553,7 @@ function openAssignCstModal(prId, itemName, currentAssigneeId) {
                             <input type="hidden" name="asset_location" id="new_request_asset_location" value="">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Assign To (Person)</label>
+                            <label class="form-label">Who Will Use</label>
                             <select name="assigned_to" id="new_request_assigned_to" class="form-select select2-assign">
                                 <option value=""></option>
                                 <?php foreach ($users ?? [] as $u): ?>
@@ -580,26 +577,6 @@ function openAssignCstModal(prId, itemName, currentAssigneeId) {
                                 <option value="Servicing">Servicing</option>
                             </select>
                         </div>
-                        <div class="col-md-12">
-                            <label class="form-label mb-1"><i class="fa-solid fa-store me-1 text-primary"></i>Vendor <span class="text-muted fs-11">(Optional)</span></label>
-                            <select name="vendor_id" id="new_request_vendor_id" class="form-select select2-vendor" style="width: 100%;">
-                                <option value="">-- Optional: Select Vendor --</option>
-                                <?php foreach ($vendors ?? [] as $vnd): ?>
-                                    <?php
-                                    $vComp = trim($vnd['company_name'] ?? '');
-                                    $vName = trim($vnd['name'] ?? '');
-                                    if (!empty($vComp) && !empty($vName) && strcasecmp($vComp, $vName) !== 0) {
-                                        $vLabel = $vComp . ' (' . $vName . ')';
-                                    } else {
-                                        $vLabel = !empty($vComp) ? $vComp : $vName;
-                                    }
-                                    ?>
-                                    <option value="<?= $vnd['id'] ?>">
-                                        <?= htmlspecialchars($vLabel) ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
                         <div class="col-md-8">
                             <label class="form-label">Item Name <span class="text-danger">*</span></label>
                             <input type="text" name="item_name" id="itemName" class="form-control" placeholder="e.g. Dell Laptop 15-inch" required>
@@ -607,12 +584,6 @@ function openAssignCstModal(prId, itemName, currentAssigneeId) {
                         <div class="col-md-4">
                             <label class="form-label">Quantity <span class="text-danger">*</span></label>
                             <input type="number" name="quantity" id="qty" class="form-control" value="1" min="1" required>
-                        </div>
-                        <div class="col-12">
-                            <div class="bg-light border rounded px-3 py-2 fs-11 text-muted">
-                                <i class="fa-solid fa-circle-info text-primary me-1"></i>
-                                Unit price &amp; final vendor rate will be determined during the <strong>Multi-Vendor CST</strong> stage.
-                            </div>
                         </div>
                         <div class="col-12">
                             <label class="form-label">Justification <span class="text-danger">*</span></label>
@@ -1813,13 +1784,7 @@ document.addEventListener("DOMContentLoaded", function() {
             if (jQuery.fn && jQuery.fn.select2) {
                 jQuery('#new_request_assigned_to').select2({
                     dropdownParent: jQuery('#newRequestModal'),
-                    placeholder: "-- Optional: Assign to Person --",
-                    allowClear: true,
-                    width: '100%'
-                });
-                jQuery('#new_request_vendor_id').select2({
-                    dropdownParent: jQuery('#newRequestModal'),
-                    placeholder: "-- Optional: Select Vendor --",
+                    placeholder: "-- Optional: Select Who Will Use --",
                     allowClear: true,
                     width: '100%'
                 });
