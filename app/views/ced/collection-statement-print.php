@@ -303,6 +303,7 @@ $printMode = $print_mode ?? 'collectors';
                     <th class="text-end">Advance EMI (BDT)</th>
                     <th class="text-end">Booking &amp; Reg (BDT)</th>
                     <th class="text-end">Penalty (BDT)</th>
+                    <th class="text-end">Other (BDT)</th>
                     <th class="text-end">Total Collected (BDT)</th>
                     <th class="text-center" style="width: 60px;">% Share</th>
                     <th>Voucher Entered By</th>
@@ -333,6 +334,7 @@ $printMode = $print_mode ?? 'collectors';
                         <td class="text-end font-mono"><?= ($r['advance_emi_amount'] ?? 0) > 0 ? '৳' . number_format($r['advance_emi_amount'], 2) : '-' ?></td>
                         <td class="text-end font-mono"><?= $bookReg > 0 ? '৳' . number_format($bookReg, 2) : '-' ?></td>
                         <td class="text-end font-mono"><?= ($r['penalty_amount'] ?? 0) > 0 ? '৳' . number_format($r['penalty_amount'], 2) : '-' ?></td>
+                        <td class="text-end font-mono"><?= ($r['other_amount'] ?? 0) > 0 ? '৳' . number_format($r['other_amount'], 2) : '-' ?></td>
                         <td class="text-end font-mono fw-bold">৳<?= number_format($r['total_amount'], 2) ?></td>
                         <td class="text-center font-mono"><?= number_format($r['percentage'], 1) ?>%</td>
                         <td style="font-size: 9.5px; color: #475569;"><?= htmlspecialchars($r['creators_list'] ?? 'N/A') ?></td>
@@ -352,6 +354,7 @@ $printMode = $print_mode ?? 'collectors';
                         <td class="text-end font-mono">৳<?= number_format($cg['advance_emi_amount'] ?? 0, 2) ?></td>
                         <td class="text-end font-mono">৳<?= number_format($cg['booking_amount'] + $cg['registration_amount'], 2) ?></td>
                         <td class="text-end font-mono">৳<?= number_format($cg['penalty_amount'] ?? 0, 2) ?></td>
+                        <td class="text-end font-mono">৳<?= number_format($cg['other_amount'] ?? 0, 2) ?></td>
                         <td class="text-end font-mono fw-bold" style="color: #0284c7;">৳<?= number_format($cg['total_amount'], 2) ?></td>
                         <td class="text-center font-mono">100.0%</td>
                         <td></td>
@@ -376,7 +379,9 @@ $printMode = $print_mode ?? 'collectors';
                         <th class="text-end">Dev Charge (BDT)</th>
                         <th class="text-end">Regular EMI (BDT)</th>
                         <th class="text-end">Advance EMI (BDT)</th>
+                        <th class="text-end">Booking &amp; Reg (BDT)</th>
                         <th class="text-end">Penalty (BDT)</th>
+                        <th class="text-end">Other (BDT)</th>
                         <th class="text-end">Total Inflow (BDT)</th>
                         <th>Voucher Entered By</th>
                     </tr>
@@ -390,15 +395,20 @@ $printMode = $print_mode ?? 'collectors';
                     $pDevAmt   = 0;
                     $pEmiAmt   = 0;
                     $pAdvAmt   = 0;
+                    $pBookRegAmt = 0;
                     $pPenAmt   = 0;
+                    $pOtherAmt = 0;
                     foreach ($collectorSummary['project_rows'] as $pr):
-                        $pTotalTrx += $pr['total_count'];
-                        $pTotalAmt += $pr['total_amount'];
-                        $pLandAmt  += ($pr['land_share_amount'] ?? 0);
-                        $pDevAmt   += $pr['dev_charge_amount'];
-                        $pEmiAmt   += $pr['emi_amount'];
-                        $pAdvAmt   += ($pr['advance_emi_amount'] ?? 0);
-                        $pPenAmt   += ($pr['penalty_amount'] ?? 0);
+                        $prBookReg = ($pr['booking_amount'] ?? 0) + ($pr['registration_amount'] ?? 0);
+                        $pTotalTrx   += $pr['total_count'];
+                        $pTotalAmt   += $pr['total_amount'];
+                        $pLandAmt    += ($pr['land_share_amount'] ?? 0);
+                        $pDevAmt     += $pr['dev_charge_amount'];
+                        $pEmiAmt     += $pr['emi_amount'];
+                        $pAdvAmt     += ($pr['advance_emi_amount'] ?? 0);
+                        $pBookRegAmt += $prBookReg;
+                        $pPenAmt     += ($pr['penalty_amount'] ?? 0);
+                        $pOtherAmt   += ($pr['other_amount'] ?? 0);
                     ?>
                         <tr>
                             <td class="text-center"><?= $pjSl++ ?></td>
@@ -412,7 +422,9 @@ $printMode = $print_mode ?? 'collectors';
                             <td class="text-end font-mono"><?= $pr['dev_charge_amount'] > 0 ? '৳' . number_format($pr['dev_charge_amount'], 2) : '-' ?></td>
                             <td class="text-end font-mono"><?= $pr['emi_amount'] > 0 ? '৳' . number_format($pr['emi_amount'], 2) : '-' ?></td>
                             <td class="text-end font-mono"><?= ($pr['advance_emi_amount'] ?? 0) > 0 ? '৳' . number_format($pr['advance_emi_amount'], 2) : '-' ?></td>
+                            <td class="text-end font-mono"><?= $prBookReg > 0 ? '৳' . number_format($prBookReg, 2) : '-' ?></td>
                             <td class="text-end font-mono"><?= ($pr['penalty_amount'] ?? 0) > 0 ? '৳' . number_format($pr['penalty_amount'], 2) : '-' ?></td>
+                            <td class="text-end font-mono"><?= ($pr['other_amount'] ?? 0) > 0 ? '৳' . number_format($pr['other_amount'], 2) : '-' ?></td>
                             <td class="text-end font-mono fw-bold">৳<?= number_format($pr['total_amount'], 2) ?></td>
                             <td style="font-size: 9.5px; color: #475569;"><?= htmlspecialchars($pr['creators_list'] ?: 'N/A') ?></td>
                         </tr>
@@ -426,7 +438,9 @@ $printMode = $print_mode ?? 'collectors';
                         <td class="text-end font-mono">৳<?= number_format($pDevAmt, 2) ?></td>
                         <td class="text-end font-mono">৳<?= number_format($pEmiAmt, 2) ?></td>
                         <td class="text-end font-mono">৳<?= number_format($pAdvAmt, 2) ?></td>
+                        <td class="text-end font-mono">৳<?= number_format($pBookRegAmt, 2) ?></td>
                         <td class="text-end font-mono">৳<?= number_format($pPenAmt, 2) ?></td>
+                        <td class="text-end font-mono">৳<?= number_format($pOtherAmt, 2) ?></td>
                         <td class="text-end font-mono fw-bold" style="color: #0284c7;">৳<?= number_format($pTotalAmt, 2) ?></td>
                         <td></td>
                     </tr>

@@ -32,7 +32,10 @@ $statusBadges = [
                 <i class="fa-solid fa-file-invoice-dollar text-primary me-1.5"></i> Office Procurement Orders (OPO)
             </h4>
         </div>
-        <div class="d-flex gap-2 mt-2 mt-md-0">
+        <div class="d-flex flex-wrap gap-2 mt-2 mt-md-0">
+            <a href="<?= $GLOBALS['base_url'] ?>/office-procurement/vendors" class="btn btn-outline-success btn-sm fw-semibold">
+                <i class="fa-solid fa-store me-1"></i> Office Vendors
+            </a>
             <a href="<?= $GLOBALS['base_url'] ?>/asset-extra-purchases" class="btn btn-outline-primary btn-sm fw-semibold">
                 <i class="fa-solid fa-list-check me-1"></i> Office PR Requests
             </a>

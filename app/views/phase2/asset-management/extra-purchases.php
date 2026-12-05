@@ -31,7 +31,10 @@ $stepBadges = ['pending' => 'warning', 'approved' => 'success', 'rejected' => 'd
     <!-- Page Header -->
     <div class="d-md-flex d-block align-items-center justify-content-between mb-3 page-header-breadcrumb">
         <h4 class="mb-0 fw-semibold">Office Procurement Requests</h4>
-        <div class="d-flex gap-2 mt-2 mt-md-0">
+        <div class="d-flex flex-wrap gap-2 mt-2 mt-md-0">
+            <a href="<?= $GLOBALS['base_url'] ?>/office-procurement/vendors" class="btn btn-outline-success btn-sm fw-semibold shadow-sm">
+                <i class="fa-solid fa-store me-1"></i> Office Vendors
+            </a>
             <a href="<?= $GLOBALS['base_url'] ?>/office-procurement/orders" class="btn btn-primary btn-sm fw-semibold shadow-sm">
                 <i class="fa-solid fa-file-invoice-dollar me-1"></i> Office Procurement Orders (OPO)
             </a>
@@ -308,7 +311,13 @@ $stepBadges = ['pending' => 'warning', 'approved' => 'success', 'rejected' => 'd
                                         <!-- Step 2: Admin & Operation & CST Assignee -->
                                         <td class="text-center">
                                             <?php if (!empty($r['assigned_cst_name'])): ?>
-                                                <span class="badge bg-success-subtle text-success border border-success-subtle fs-10 px-2 py-1">Assigned for CST</span>
+                                                <?php if (!empty($r['opo_id']) && ($r['opo_status'] ?? '') === 'revision_requested'): ?>
+                                                    <span class="badge bg-warning-subtle text-dark border border-warning-subtle fs-10 px-2 py-1">CST Revision Needed</span>
+                                                <?php elseif (!empty($r['opo_id'])): ?>
+                                                    <span class="badge bg-success text-white fs-10 px-2 py-1"><i class="fa-solid fa-check me-1"></i>CST Completed</span>
+                                                <?php else: ?>
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle fs-10 px-2 py-1">Assigned for CST</span>
+                                                <?php endif; ?>
                                                 <div class="fw-bold text-dark fs-11 mt-1"><i class="fa-solid fa-user-tag text-primary me-1"></i><?= htmlspecialchars($r['assigned_cst_name']) ?></div>
                                                 <?php if (!empty($r['assigned_cst_at'])): ?>
                                                     <small class="text-muted fs-10 d-block"><?= date('d M, h:i A', strtotime($r['assigned_cst_at'])) ?></small>

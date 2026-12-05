@@ -7,6 +7,10 @@ class ChartOfAccount
     public function __construct($db)
     {
         $this->db = $db;
+        if ($db && file_exists(__DIR__ . '/OfficeProcurementVendor.php')) {
+            require_once __DIR__ . '/OfficeProcurementVendor.php';
+            new \OfficeProcurementVendor($db);
+        }
     }
 
     public function getAllAccounts()
@@ -132,7 +136,7 @@ class ChartOfAccount
                     jd.credit,
                     jd.party_type,
                     jd.party_id,
-                    COALESCE(NULLIF(TRIM(v.company_name), ''), v.name, u.full_name, l.full_name) as party_name,
+                    COALESCE(NULLIF(TRIM(v.company_name), ''), v.name, NULLIF(TRIM(ov.company_name), ''), ov.contact_person, u.full_name, l.full_name) as party_name,
                     j.project_id,
                     p.name as project_name,
                     u_created.full_name as created_by_name,
@@ -145,6 +149,7 @@ class ChartOfAccount
                 FROM journal_details jd
                 JOIN journals j ON jd.journal_id = j.id
                 LEFT JOIN vendors v ON (jd.party_type = 'vendor' AND jd.party_id = v.id)
+                LEFT JOIN office_procurement_vendors ov ON (jd.party_type = 'office_vendor' AND jd.party_id = ov.id)
                 LEFT JOIN users u ON (jd.party_id = u.id)
                 LEFT JOIN leads l ON (jd.party_type = 'client' AND jd.party_id = l.id)
                 LEFT JOIN projects p ON j.project_id = p.id
@@ -193,13 +198,18 @@ class ChartOfAccount
     public function getAccountParties($accountId)
     {
         $accountId = (int)$accountId;
+        if (file_exists(__DIR__ . '/OfficeProcurementVendor.php')) {
+            require_once __DIR__ . '/OfficeProcurementVendor.php';
+            new \OfficeProcurementVendor($this->db);
+        }
         $sql = "
             SELECT DISTINCT 
                 jd.party_type, 
                 jd.party_id,
-                COALESCE(NULLIF(TRIM(v.company_name), ''), v.name, u.full_name, l.full_name, CONCAT('Party #', jd.party_id)) as party_name
+                COALESCE(NULLIF(TRIM(v.company_name), ''), v.name, NULLIF(TRIM(ov.company_name), ''), ov.contact_person, u.full_name, l.full_name, CONCAT('Party #', jd.party_id)) as party_name
             FROM journal_details jd
             LEFT JOIN vendors v ON (jd.party_type = 'vendor' AND jd.party_id = v.id)
+            LEFT JOIN office_procurement_vendors ov ON (jd.party_type = 'office_vendor' AND jd.party_id = ov.id)
             LEFT JOIN users u ON (jd.party_id = u.id)
             LEFT JOIN leads l ON (jd.party_type = 'client' AND jd.party_id = l.id)
             WHERE jd.account_id = $accountId AND jd.party_id IS NOT NULL AND jd.party_id != 0
@@ -229,6 +239,19 @@ class ChartOfAccount
                             'party_type' => 'vendor',
                             'party_id'   => $v['id'],
                             'party_name' => $v['name']
+                        ];
+                    }
+                }
+            }
+            $ovRes = @$this->db->query("SELECT id, company_name as name FROM office_procurement_vendors ORDER BY company_name ASC");
+            if ($ovRes) {
+                while ($ov = $ovRes->fetch_assoc()) {
+                    $key = 'office_vendor_' . $ov['id'];
+                    if (!isset($existingKeys[$key]) && !empty($ov['name'])) {
+                        $parties[] = [
+                            'party_type' => 'office_vendor',
+                            'party_id'   => $ov['id'],
+                            'party_name' => $ov['name']
                         ];
                     }
                 }

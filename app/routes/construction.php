@@ -680,6 +680,17 @@ return [
     'office-procurement/order/receive-asset/(\d+)' => ['controller' => 'Phase2\OfficeProcurementOrderController', 'method' => 'markAssetReceived'],
 
     // =========================================================================
+    // Controller: Phase2\OfficeProcurementVendorController (Dedicated Office Vendors)
+    // =========================================================================
+    'office-procurement/vendors' => ['controller' => 'Phase2\OfficeProcurementVendorController', 'method' => 'index'],
+    'office-procurement/vendors/create' => ['controller' => 'Phase2\OfficeProcurementVendorController', 'method' => 'create'],
+    'office-procurement/vendors/store' => ['controller' => 'Phase2\OfficeProcurementVendorController', 'method' => 'store'],
+    'office-procurement/vendors/edit/(\d+)' => ['controller' => 'Phase2\OfficeProcurementVendorController', 'method' => 'edit'],
+    'office-procurement/vendors/update/(\d+)' => ['controller' => 'Phase2\OfficeProcurementVendorController', 'method' => 'update'],
+    'office-procurement/vendors/toggle-status/(\d+)' => ['controller' => 'Phase2\OfficeProcurementVendorController', 'method' => 'toggleStatus'],
+    'office-procurement/vendors/delete/(\d+)' => ['controller' => 'Phase2\OfficeProcurementVendorController', 'method' => 'delete'],
+
+    // =========================================================================
     // Controller: Phase2\Con_ProgressReportController
     // =========================================================================
     'con-progress-report' => ['controller' => 'Phase2\Con_ProgressReportController', 'method' => 'index'],
