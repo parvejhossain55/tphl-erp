@@ -112,7 +112,10 @@ $defaultToDate = date('Y-m-25');
 #mealTrackerTable tbody tr:hover td.sticky-col-5,
 #mealTrackerTable tbody tr:hover td.sticky-col-6,
 #mealTrackerTable tbody tr:hover td.sticky-col-7 {
-    background-color: var(--clr-bg-secondary, #f8fafc) !important;
+    background-color: #f1f5f9 !important;
+}
+#mealTrackerTable tbody tr:hover td {
+    background-color: #f8fafc;
 }
 
 /* Header sticky intersection columns */
@@ -216,7 +219,10 @@ $defaultToDate = date('Y-m-25');
 [bd-theme="bd-theme-dark"] #mealTrackerTable tbody tr:hover td.sticky-col-5,
 [bd-theme="bd-theme-dark"] #mealTrackerTable tbody tr:hover td.sticky-col-6,
 [bd-theme="bd-theme-dark"] #mealTrackerTable tbody tr:hover td.sticky-col-7 {
-    background-color: var(--clr-bg-secondary, #374151) !important;
+    background-color: #334155 !important;
+}
+[bd-theme="bd-theme-dark"] #mealTrackerTable tbody tr:hover td {
+    background-color: #293548;
 }
 [bd-theme="bd-theme-dark"] .weekend-col {
     background-color: rgba(255, 255, 255, 0.03) !important;
@@ -227,12 +233,18 @@ $defaultToDate = date('Y-m-25');
 }
 
 /* Modal Fixes & Stacking Context */
-#createMealProjectModal.modal {
+#createMealProjectModal.modal,
+#switchMealBranchModal.modal {
     z-index: 99999 !important;
 }
 #createMealProjectModal .modal-dialog {
     max-width: 520px !important;
     width: 100% !important;
+    margin: 1.75rem auto !important;
+}
+#switchMealBranchModal .modal-dialog {
+    max-width: 780px !important;
+    width: 95% !important;
     margin: 1.75rem auto !important;
 }
 </style>
@@ -298,6 +310,12 @@ $defaultToDate = date('Y-m-25');
 
             <!-- Right: Action Buttons -->
             <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-semibold d-inline-flex align-items-center btn-open-branch-switch-modal"
+                        data-bs-toggle="modal" data-bs-target="#switchMealBranchModal"
+                        style="height: 32px; font-size: 12px; padding: 0 10px; gap: 5px; border-color: #f59e0b;"
+                        title="Switch an employee's meal to another office branch for a specific day (Visiting Employee)">
+                    <i class="fa-solid fa-right-left text-warning"></i><span>Switch Branch</span>
+                </button>
                 <button type="button" class="btn btn-sm btn-outline-primary fw-semibold d-inline-flex align-items-center" id="btnActiveMealReport"
                         style="height: 32px; font-size: 12px; padding: 0 10px; gap: 5px;"
                         title="View office-wise active meal counts & employee list (PDF / Excel)">
@@ -434,23 +452,64 @@ $defaultToDate = date('Y-m-25');
                         <?php 
                         $sl = 1;
                         $todayDhaka = (new DateTime('now', new DateTimeZone('Asia/Dhaka')))->format('Y-m-d');
+                        $visitingHeaderRendered = false;
+                        $allEmployeeRecords = $allEmployeeRecords ?? [];
+                        $employeeAllBranchTotals = $employeeAllBranchTotals ?? [];
                         foreach ($employees as $emp): 
                             $empId = (int)$emp['id'];
+                            $isVisiting = !empty($emp['is_visiting']);
+                            $homeBranchName = $emp['home_branch_name'] ?? '';
                             $pct = isset($emp['per_meal_percentage']) ? (float)$emp['per_meal_percentage'] : 100.00;
                             // Effective daily rate = standardAmount * (pct / 100)
                             $effectiveRate = round($standardAmount * ($pct / 100), 2);
+
+                            // Count meals consumed by this employee in OTHER branches during this cycle
+                            $otherBranchConsumedCount = 0;
+                            if (!empty($allEmployeeRecords[$empId])) {
+                                foreach ($allEmployeeRecords[$empId] as $rDate => $rInfo) {
+                                    if ((int)($rInfo['is_consumed'] ?? 0) === 1 && (int)($rInfo['office_branch_id'] ?? 0) !== (int)$selectedBranchId) {
+                                        $otherBranchConsumedCount++;
+                                    }
+                                }
+                            }
                         ?>
-                            <tr class="emp-meal-row"
+                            <?php if ($isVisiting && !$visitingHeaderRendered): $visitingHeaderRendered = true; ?>
+                                <tr class="table-warning bg-opacity-10">
+                                    <td colspan="<?= 7 + $totalDaysInPeriod ?>" class="py-1 px-3 fw-bold small" style="background: rgba(245, 158, 11, 0.12); color: #92400e;">
+                                        <i class="fa-solid fa-building-user me-1"></i> Visiting Employees from Other Offices (Meals counted in this branch's catering bill)
+                                    </td>
+                                </tr>
+                            <?php endif; ?>
+                            <tr class="emp-meal-row <?= $isVisiting ? 'visiting-emp-row' : '' ?>"
                                 data-emp-id="<?= $empId ?>"
                                 data-rate="<?= $effectiveRate ?>"
                                 data-pct="<?= number_format($pct, 0) ?>"
+                                data-other-branch-meals="<?= $otherBranchConsumedCount ?>"
+                                data-is-visiting="<?= $isVisiting ? '1' : '0' ?>"
+                                data-home-branch="<?= htmlspecialchars($homeBranchName, ENT_QUOTES) ?>"
                                 data-emp-name="<?= htmlspecialchars($emp['full_name'], ENT_QUOTES) ?>"
                                 data-emp-code="<?= htmlspecialchars($emp['employee_id'], ENT_QUOTES) ?>"
                                 data-designation="<?= htmlspecialchars($emp['designation_name'] ?? '', ENT_QUOTES) ?>">
                                 <td class="sticky-col-1 text-muted"><?= $sl++ ?></td>
                                 <td class="sticky-col-2 fw-semibold">
-                                    <?= htmlspecialchars($emp['full_name']) ?>
-                                    <div class="small text-muted" style="font-size:11px;"><?= htmlspecialchars($emp['designation_name'] ?? '') ?></div>
+                                    <div class="d-flex align-items-center justify-content-between gap-1">
+                                        <span><?= htmlspecialchars($emp['full_name']) ?></span>
+                                        <button type="button"
+                                                class="btn btn-link p-0 text-muted btn-quick-switch-emp"
+                                                data-emp-id="<?= $empId ?>"
+                                                title="Switch <?= htmlspecialchars($emp['full_name']) ?>'s meal branch for a day"
+                                                style="font-size: 11px; line-height: 1;">
+                                            <i class="fa-solid fa-right-left"></i>
+                                        </button>
+                                    </div>
+                                    <div class="small text-muted d-flex align-items-center gap-1 flex-wrap" style="font-size:11px;">
+                                        <span><?= htmlspecialchars($emp['designation_name'] ?? '') ?></span>
+                                        <?php if ($isVisiting): ?>
+                                            <span class="badge px-1 py-0" style="background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; font-size: 9.5px;" title="Home Branch: <?= htmlspecialchars($homeBranchName) ?>">
+                                                <i class="fa-solid fa-location-dot me-1"></i>Visiting from <?= htmlspecialchars($homeBranchName) ?>
+                                            </span>
+                                        <?php endif; ?>
+                                    </div>
                                 </td>
                                 <td class="sticky-col-3">
                                     <span class="badge border" style="background: var(--clr-bg-secondary, rgba(0,0,0,0.05)); color: inherit;"><?= htmlspecialchars($emp['employee_id']) ?></span>
@@ -461,11 +520,17 @@ $defaultToDate = date('Y-m-25');
                                 <td class="sticky-col-5 fw-semibold text-muted">
                                     ৳<?= number_format($effectiveRate, 2) ?>
                                 </td>
-                                <td class="sticky-col-6 fw-bold text-center row-meal-count text-primary fs-6">
-                                    0
+                                <td class="sticky-col-6 fw-bold text-center text-primary fs-6">
+                                    <span class="row-meal-count">0</span>
+                                    <div class="row-all-branch-meals text-muted fw-normal" style="font-size: 10px; line-height: 1.1; <?= $otherBranchConsumedCount > 0 ? '' : 'display:none;' ?>" title="Total meals across ALL branches in this cycle (used in Payroll)">
+                                        All: <span class="all-meals-val">0</span>
+                                    </div>
                                 </td>
-                                <td class="sticky-col-7 fw-bold text-end row-meal-deduction text-danger fs-6">
-                                    ৳0.00
+                                <td class="sticky-col-7 fw-bold text-end text-danger fs-6">
+                                    <span class="row-meal-deduction">৳0.00</span>
+                                    <div class="row-all-branch-deduction text-muted fw-normal" style="font-size: 10px; line-height: 1.1; <?= $otherBranchConsumedCount > 0 ? '' : 'display:none;' ?>" title="Total Payroll deduction across ALL branches">
+                                        All: <span class="all-ded-val">৳0.00</span>
+                                    </div>
                                 </td>
 
                                 <!-- Daily Checkboxes -->
@@ -474,28 +539,68 @@ $defaultToDate = date('Y-m-25');
                                     $d = $col['date'];
                                     $isFutureDate = ($d > $todayDhaka);
                                     $isOptedOut = isset($optOuts[$empId][$d]) && $optOuts[$empId][$d] === 'opt_out';
+                                    $cellRec = $allEmployeeRecords[$empId][$d] ?? null;
+                                    $isTakenInOtherBranch = ($cellRec !== null && (int)($cellRec['is_consumed'] ?? 0) === 1 && (int)($cellRec['office_branch_id'] ?? 0) !== (int)$selectedBranchId);
+
                                     if ($isFutureDate) {
+                                        $isChecked = false;
+                                    } elseif ($isTakenInOtherBranch) {
                                         $isChecked = false;
                                     } elseif (isset($records[$empId][$d])) {
                                         $isChecked = ((int)$records[$empId][$d] === 1);
+                                    } elseif ($cellRec !== null && (int)($cellRec['is_consumed'] ?? 0) === 0) {
+                                        $isChecked = false;
+                                    } elseif ($isVisiting) {
+                                        $isChecked = false;
                                     } else {
                                         $isChecked = !$isOptedOut;
                                     }
                                     ?>
-                                    <td class="text-center <?= $col['is_weekend'] ? 'weekend-col' : '' ?> <?= ($isOptedOut && !$isChecked) ? 'bg-danger bg-opacity-10' : '' ?>" style="position: relative;">
-                                        <?php if ($isOptedOut && !$isChecked): ?>
-                                            <span class="badge bg-danger p-1 d-block mb-1" style="font-size: 8px; cursor: help;" title="Off by Employee (১২টার আগে মিল অফ করা হয়েছে)">
-                                                <i class="fa-solid fa-ban"></i> Off
-                                            </span>
+                                    <td class="text-center <?= $col['is_weekend'] ? 'weekend-col' : '' ?> <?= ($isOptedOut && !$isChecked && !$isTakenInOtherBranch) ? 'bg-danger bg-opacity-10' : '' ?>" style="position: relative; <?= ($isTakenInOtherBranch && !$isVisiting) ? 'background-color: rgba(245, 158, 11, 0.07);' : '' ?>">
+                                        <?php if ($isTakenInOtherBranch): ?>
+                                            <?php
+                                            $otherBName = $cellRec['branch_name'] ?? ('Office #' . (int)$cellRec['office_branch_id']);
+                                            $shortOtherB = mb_strlen($otherBName) > 9 ? (mb_substr($otherBName, 0, 8) . '…') : $otherBName;
+                                            ?>
+                                            <?php if ($isVisiting): ?>
+                                                <button type="button"
+                                                        class="btn btn-link p-0 text-decoration-none text-muted btn-transfer-meal-cell"
+                                                        data-emp-id="<?= $empId ?>"
+                                                        data-date="<?= $d ?>"
+                                                        data-other-branch-name="<?= htmlspecialchars($otherBName, ENT_QUOTES) ?>"
+                                                        data-current-branch="<?= (int)$cellRec['office_branch_id'] ?>"
+                                                        title="Meal taken at <?= htmlspecialchars($otherBName) ?> on <?= $d ?>. Click to switch branch."
+                                                        style="font-size: 13px; opacity: 0.55;">
+                                                    &mdash;
+                                                </button>
+                                            <?php else: ?>
+                                                <button type="button"
+                                                        class="btn btn-link p-0 text-decoration-none btn-transfer-meal-cell"
+                                                        data-emp-id="<?= $empId ?>"
+                                                        data-date="<?= $d ?>"
+                                                        data-other-branch-name="<?= htmlspecialchars($otherBName, ENT_QUOTES) ?>"
+                                                        data-current-branch="<?= (int)$cellRec['office_branch_id'] ?>"
+                                                        title="Meal taken at <?= htmlspecialchars($otherBName) ?> on <?= $d ?>. Click to switch branch.">
+                                                    <span class="badge px-1 py-1" style="background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; font-size: 9px; white-space: nowrap;">
+                                                        <i class="fa-solid fa-right-left me-1" style="font-size: 8px;"></i><?= htmlspecialchars($shortOtherB) ?>
+                                                    </span>
+                                                </button>
+                                            <?php endif; ?>
+                                        <?php else: ?>
+                                            <?php if ($isOptedOut && !$isChecked): ?>
+                                                <span class="badge bg-danger p-1 d-block mb-1" style="font-size: 8px; cursor: help;" title="Off by Employee (১১টার আগে মিল অফ করা হয়েছে)">
+                                                    <i class="fa-solid fa-ban"></i> Off
+                                                </span>
+                                            <?php endif; ?>
+                                            <input type="checkbox" 
+                                                   class="meal-checkbox" 
+                                                   data-emp-id="<?= $empId ?>" 
+                                                   data-date="<?= $d ?>" 
+                                                   data-opt-out="<?= $isOptedOut ? '1' : '0' ?>"
+                                                   <?= $isChecked ? 'checked' : '' ?>
+                                                   <?= $isFutureDate ? 'disabled style="cursor: not-allowed; opacity: 0.45;"' : '' ?>
+                                                   title="<?= htmlspecialchars($emp['full_name']) ?> (<?= $col['day_num'] ?> <?= $col['month_short'] ?>)<?= $isFutureDate ? ' [Future date locked]' : ($isOptedOut ? ' [Employee Opted Out]' : '') ?>">
                                         <?php endif; ?>
-                                        <input type="checkbox" 
-                                               class="meal-checkbox" 
-                                               data-emp-id="<?= $empId ?>" 
-                                               data-date="<?= $d ?>" 
-                                               data-opt-out="<?= $isOptedOut ? '1' : '0' ?>"
-                                               <?= $isChecked ? 'checked' : '' ?>
-                                               <?= $isFutureDate ? 'disabled style="cursor: not-allowed; opacity: 0.45;"' : '' ?>
-                                               title="<?= htmlspecialchars($emp['full_name']) ?> (<?= $col['day_num'] ?> <?= $col['month_short'] ?>)<?= $isFutureDate ? ' [Future date locked]' : ($isOptedOut ? ' [Employee Opted Out]' : '') ?>">
                                     </td>
                                 <?php endforeach; ?>
                             </tr>
@@ -761,6 +866,140 @@ $defaultToDate = date('Y-m-25');
 </div>
 
 <!-- ========================================================================= -->
+<!-- Modal: Daily Meal Branch Transfer / Visiting Employee + Audit Log         -->
+<!-- ========================================================================= -->
+<div class="modal custom-modal fade" id="switchMealBranchModal" tabindex="-1" aria-labelledby="switchMealBranchModalLabel" aria-hidden="true" role="dialog">
+    <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header text-white" style="background: linear-gradient(135deg, #0f766e, #115e59);">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="switchMealBranchModalLabel">
+                        <i class="fa-solid fa-right-left me-2"></i>Daily Meal Branch Switch &amp; Audit Log
+                    </h5>
+                    <small class="opacity-75">Transfer a day's meal branch or inspect who switched branches and when</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <!-- Modal Inner Tabs -->
+                <ul class="nav nav-tabs mb-3" id="switchBranchModalTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-semibold small" id="tab-branch-transfer-btn" data-bs-toggle="tab" data-bs-target="#tabBranchTransferPane" type="button" role="tab">
+                            <i class="fa-solid fa-right-left me-1"></i> Transfer / Assign Branch
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-semibold small" id="tab-branch-logs-btn" data-bs-toggle="tab" data-bs-target="#tabBranchLogsPane" type="button" role="tab">
+                            <i class="fa-solid fa-clock-rotate-left me-1"></i> Switch History / Audit Log
+                            <span class="badge bg-secondary ms-1" id="branchSwitchLogCountBadge" style="font-size: 10px;">0</span>
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <!-- Tab 1: Transfer / Assign Branch -->
+                    <div class="tab-pane fade show active" id="tabBranchTransferPane" role="tabpanel">
+                        <?php
+                            $todaySwitchDefault = (new DateTime('now', new DateTimeZone('Asia/Dhaka')))->format('Y-m-d');
+                            $maxSwitchDate = $todaySwitchDefault;
+                            if ($activeProject && !empty($activeProject['to_date']) && $activeProject['to_date'] < $maxSwitchDate) {
+                                $maxSwitchDate = $activeProject['to_date'];
+                            }
+                            $defaultSwitchDate = $todaySwitchDefault;
+                            if ($activeProject && !empty($activeProject['from_date']) && !empty($activeProject['to_date'])) {
+                                if ($defaultSwitchDate < $activeProject['from_date'] || $defaultSwitchDate > $activeProject['to_date']) {
+                                    $defaultSwitchDate = $maxSwitchDate;
+                                }
+                            }
+                        ?>
+                        <div class="alert alert-info py-2 px-3 small mb-3">
+                            <i class="fa-solid fa-circle-info me-1"></i>
+                            This moves <strong>only that date's meal</strong> to the target office (preventing double catering cost) while keeping the employee's permanent home branch unchanged, logging the change in audit history, and counting the meal in their monthly payroll total.
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">Search Employee</label>
+                            <input type="text" id="switchBranchEmpSearch" class="form-control form-control-sm mb-2" placeholder="Type name, ID, or branch to filter...">
+                            <label class="form-label fw-bold small">Employee <span class="text-danger">*</span></label>
+                            <select id="switchBranchEmpId" class="form-select form-select-sm fw-semibold" required>
+                                <option value="">-- Select Employee --</option>
+                                <?php foreach (($allActiveEmployees ?? []) as $ae): ?>
+                                    <option value="<?= (int)$ae['id'] ?>"
+                                            data-search="<?= htmlspecialchars(strtolower(($ae['full_name'] ?? '') . ' ' . ($ae['employee_id'] ?? '') . ' ' . ($ae['home_branch_name'] ?? '')), ENT_QUOTES) ?>">
+                                        <?= htmlspecialchars($ae['full_name']) ?> (<?= htmlspecialchars($ae['employee_id']) ?>) — Home: <?= htmlspecialchars($ae['home_branch_name']) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small">Meal Date <span class="text-danger">*</span></label>
+                                <input type="date" id="switchBranchDate" class="form-control form-control-sm"
+                                       value="<?= htmlspecialchars($defaultSwitchDate) ?>"
+                                       min="<?= htmlspecialchars($activeProject['from_date'] ?? '') ?>"
+                                       max="<?= htmlspecialchars($maxSwitchDate) ?>" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small">Target Office Branch <span class="text-danger">*</span></label>
+                                <select id="switchBranchTargetId" class="form-select form-select-sm fw-semibold" required>
+                                    <?php foreach ($branches as $br): ?>
+                                        <option value="<?= (int)$br['id'] ?>" <?= ((int)$br['id'] === (int)$selectedBranchId) ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($br['name']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">Note / Reason (Optional)</label>
+                            <input type="text" id="switchBranchNote" class="form-control form-control-sm" maxlength="250" placeholder="e.g. Site visit, client meeting at Branch B...">
+                        </div>
+
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="switchBranchConsumed" checked>
+                            <label class="form-check-label small fw-semibold" for="switchBranchConsumed">
+                                Mark meal as <strong>ON (Consumed)</strong> at the target office on this date
+                            </label>
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+                            <button type="button" class="btn btn-sm btn-secondary px-3" data-bs-dismiss="modal">Cancel</button>
+                            <button type="button" class="btn btn-sm btn-success fw-semibold px-3" id="btnConfirmSwitchMealBranch" style="background-color: #0f766e; border-color: #0f766e;">
+                                <i class="fa-solid fa-check me-1"></i> Save Branch Transfer
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Tab 2: Branch Switch Audit Log -->
+                    <div class="tab-pane fade" id="tabBranchLogsPane" role="tabpanel">
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <label class="small fw-semibold mb-0">Filter by Meal Date:</label>
+                                <input type="date" id="branchSwitchLogDateFilter" class="form-control form-control-sm" style="width: 155px;"
+                                       min="<?= htmlspecialchars($activeProject['from_date'] ?? '') ?>"
+                                       max="<?= htmlspecialchars($activeProject['to_date'] ?? '') ?>">
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnClearBranchLogDate">All Dates</button>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" id="btnReloadBranchLogs">
+                                <i class="fa-solid fa-rotate me-1"></i> Refresh Log
+                            </button>
+                        </div>
+
+                        <div id="branchSwitchLogsContainer" style="max-height: 380px; overflow-y: auto;">
+                            <div class="text-center py-4 text-muted small">
+                                Click "Refresh Log" or switch to this tab to load branch switch history.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
 <!-- Modal: Active Meal Report (Office-wise Counts & Employee List)            -->
 <!-- ========================================================================= -->
 <div class="modal fade" id="activeMealReportModal" tabindex="-1" aria-labelledby="activeMealReportModalLabel" aria-hidden="true">
@@ -852,6 +1091,12 @@ $defaultToDate = date('Y-m-25');
             if ($('#editStandardRateModal').parent().prop('tagName') !== 'BODY') {
                 $('#editStandardRateModal').appendTo('body');
             }
+            if ($('#switchMealBranchModal').parent().prop('tagName') !== 'BODY') {
+                $('#switchMealBranchModal').appendTo('body');
+            }
+            if ($('#activeMealReportModal').parent().prop('tagName') !== 'BODY') {
+                $('#activeMealReportModal').appendTo('body');
+            }
 
             // Rule 3 (Dual Event Binding): Direct delegated click fallback for modal triggers
             $(document).on('click', '.btn-open-meal-modal, [data-bs-target="#createMealProjectModal"]', function(e) {
@@ -893,6 +1138,216 @@ $defaultToDate = date('Y-m-25');
                 }
             });
 
+            // Open Daily Meal Branch Switch Modal (toolbar button, quick employee icon, or other-branch cell badge)
+            function openSwitchBranchModal(empId, dateStr, targetBranchId) {
+                $('#switchBranchEmpSearch').val('').trigger('input');
+                if (empId) {
+                    $('#switchBranchEmpId').val(String(empId));
+                }
+                if (dateStr) {
+                    $('#switchBranchDate').val(dateStr);
+                }
+                if (targetBranchId) {
+                    $('#switchBranchTargetId').val(String(targetBranchId));
+                } else {
+                    $('#switchBranchTargetId').val(String(currentBranchId));
+                }
+                $('#switchBranchConsumed').prop('checked', true);
+                $('#switchBranchNote').val('');
+
+                const modalEl = document.getElementById('switchMealBranchModal');
+                if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+                loadBranchSwitchLogs();
+            }
+
+            // Load Branch Switch Audit Logs via AJAX
+            function loadBranchSwitchLogs() {
+                if (!currentProjectId) return;
+                const filterDate = ($('#branchSwitchLogDateFilter').val() || '').trim();
+                const container = $('#branchSwitchLogsContainer');
+                container.html('<div class="text-center py-4 text-muted small"><div class="spinner-border spinner-border-sm text-success me-1"></div> Loading audit logs...</div>');
+
+                let url = `${baseUrl}/api/meal-tracker/branch-switch-logs?project_id=${encodeURIComponent(currentProjectId)}`;
+                if (filterDate) {
+                    url += `&date=${encodeURIComponent(filterDate)}`;
+                }
+
+                fetch(url, { headers: { 'Accept': 'application/json' } })
+                    .then(r => r.json())
+                    .then(res => {
+                        if (!res || !res.success) {
+                            container.html(`<div class="alert alert-danger small mb-0">${escHtml(res?.message || 'Failed to load logs.')}</div>`);
+                            return;
+                        }
+                        const logs = res.logs || [];
+                        $('#branchSwitchLogCountBadge').text(logs.length);
+
+                        if (logs.length === 0) {
+                            container.html('<div class="text-center py-4 text-muted small"><i class="fa-regular fa-folder-open fs-4 d-block mb-1"></i>No branch switch records found for this filter.</div>');
+                            return;
+                        }
+
+                        let html = `<table class="table table-sm table-hover align-middle mb-0" style="font-size: 12px;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Meal Date</th>
+                                    <th>Employee</th>
+                                    <th>Branch Change</th>
+                                    <th>Updated By</th>
+                                    <th>Logged At</th>
+                                </tr>
+                            </thead>
+                            <tbody>`;
+
+                        logs.forEach(l => {
+                            const srcBadge = l.switch_source === 'employee_self'
+                                ? '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:10px;">Employee Self</span>'
+                                : '<span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size:10px;">Admin / HR</span>';
+                            const statusBadge = parseInt(l.is_consumed, 10) === 1
+                                ? '<span class="badge bg-success-subtle text-success" style="font-size:9.5px;">ON</span>'
+                                : '<span class="badge bg-danger-subtle text-danger" style="font-size:9.5px;">OFF</span>';
+                            const noteHtml = l.note ? `<div class="text-muted" style="font-size:10.5px;"><i class="fa-regular fa-note-sticky me-1"></i>${escHtml(l.note)}</div>` : '';
+                            html += `<tr>
+                                <td class="fw-bold text-nowrap">${escHtml(l.meal_date)}</td>
+                                <td>
+                                    <div class="fw-semibold">${escHtml(l.employee_name)}</div>
+                                    <div class="text-muted" style="font-size:10.5px;">#${escHtml(l.emp_code)} · Home: ${escHtml(l.home_branch_name)}</div>
+                                </td>
+                                <td>
+                                    <span class="badge bg-light text-dark border">${escHtml(l.from_branch_name)}</span>
+                                    <i class="fa-solid fa-arrow-right mx-1 text-muted" style="font-size:10px;"></i>
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">${escHtml(l.to_branch_name)}</span>
+                                    ${statusBadge}
+                                    ${noteHtml}
+                                </td>
+                                <td>
+                                    <div class="fw-semibold">${escHtml(l.switched_by_name || 'System')}</div>
+                                    <div>${srcBadge}</div>
+                                </td>
+                                <td class="text-muted text-nowrap" style="font-size:11px;">${escHtml(l.created_at)}</td>
+                            </tr>`;
+                        });
+
+                        html += '</tbody></table>';
+                        container.html(html);
+                    })
+                    .catch(err => {
+                        console.error('Branch logs error:', err);
+                        container.html('<div class="alert alert-danger small mb-0">Network error while loading switch logs.</div>');
+                    });
+            }
+
+            $('#tab-branch-logs-btn, #btnReloadBranchLogs').on('click', loadBranchSwitchLogs);
+            $('#branchSwitchLogDateFilter').on('change', loadBranchSwitchLogs);
+            $('#btnClearBranchLogDate').on('click', function() {
+                $('#branchSwitchLogDateFilter').val('');
+                loadBranchSwitchLogs();
+            });
+
+            $(document).on('click', '.btn-open-branch-switch-modal', function(e) {
+                e.preventDefault();
+                openSwitchBranchModal('', '', currentBranchId);
+            });
+
+            $(document).on('click', '.btn-quick-switch-emp', function(e) {
+                e.preventDefault();
+                const empId = $(this).data('emp-id');
+                openSwitchBranchModal(empId, '', currentBranchId);
+            });
+
+            $(document).on('click', '.btn-transfer-meal-cell', function(e) {
+                e.preventDefault();
+                const empId = $(this).data('emp-id');
+                const dateStr = $(this).data('date');
+                const otherBranch = $(this).data('current-branch');
+                // Default target to current branch tab (making it 1 click to bring back, or admin can pick any branch)
+                openSwitchBranchModal(empId, dateStr, currentBranchId || otherBranch);
+            });
+
+            // Filter employee dropdown inside Branch Transfer Modal (rebuild options for cross-browser Chrome/Edge/Safari support)
+            const switchEmpOptionsCache = $('#switchBranchEmpId option').map(function() {
+                return {
+                    val: $(this).val(),
+                    text: $(this).text(),
+                    search: ($(this).attr('data-search') || $(this).text().toLowerCase())
+                };
+            }).get();
+
+            $('#switchBranchEmpSearch').on('input', function() {
+                const q = ($(this).val() || '').toLowerCase().trim();
+                const sel = $('#switchBranchEmpId');
+                const prevVal = sel.val();
+                sel.empty();
+                switchEmpOptionsCache.forEach(opt => {
+                    if (!opt.val || !q || opt.search.indexOf(q) !== -1) {
+                        sel.append($('<option>', { value: opt.val, text: opt.text }).attr('data-search', opt.search));
+                    }
+                });
+                if (prevVal && sel.find(`option[value="${prevVal}"]`).length) {
+                    sel.val(prevVal);
+                }
+            });
+
+            // Confirm & Submit Daily Meal Branch Transfer
+            $('#btnConfirmSwitchMealBranch').on('click', function() {
+                const empId = parseInt($('#switchBranchEmpId').val(), 10) || 0;
+                const mealDate = ($('#switchBranchDate').val() || '').trim();
+                const targetBranchId = parseInt($('#switchBranchTargetId').val(), 10) || 0;
+                const isConsumed = $('#switchBranchConsumed').is(':checked') ? 1 : 0;
+                const note = ($('#switchBranchNote').val() || '').trim();
+
+                if (!currentProjectId || !empId || !mealDate || !targetBranchId) {
+                    Swal.fire('Missing Info', 'Please select an Employee, Date, and Target Office Branch.', 'warning');
+                    return;
+                }
+
+                const btn = $(this);
+                const origHtml = btn.html();
+                btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1" role="status"></span> Saving...');
+
+                fetch(`${baseUrl}/api/meal-tracker/switch-branch`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({
+                        project_id: currentProjectId,
+                        employee_id: empId,
+                        meal_date: mealDate,
+                        branch_id: targetBranchId,
+                        is_consumed: isConsumed,
+                        note: note
+                    })
+                })
+                .then(r => r.json())
+                .then(res => {
+                    btn.prop('disabled', false).html(origHtml);
+                    if (res && res.success) {
+                        const modalEl = document.getElementById('switchMealBranchModal');
+                        if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                            const inst = bootstrap.Modal.getInstance(modalEl);
+                            if (inst) inst.hide();
+                        }
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Branch Updated!',
+                            text: res.message || 'Meal branch updated successfully.',
+                            timer: 1600,
+                            showConfirmButton: false
+                        }).then(() => {
+                            window.location.reload();
+                        });
+                    } else {
+                        Swal.fire('Transfer Failed', (res && res.message) ? res.message : 'Unable to switch meal branch.', 'error');
+                    }
+                })
+                .catch(err => {
+                    btn.prop('disabled', false).html(origHtml);
+                    console.error('Branch switch error:', err);
+                    Swal.fire('Error', 'Network error while switching meal branch.', 'error');
+                });
+            });
+
             // Recalculate row totals and column totals
             function calculateTotals() {
                 let grandEmpMeals = 0;
@@ -903,10 +1358,21 @@ $defaultToDate = date('Y-m-25');
                     const row = $(this);
                     const rate = parseFloat(row.data('rate')) || 0;
                     const checkedCount = row.find('.meal-checkbox:checked').length;
+                    const otherBranchMeals = parseInt(row.attr('data-other-branch-meals'), 10) || 0;
+                    const allBranchMeals = checkedCount + otherBranchMeals;
                     const deduction = checkedCount * rate;
+                    const allDeduction = allBranchMeals * rate;
 
                     row.find('.row-meal-count').text(checkedCount);
                     row.find('.row-meal-deduction').text('৳' + deduction.toFixed(2));
+
+                    if (otherBranchMeals > 0) {
+                        row.find('.row-all-branch-meals').show().find('.all-meals-val').text(allBranchMeals);
+                        row.find('.row-all-branch-deduction').show().find('.all-ded-val').text('৳' + allDeduction.toFixed(2));
+                    } else {
+                        row.find('.row-all-branch-meals').hide();
+                        row.find('.row-all-branch-deduction').hide();
+                    }
 
                     grandEmpMeals += checkedCount;
                     grandEmpDeduction += deduction;
@@ -1233,6 +1699,15 @@ $defaultToDate = date('Y-m-25');
 
                     activeDateCols.forEach(c => {
                         const cb = row.find(`.meal-checkbox[data-date="${c.date}"]`);
+                        if (cb.length === 0) {
+                            const otherBtn = row.find(`.btn-transfer-meal-cell[data-date="${c.date}"]`);
+                            if (otherBtn.length > 0) {
+                                dayCells.push({ status: 'OTHER', otherBranch: otherBtn.attr('data-other-branch-name') || 'Other Office', isOptOut: false, isWeekend: c.isWeekend });
+                            } else {
+                                dayCells.push({ status: '0', isOptOut: false, isWeekend: c.isWeekend });
+                            }
+                            return;
+                        }
                         const isChecked = cb.is(':checked');
                         const isOptOut = cb.attr('data-opt-out') === '1';
                         if (isChecked) {
@@ -1369,6 +1844,8 @@ $defaultToDate = date('Y-m-25');
                         if (dCell.status === '1') {
                             const cBg = dCell.isWeekend ? '#dcfce7' : '#f0fdf4';
                             html += '<td class="qty" style="background:' + cBg + '; color:#15803d; font-weight:bold;">1</td>';
+                        } else if (dCell.status === 'OTHER') {
+                            html += '<td class="txt-c" style="background:#fef3c7; color:#92400e; font-size:8pt;">' + esc(dCell.otherBranch || 'Other') + '</td>';
                         } else if (dCell.status === 'OFF') {
                             html += '<td class="txt-c" style="background:#fee2e2; color:#b91c1c; font-weight:bold; font-size:8.5pt;">OFF</td>';
                         } else {
@@ -1554,11 +2031,14 @@ $defaultToDate = date('Y-m-25');
                                     <tbody>
                         `;
                         emps.forEach((emp, eIdx) => {
+                            const visitingBadge = emp.is_visiting
+                                ? ` <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1" style="font-size:10px;">Visiting from ${escHtml(emp.home_branch_name || 'Other Office')}</span>`
+                                : '';
                             html += `
                                 <tr>
                                     <td class="text-center text-muted">${eIdx + 1}</td>
                                     <td class="font-monospace">${escHtml(emp.employee_id)}</td>
-                                    <td class="fw-semibold">${escHtml(emp.full_name)}</td>
+                                    <td class="fw-semibold">${escHtml(emp.full_name)}${visitingBadge}</td>
                                     <td>${escHtml(emp.department_name)}</td>
                                     <td>${escHtml(emp.designation_name)}</td>
                                 </tr>
@@ -1797,10 +2277,13 @@ $defaultToDate = date('Y-m-25');
                         xml += `<Row ss:Height="20"><Cell ss:MergeAcross="4" ss:StyleID="sCellCenter"><Data ss:Type="String">No active employee meals on ${escXml(d.date)}</Data></Cell></Row>\n`;
                     } else {
                         emps.forEach((emp, eIdx) => {
+                            const empFullNameLabel = emp.is_visiting
+                                ? `${emp.full_name} (Visiting from ${emp.home_branch_name || 'Other Office'})`
+                                : emp.full_name;
                             xml += `<Row ss:Height="19">
                                 <Cell ss:StyleID="sCellCenter"><Data ss:Type="Number">${eIdx + 1}</Data></Cell>
                                 <Cell ss:StyleID="sCellCenter"><Data ss:Type="String">${escXml(emp.employee_id)}</Data></Cell>
-                                <Cell ss:StyleID="sCellBold"><Data ss:Type="String">${escXml(emp.full_name)}</Data></Cell>
+                                <Cell ss:StyleID="sCellBold"><Data ss:Type="String">${escXml(empFullNameLabel)}</Data></Cell>
                                 <Cell ss:StyleID="sCell"><Data ss:Type="String">${escXml(emp.department_name)}</Data></Cell>
                                 <Cell ss:StyleID="sCell"><Data ss:Type="String">${escXml(emp.designation_name)}</Data></Cell>
                             </Row>\n`;

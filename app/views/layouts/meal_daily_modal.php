@@ -51,6 +51,29 @@ $isMealTestMode = isset($_GET['test_meal']) || isset($_GET['preview_meal']) || i
 if (!$isMealTestMode && date('H:i') >= '11:00') {
     return;
 }
+
+// 3. Fetch active office branches & today's actual meal branch (in case switched for today)
+$todayDhaka = date('Y-m-d');
+$homeBranchId = (int)($eRow['office_branch_id'] ?? 1);
+$activeMealBranches = [];
+$branchNameMap = [];
+$brRes = $dbConn->query("SELECT id, name FROM office_branches WHERE status = 'active' ORDER BY id ASC");
+if ($brRes) {
+    while ($bRow = $brRes->fetch_assoc()) {
+        $bId = (int)$bRow['id'];
+        $activeMealBranches[] = $bRow;
+        $branchNameMap[$bId] = $bRow['name'];
+    }
+}
+$homeBranchName = $branchNameMap[$homeBranchId] ?? 'Main Office';
+$todayBranchId = $homeBranchId;
+$todayBranchName = $homeBranchName;
+$mrTodayRes = $dbConn->query("SELECT office_branch_id FROM meal_records WHERE employee_id = {$loggedInEmpId} AND meal_date = '{$todayDhaka}' ORDER BY id DESC LIMIT 1");
+if ($mrTodayRes && ($mrTodayRow = $mrTodayRes->fetch_assoc()) && !empty($mrTodayRow['office_branch_id'])) {
+    $todayBranchId = (int)$mrTodayRow['office_branch_id'];
+    $todayBranchName = $branchNameMap[$todayBranchId] ?? $homeBranchName;
+}
+$isTodayVisiting = ($homeBranchId > 0 && $todayBranchId !== $homeBranchId);
 ?>
 
 <!-- ========================================================================= -->
@@ -113,7 +136,7 @@ if (!$isMealTestMode && date('H:i') >= '11:00') {
             title="Click to manage Meal Service status">
         <i class="fa-solid fa-utensils" style="font-size: 12px !important; color: #ffffff !important;"></i>
         <span id="floatingMealStatusText" style="color: #ffffff !important; font-weight: 700 !important; white-space: nowrap !important;">Meal: <?= $isMealEnrolled ? 'ON' : 'OFF' ?></span>
-        <span id="dailyMealBadge" style="background: #ffffff !important; color: <?= $isMealEnrolled ? '#0f766e' : '#dc2626' ?> !important; font-size: 10.5px !important; font-weight: 700 !important; padding: 2px 8px !important; border-radius: 15px !important; box-shadow: 0 1px 4px rgba(0,0,0,0.12) !important; white-space: nowrap !important;"><?= $isMealEnrolled ? 'All-Time Active' : 'Disabled' ?></span>
+        <span id="dailyMealBadge" style="background: #ffffff !important; color: <?= $isMealEnrolled ? ($isTodayVisiting ? '#b45309' : '#0f766e') : '#dc2626' ?> !important; font-size: 10.5px !important; font-weight: 700 !important; padding: 2px 8px !important; border-radius: 15px !important; box-shadow: 0 1px 4px rgba(0,0,0,0.12) !important; white-space: nowrap !important;"><?= $isMealEnrolled ? ($isTodayVisiting ? htmlspecialchars('At: ' . $todayBranchName) : htmlspecialchars($todayBranchName)) : 'Disabled' ?></span>
     </button>
 </div>
 
@@ -170,6 +193,36 @@ if (!$isMealTestMode && date('H:i') >= '11:00') {
                 </div>
             </div>
 
+            <!-- Today's Meal Office Branch Selector (Daily Switch before 11:00 AM) -->
+            <?php if (!empty($activeMealBranches)): ?>
+            <div class="p-3 mb-3" id="modalTodayBranchCard" style="background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 14px; <?= $isMealEnrolled ? '' : 'display:none;' ?>">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-1 mb-2">
+                    <div class="fw-bold" style="font-size: 13px; color: #0f766e;">
+                        <i class="fa-solid fa-building-user me-1"></i> Today's Lunch Office (<?= date('d M') ?>)
+                    </div>
+                    <span id="modalVisitingBadge" class="badge" style="background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; font-size: 10.5px; <?= $isTodayVisiting ? '' : 'display:none;' ?>">
+                        Visiting (Home: <?= htmlspecialchars($homeBranchName) ?>)
+                    </span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <select id="modalTodayMealBranchSelect" class="form-select form-select-sm fw-semibold" style="border-color: #5eead4; color: #0f172a; font-size: 12.5px;">
+                        <?php foreach ($activeMealBranches as $mb): ?>
+                            <?php $mbId = (int)$mb['id']; ?>
+                            <option value="<?= $mbId ?>" <?= ($mbId === $todayBranchId) ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($mb['name']) ?><?= ($mbId === $homeBranchId) ? ' (Home)' : '' ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button type="button" id="btnSwitchTodayMealBranch" class="btn btn-sm fw-bold text-white text-nowrap" style="background: #0f766e; border: none; border-radius: 8px; padding: 6px 12px; font-size: 12px;">
+                        <i class="fa-solid fa-right-left me-1"></i> Update
+                    </button>
+                </div>
+                <div class="text-muted mt-1" style="font-size: 11px;">
+                    Working at another office today? Switch before 11:00 AM so lunch is ordered only at that office.
+                </div>
+            </div>
+            <?php endif; ?>
+
             <!-- Policy & Automatic Sync Highlights (Clear single lines) -->
             <div class="p-3 mb-3" style="background: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0; font-size: 12.5px; color: #475569;">
                 <div class="fw-semibold text-dark mb-2"><i class="fa-solid fa-circle-info text-primary me-1"></i> How It Works:</div>
@@ -215,9 +268,12 @@ if (!$isMealTestMode && date('H:i') >= '11:00') {
 
         jQuery(function($) {
             const baseUrl = "<?= $GLOBALS['base_url'] ?? '' ?>";
+            const isMealTestMode = <?= $isMealTestMode ? 'true' : 'false' ?>;
+            const testQuerySuffix = isMealTestMode ? '?test_meal=1' : '';
 
-            // Automatically hide widget if time crosses 11:00 AM while user is on page
+            // Automatically hide widget if time crosses 11:00 AM while user is on page (skipped in ?test_meal=1 mode)
             function checkCutoff() {
+                if (isMealTestMode) return;
                 var now = new Date();
                 if (now.getHours() >= 11) {
                     $('#floatingMealWidget').fadeOut(300, function() { $(this).remove(); });
@@ -228,7 +284,9 @@ if (!$isMealTestMode && date('H:i') >= '11:00') {
                     }
                 }
             }
-            setInterval(checkCutoff, 30000);
+            if (!isMealTestMode) {
+                setInterval(checkCutoff, 30000);
+            }
 
             // Append modal & floating widget directly to body to avoid clipping
             if ($('#dailyMealNoticeModal').parent().prop('tagName') !== 'BODY') {
@@ -254,7 +312,7 @@ if (!$isMealTestMode && date('H:i') >= '11:00') {
                 const origHtml = btn.html();
                 btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1" role="status"></span> Updating...');
 
-                fetch(`${baseUrl}/api/employee/toggle-all-time-meal`, {
+                fetch(`${baseUrl}/api/employee/toggle-all-time-meal${testQuerySuffix}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
                     body: JSON.stringify({ action: targetAction })
@@ -268,14 +326,18 @@ if (!$isMealTestMode && date('H:i') >= '11:00') {
                         // Update floating pill
                         const floatBtn = $('#btnFloatingMealWidget');
                         if (isEnrolled) {
+                            const selectedBranchName = $('#modalTodayMealBranchSelect option:selected').text().replace(' (Home)', '').trim() || 'Active';
+                            const isVisitingNow = $('#modalVisitingBadge').is(':visible');
                             floatBtn.attr('style', 'all: unset !important; display: inline-flex !important; align-items: center !important; gap: 6px !important; padding: 6px 14px !important; border-radius: 30px !important; font-family: inherit !important; font-size: 12px !important; font-weight: 600 !important; line-height: 1.3 !important; white-space: nowrap !important; cursor: pointer !important; background: #0f766e !important; color: #ffffff !important; border: 1.5px solid #0d5f58 !important; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22) !important;');
                             $('#floatingMealStatusText').text('Meal: ON');
-                            $('#dailyMealBadge').css({ color: '#0f766e' }).text('All-Time Active');
+                            $('#dailyMealBadge').css({ color: isVisitingNow ? '#b45309' : '#0f766e' }).text(isVisitingNow ? ('At: ' + selectedBranchName) : selectedBranchName);
+                            $('#modalTodayBranchCard').slideDown(150);
                         } else {
                             // Turned OFF: keep floating widget visible with OFF status
                             floatBtn.attr('style', 'all: unset !important; display: inline-flex !important; align-items: center !important; gap: 6px !important; padding: 6px 14px !important; border-radius: 30px !important; font-family: inherit !important; font-size: 12px !important; font-weight: 600 !important; line-height: 1.3 !important; white-space: nowrap !important; cursor: pointer !important; background: #475569 !important; color: #ffffff !important; border: 1.5px solid #334155 !important; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22) !important;');
                             $('#floatingMealStatusText').text('Meal: OFF');
                             $('#dailyMealBadge').css({ color: '#dc2626' }).text('Disabled');
+                            $('#modalTodayBranchCard').slideUp(150);
                         }
 
                         // Update modal contents
@@ -324,9 +386,68 @@ if (!$isMealTestMode && date('H:i') >= '11:00') {
                         alert(res.message || 'Failed to update status');
                     }
                 })
+                    .catch(err => {
+                        btn.prop('disabled', false).html(origHtml);
+                        alert('Error updating status: ' + err.message);
+                    });
+            });
+
+            // Handle Today's Meal Office Branch Switch
+            $('#btnSwitchTodayMealBranch').on('click', function() {
+                const btn = $(this);
+                const selectedBranchId = parseInt($('#modalTodayMealBranchSelect').val(), 10) || 0;
+                if (!selectedBranchId) return;
+
+                const origHtml = btn.html();
+                btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1" role="status"></span> Saving...');
+
+                fetch(`${baseUrl}/api/employee/switch-today-branch${testQuerySuffix}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({ branch_id: selectedBranchId })
+                })
+                .then(r => r.json())
+                .then(res => {
+                    btn.prop('disabled', false).html(origHtml);
+                    if (res && res.success) {
+                        const bName = res.branch_name || 'Selected Office';
+                        if (res.is_visiting) {
+                            $('#modalVisitingBadge').show();
+                            $('#dailyMealBadge').css({ color: '#b45309' }).text('At: ' + bName);
+                        } else {
+                            $('#modalVisitingBadge').hide();
+                            $('#dailyMealBadge').css({ color: '#0f766e' }).text(bName);
+                        }
+
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({
+                                toast: true,
+                                position: 'top-end',
+                                icon: 'success',
+                                title: res.message || ("Today's lunch office updated to " + bName),
+                                showConfirmButton: false,
+                                timer: 3200,
+                                timerProgressBar: true
+                            });
+                        } else {
+                            alert(res.message || ("Today's lunch office updated to " + bName));
+                        }
+
+                        // If user is currently viewing My Meal Tracker, reload so table reflects the switch
+                        if (window.location.pathname.indexOf('my-meal-tracker') !== -1) {
+                            setTimeout(function() { window.location.reload(); }, 600);
+                        }
+                    } else {
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({ icon: 'error', title: 'Update Failed', text: (res && res.message) ? res.message : 'Failed to update today\'s office branch.' });
+                        } else {
+                            alert((res && res.message) ? res.message : 'Failed to update today\'s office branch.');
+                        }
+                    }
+                })
                 .catch(err => {
                     btn.prop('disabled', false).html(origHtml);
-                    alert('Error updating status: ' + err.message);
+                    alert('Error updating office branch: ' + err.message);
                 });
             });
         });

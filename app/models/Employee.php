@@ -1108,36 +1108,50 @@ WHERE e.id = ?
 
     /**
      * Get active employees for Meal Tracker filtered by branch and is_meal_deduction = 1
+     * Also includes visiting employees from OTHER branches who have consumed/assigned meals at this branch in this project.
      */
     public function getActiveMealEmployeesByBranch($branchId, $projectId = null)
     {
         $this->ensureOfficeBranchSchema();
 
+        $branchId = (int)$branchId;
         $projectClause = "";
+        $visitingClause = "";
         if ($projectId) {
             $pId = (int)$projectId;
             $projectClause = " OR e.id IN (SELECT DISTINCT mr.employee_id FROM meal_records mr WHERE mr.meal_project_id = {$pId})";
+            $visitingClause = " OR e.id IN (
+                SELECT DISTINCT mr2.employee_id
+                FROM meal_records mr2
+                WHERE mr2.meal_project_id = {$pId}
+                  AND mr2.office_branch_id = {$branchId}
+                  AND (mr2.is_consumed = 1 OR mr2.is_branch_overridden = 1)
+            )";
         }
 
         $sql = "SELECT e.id, e.employee_id, e.full_name, e.department_id, e.designation_id, 
                        e.per_meal_amount, e.is_meal_deduction, e.per_meal_percentage,
                        e.office_branch_id,
+                       COALESCE(hb.name, CONCAT('Office #', e.office_branch_id)) AS home_branch_name,
+                       CASE WHEN COALESCE(e.office_branch_id, 0) <> ? THEN 1 ELSE 0 END AS is_visiting,
                        d.name AS department_name, des.name AS designation_name
                 FROM employees e
                 LEFT JOIN departments d ON e.department_id = d.id
                 LEFT JOIN designations des ON e.designation_id = des.id
+                LEFT JOIN office_branches hb ON e.office_branch_id = hb.id
                 WHERE e.employee_status = 'active'
                   AND e.deleted_at IS NULL
-                  AND (e.is_meal_deduction = 1 {$projectClause})
-                  AND e.office_branch_id = ?
-                ORDER BY CAST(e.employee_id AS UNSIGNED) ASC, e.employee_id ASC";
+                  AND (
+                      (e.office_branch_id = ? AND (e.is_meal_deduction = 1 {$projectClause}))
+                      {$visitingClause}
+                  )
+                ORDER BY is_visiting ASC, CAST(e.employee_id AS UNSIGNED) ASC, e.employee_id ASC";
 
-        $branchId = (int)$branchId;
         $stmt = $this->db->prepare($sql);
         if (!$stmt) {
             return [];
         }
-        $stmt->bind_param("i", $branchId);
+        $stmt->bind_param("ii", $branchId, $branchId);
         $stmt->execute();
         $res = $stmt->get_result();
         $employees = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
@@ -1269,13 +1283,31 @@ WHERE e.id = ?
             }
         }
 
+        // Check if today's meal_records row has an overridden branch
+        $homeBranchId = (int)($employee['office_branch_id'] ?? 1);
+        $todayBranchId = $homeBranchId;
+        $isBranchOverridden = false;
+        try {
+            require_once __DIR__ . '/MealRecord.php';
+            $mrModel = new MealRecord($this->db);
+            $todayRec = $mrModel->getEmployeeMealRecordForDate($employeeId, $date);
+            if ($todayRec && !empty($todayRec['office_branch_id'])) {
+                $todayBranchId = (int)$todayRec['office_branch_id'];
+                $isBranchOverridden = ((int)($todayRec['is_branch_overridden'] ?? 0) === 1) || ($todayBranchId !== $homeBranchId);
+            }
+        } catch (\Throwable $brErr) {
+            // Silent catch
+        }
+
         date_default_timezone_set($oldTz);
 
         return [
             'employee_id' => $employeeId,
             'office_id' => $employee['employee_id'],
             'full_name' => $employee['full_name'],
-            'branch_id' => (int)($employee['office_branch_id'] ?? 1),
+            'branch_id' => $todayBranchId,
+            'home_branch_id' => $homeBranchId,
+            'is_branch_overridden' => $isBranchOverridden,
             'is_enrolled' => $isEnrolled,
             'is_opted_out' => $isOptedOut,
             'opt_out_time' => $optOutTime,
