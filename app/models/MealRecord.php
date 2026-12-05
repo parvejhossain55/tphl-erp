@@ -74,6 +74,7 @@ class MealRecord extends Model
                   `meal_date` date NOT NULL,
                   `is_consumed` tinyint(1) NOT NULL DEFAULT 1 COMMENT '1 = Meal consumed, 0 = No meal',
                   `is_manual` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 = Manually set by Admin in Workplace, 0 = Auto sync',
+                  `is_branch_overridden` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 = Daily meal branch switched by employee or admin',
                   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
                   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                   PRIMARY KEY (`id`),
@@ -89,6 +90,12 @@ class MealRecord extends Model
                 $this->db->query("ALTER TABLE `meal_records` ADD COLUMN `is_manual` tinyint(1) NOT NULL DEFAULT 0 AFTER `is_consumed`");
             }
 
+            // Ensure is_branch_overridden column exists in existing meal_records table
+            $branchOvrCheck = $this->db->query("SHOW COLUMNS FROM `meal_records` LIKE 'is_branch_overridden'");
+            if ($branchOvrCheck && $branchOvrCheck->num_rows === 0) {
+                $this->db->query("ALTER TABLE `meal_records` ADD COLUMN `is_branch_overridden` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 = Daily meal branch switched by employee or admin' AFTER `is_manual`");
+            }
+
             // 4. meal_guest_records
             $this->db->query("
                 CREATE TABLE IF NOT EXISTS `meal_guest_records` (
@@ -102,6 +109,28 @@ class MealRecord extends Model
                   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                   PRIMARY KEY (`id`),
                   UNIQUE KEY `unique_project_branch_date` (`meal_project_id`, `office_branch_id`, `meal_date`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+            ");
+
+            // 5. meal_branch_switch_logs (Audit trail of who switched which employee's daily meal branch & when)
+            $this->db->query("
+                CREATE TABLE IF NOT EXISTS `meal_branch_switch_logs` (
+                  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+                  `meal_project_id` int(11) NOT NULL,
+                  `employee_id` int(10) unsigned NOT NULL,
+                  `meal_date` date NOT NULL,
+                  `from_branch_id` int(11) DEFAULT NULL,
+                  `to_branch_id` int(11) NOT NULL,
+                  `is_consumed` tinyint(1) NOT NULL DEFAULT 1,
+                  `switched_by_user_id` int(11) DEFAULT NULL,
+                  `switched_by_name` varchar(150) DEFAULT NULL,
+                  `switch_source` enum('employee_self','admin_transfer','grid_save') NOT NULL DEFAULT 'employee_self',
+                  `note` varchar(255) DEFAULT NULL,
+                  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                  PRIMARY KEY (`id`),
+                  KEY `idx_proj_date` (`meal_project_id`, `meal_date`),
+                  KEY `idx_emp_date` (`employee_id`, `meal_date`),
+                  KEY `idx_created` (`created_at`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
             ");
 
@@ -125,7 +154,7 @@ class MealRecord extends Model
             FROM meal_records mr
             INNER JOIN employees e ON mr.employee_id = e.id
             WHERE mr.meal_project_id = ?
-              AND COALESCE(NULLIF(e.office_branch_id, 0), mr.office_branch_id) = ?
+              AND COALESCE(NULLIF(mr.office_branch_id, 0), NULLIF(e.office_branch_id, 0), 1) = ?
         ";
         $stmt = $this->db->prepare($sql);
         if (!$stmt) {
@@ -146,6 +175,327 @@ class MealRecord extends Model
         }
         $stmt->close();
         return $records;
+    }
+
+    /**
+     * Get all daily meal records across ALL branches for a set of employees in a project.
+     * Used by Meal Tracker Workspace to distinguish meals taken in another branch vs current branch.
+     * Returns: [ empId => [ 'YYYY-MM-DD' => [ 'is_consumed' => 1|0, 'office_branch_id' => int, 'branch_name' => string, 'is_manual' => int, 'is_branch_overridden' => int ] ] ]
+     */
+    public function getAllRecordsByProjectForEmployees($projectId, array $employeeIds)
+    {
+        $this->ensureTablesExist();
+        $projectId = (int)$projectId;
+        $cleanIds = array_values(array_unique(array_filter(array_map('intval', $employeeIds), static function ($id) {
+            return $id > 0;
+        })));
+
+        if ($projectId <= 0 || empty($cleanIds)) {
+            return [];
+        }
+
+        $inClause = implode(',', $cleanIds);
+        $sql = "
+            SELECT mr.employee_id, mr.meal_date, mr.is_consumed, mr.is_manual, mr.is_branch_overridden,
+                   COALESCE(NULLIF(mr.office_branch_id, 0), NULLIF(e.office_branch_id, 0), 1) AS effective_branch_id,
+                   COALESCE(ob.name, CONCAT('Office #', COALESCE(NULLIF(mr.office_branch_id, 0), NULLIF(e.office_branch_id, 0), 1))) AS branch_name
+            FROM meal_records mr
+            INNER JOIN employees e ON mr.employee_id = e.id
+            LEFT JOIN office_branches ob ON ob.id = COALESCE(NULLIF(mr.office_branch_id, 0), NULLIF(e.office_branch_id, 0), 1)
+            WHERE mr.meal_project_id = {$projectId}
+              AND mr.employee_id IN ({$inClause})
+        ";
+
+        $res = $this->db->query($sql);
+        $map = [];
+        if ($res) {
+            while ($row = $res->fetch_assoc()) {
+                $empId = (int)$row['employee_id'];
+                $date = $row['meal_date'];
+                $map[$empId][$date] = [
+                    'is_consumed' => (int)$row['is_consumed'],
+                    'office_branch_id' => (int)$row['effective_branch_id'],
+                    'branch_name' => $row['branch_name'],
+                    'is_manual' => (int)($row['is_manual'] ?? 0),
+                    'is_branch_overridden' => (int)($row['is_branch_overridden'] ?? 0)
+                ];
+            }
+        }
+        return $map;
+    }
+
+    /**
+     * Get a single employee's meal record for a specific date (across the covering project)
+     */
+    public function getEmployeeMealRecordForDate($employeeId, $date)
+    {
+        $this->ensureTablesExist();
+        $employeeId = (int)$employeeId;
+        $date = trim((string)$date);
+        if ($employeeId <= 0 || $date === '') {
+            return null;
+        }
+
+        $sql = "
+            SELECT mr.id, mr.meal_project_id, mr.office_branch_id, mr.is_consumed, mr.is_manual, mr.is_branch_overridden,
+                   ob.name AS branch_name
+            FROM meal_records mr
+            LEFT JOIN office_branches ob ON ob.id = mr.office_branch_id
+            WHERE mr.employee_id = ? AND mr.meal_date = ?
+            ORDER BY mr.id DESC
+            LIMIT 1
+        ";
+        $stmt = $this->db->prepare($sql);
+        if (!$stmt) {
+            return null;
+        }
+        $stmt->bind_param("is", $employeeId, $date);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $row = $res ? $res->fetch_assoc() : null;
+        $stmt->close();
+        return $row ?: null;
+    }
+
+    /**
+     * Switch / assign a single day's meal branch for an employee (Employee self-switch before 11 AM or Admin transfer).
+     * Never changes employees.office_branch_id (home branch); updates only that day's meal_records row
+     * and writes an audit record to meal_branch_switch_logs.
+     */
+    public function switchDailyMealBranch($employeeId, $date, $targetBranchId, $isConsumed = null, $projectId = null, array $auditMeta = [])
+    {
+        $this->ensureTablesExist();
+        $this->lastError = null;
+
+        $employeeId = (int)$employeeId;
+        $targetBranchId = (int)$targetBranchId;
+        $date = trim((string)$date);
+
+        if ($employeeId <= 0 || $targetBranchId <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            $this->lastError = 'Valid employee, date, and target office branch are required.';
+            return ['success' => false, 'message' => $this->lastError];
+        }
+
+        // Validate target branch exists & active
+        $bStmt = $this->db->prepare("SELECT id, name FROM office_branches WHERE id = ? AND status = 'active' LIMIT 1");
+        if (!$bStmt) {
+            $this->lastError = 'Failed to validate office branch.';
+            return ['success' => false, 'message' => $this->lastError];
+        }
+        $bStmt->bind_param("i", $targetBranchId);
+        $bStmt->execute();
+        $bRow = $bStmt->get_result()->fetch_assoc();
+        $bStmt->close();
+        if (!$bRow) {
+            $this->lastError = 'Selected office branch was not found or is inactive.';
+            return ['success' => false, 'message' => $this->lastError];
+        }
+        $targetBranchName = $bRow['name'];
+
+        // Fetch employee home branch & enrollment
+        $eStmt = $this->db->prepare("SELECT id, full_name, office_branch_id, is_meal_deduction FROM employees WHERE id = ? AND deleted_at IS NULL LIMIT 1");
+        if (!$eStmt) {
+            $this->lastError = 'Failed to fetch employee record.';
+            return ['success' => false, 'message' => $this->lastError];
+        }
+        $eStmt->bind_param("i", $employeeId);
+        $eStmt->execute();
+        $emp = $eStmt->get_result()->fetch_assoc();
+        $eStmt->close();
+        if (!$emp) {
+            $this->lastError = 'Employee not found.';
+            return ['success' => false, 'message' => $this->lastError];
+        }
+
+        $homeBranchId = (int)($emp['office_branch_id'] ?? 0);
+        $isBranchOverridden = ($homeBranchId > 0 && $targetBranchId !== $homeBranchId) ? 1 : 0;
+
+        // Resolve meal project covering $date
+        $projId = $projectId ? (int)$projectId : 0;
+        if ($projId <= 0) {
+            $pStmt = $this->db->prepare("SELECT id FROM meal_projects WHERE ? BETWEEN from_date AND to_date ORDER BY id DESC LIMIT 1");
+            if ($pStmt) {
+                $pStmt->bind_param("s", $date);
+                $pStmt->execute();
+                $pRow = $pStmt->get_result()->fetch_assoc();
+                $pStmt->close();
+                if ($pRow) {
+                    $projId = (int)$pRow['id'];
+                }
+            }
+        }
+        if ($projId <= 0) {
+            require_once __DIR__ . '/MealProject.php';
+            $mpModel = new MealProject($this->db);
+            $autoProj = $mpModel->getOrCreateCycleForDate($date, false);
+            if ($autoProj && !empty($autoProj['id'])) {
+                $projId = (int)$autoProj['id'];
+            }
+        }
+        if ($projId <= 0) {
+            $this->lastError = 'No meal project found for the selected date.';
+            return ['success' => false, 'message' => $this->lastError];
+        }
+
+        // Determine is_consumed, is_manual, and previous branch for audit logging
+        $existingRec = null;
+        $exStmt = $this->db->prepare("SELECT office_branch_id, is_consumed, is_manual FROM meal_records WHERE meal_project_id = ? AND employee_id = ? AND meal_date = ? LIMIT 1");
+        if ($exStmt) {
+            $exStmt->bind_param("iis", $projId, $employeeId, $date);
+            $exStmt->execute();
+            $existingRec = $exStmt->get_result()->fetch_assoc();
+            $exStmt->close();
+        }
+        $fromBranchId = (!empty($existingRec['office_branch_id'])) ? (int)$existingRec['office_branch_id'] : ($homeBranchId > 0 ? $homeBranchId : null);
+
+        if ($isConsumed !== null) {
+            // Explicit Admin / HR action
+            $consumedVal = ((int)$isConsumed === 1) ? 1 : 0;
+            $isManualVal = 1;
+        } else {
+            // Employee self-switch for today
+            $optStatus = $this->getEmployeeOptStatus($employeeId, $date);
+            $isEnrolled = ((int)($emp['is_meal_deduction'] ?? 0) === 1);
+            if (!$isEnrolled || $optStatus === 'opt_out') {
+                $consumedVal = 0;
+                $isManualVal = 1;
+            } elseif ($isBranchOverridden === 1) {
+                // Visiting another branch: count meal as ON at the visited branch even if Tipsoi punch isn't synced there
+                $consumedVal = 1;
+                $isManualVal = 1;
+            } else {
+                // Switched back to Home Branch: keep consumed = 1 if already 1, else allow attendance sync
+                $consumedVal = ($existingRec !== null) ? (int)$existingRec['is_consumed'] : 1;
+                $isManualVal = 0;
+            }
+        }
+
+        $upsertSql = "
+            INSERT INTO meal_records (meal_project_id, office_branch_id, employee_id, meal_date, is_consumed, is_manual, is_branch_overridden, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
+            ON DUPLICATE KEY UPDATE
+                office_branch_id = VALUES(office_branch_id),
+                is_consumed = VALUES(is_consumed),
+                is_manual = VALUES(is_manual),
+                is_branch_overridden = VALUES(is_branch_overridden),
+                updated_at = NOW()
+        ";
+        $uStmt = $this->db->prepare($upsertSql);
+        if (!$uStmt) {
+            $this->lastError = 'Failed to prepare daily meal branch update: ' . $this->db->error;
+            return ['success' => false, 'message' => $this->lastError];
+        }
+
+        $uStmt->bind_param("iiisiii", $projId, $targetBranchId, $employeeId, $date, $consumedVal, $isManualVal, $isBranchOverridden);
+        $ok = $uStmt->execute();
+        if (!$ok) {
+            $this->lastError = 'Failed to save daily meal branch: ' . $uStmt->error;
+            $uStmt->close();
+            return ['success' => false, 'message' => $this->lastError];
+        }
+        $uStmt->close();
+
+        // Write audit log entry to meal_branch_switch_logs
+        $switchedByUserId = isset($auditMeta['user_id'])
+            ? (int)$auditMeta['user_id']
+            : (isset($_SESSION['user']['id']) ? (int)$_SESSION['user']['id'] : null);
+        $switchedByName = trim((string)($auditMeta['user_name'] ?? ($_SESSION['user']['full_name'] ?? ($_SESSION['user']['name'] ?? ($emp['full_name'] ?? 'System')))));
+        $switchSource = in_array(($auditMeta['source'] ?? ''), ['employee_self', 'admin_transfer', 'grid_save'], true)
+            ? $auditMeta['source']
+            : ($isConsumed !== null ? 'admin_transfer' : 'employee_self');
+        $note = isset($auditMeta['note']) ? trim((string)$auditMeta['note']) : null;
+
+        $logStmt = $this->db->prepare("
+            INSERT INTO meal_branch_switch_logs
+                (meal_project_id, employee_id, meal_date, from_branch_id, to_branch_id, is_consumed, switched_by_user_id, switched_by_name, switch_source, note, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+        ");
+        if ($logStmt) {
+            $logStmt->bind_param(
+                "iisiiiisss",
+                $projId,
+                $employeeId,
+                $date,
+                $fromBranchId,
+                $targetBranchId,
+                $consumedVal,
+                $switchedByUserId,
+                $switchedByName,
+                $switchSource,
+                $note
+            );
+            $logStmt->execute();
+            $logStmt->close();
+        }
+
+        // Sync linked payroll payslips so total deduction stays accurate
+        $this->syncLinkedPayrollPayslips($projId);
+
+        return [
+            'success' => true,
+            'project_id' => $projId,
+            'employee_id' => $employeeId,
+            'employee_name' => $emp['full_name'] ?? '',
+            'date' => $date,
+            'from_branch_id' => $fromBranchId,
+            'branch_id' => $targetBranchId,
+            'branch_name' => $targetBranchName,
+            'home_branch_id' => $homeBranchId,
+            'is_visiting' => ($isBranchOverridden === 1),
+            'is_consumed' => $consumedVal
+        ];
+    }
+
+    /**
+     * Fetch audit trail of daily meal branch switches for a project (optionally filtered by date)
+     */
+    public function getBranchSwitchLogs($projectId, $date = null, $limit = 200)
+    {
+        $this->ensureTablesExist();
+        $projectId = (int)$projectId;
+        $limit = max(1, min(500, (int)$limit));
+        if ($projectId <= 0) {
+            return [];
+        }
+
+        $where = "l.meal_project_id = ?";
+        $types = "i";
+        $params = [$projectId];
+
+        if (!empty($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            $where .= " AND l.meal_date = ?";
+            $types .= "s";
+            $params[] = $date;
+        }
+
+        $sql = "
+            SELECT l.id, l.meal_project_id, l.employee_id, l.meal_date,
+                   l.from_branch_id, l.to_branch_id, l.is_consumed,
+                   l.switched_by_user_id, l.switched_by_name, l.switch_source, l.note, l.created_at,
+                   e.employee_id AS emp_code, e.full_name AS employee_name,
+                   COALESCE(fb.name, CONCAT('Office #', COALESCE(l.from_branch_id, 0))) AS from_branch_name,
+                   COALESCE(tb.name, CONCAT('Office #', l.to_branch_id)) AS to_branch_name,
+                   COALESCE(hb.name, CONCAT('Office #', COALESCE(e.office_branch_id, 0))) AS home_branch_name
+            FROM meal_branch_switch_logs l
+            INNER JOIN employees e ON e.id = l.employee_id
+            LEFT JOIN office_branches fb ON fb.id = l.from_branch_id
+            LEFT JOIN office_branches tb ON tb.id = l.to_branch_id
+            LEFT JOIN office_branches hb ON hb.id = e.office_branch_id
+            WHERE {$where}
+            ORDER BY l.created_at DESC, l.id DESC
+            LIMIT {$limit}
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        if (!$stmt) {
+            return [];
+        }
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+        $stmt->close();
+        return $rows;
     }
 
     /**
@@ -231,13 +581,31 @@ class MealRecord extends Model
         $branchId = (int)$branchId;
         $todayDhaka = (new \DateTime('now', new \DateTimeZone('Asia/Dhaka')))->format('Y-m-d');
 
+        // Pre-fetch home office_branch_id for all employees in this batch to mark branch overrides accurately
+        $empHomeBranches = [];
+        $empIds = array_values(array_unique(array_filter(array_map(static function ($it) {
+            return (int)($it['employee_id'] ?? 0);
+        }, $items), static function ($id) {
+            return $id > 0;
+        })));
+        if (!empty($empIds)) {
+            $inIds = implode(',', $empIds);
+            $hbRes = $this->db->query("SELECT id, office_branch_id FROM employees WHERE id IN ({$inIds})");
+            if ($hbRes) {
+                while ($hbRow = $hbRes->fetch_assoc()) {
+                    $empHomeBranches[(int)$hbRow['id']] = (int)($hbRow['office_branch_id'] ?? 0);
+                }
+            }
+        }
+
         $stmt = $this->db->prepare("
-            INSERT INTO meal_records (meal_project_id, office_branch_id, employee_id, meal_date, is_consumed, is_manual, updated_at)
-            VALUES (?, ?, ?, ?, ?, 1, NOW())
+            INSERT INTO meal_records (meal_project_id, office_branch_id, employee_id, meal_date, is_consumed, is_manual, is_branch_overridden, updated_at)
+            VALUES (?, ?, ?, ?, ?, 1, ?, NOW())
             ON DUPLICATE KEY UPDATE
             is_consumed = VALUES(is_consumed),
             is_manual = 1,
             office_branch_id = VALUES(office_branch_id),
+            is_branch_overridden = VALUES(is_branch_overridden),
             updated_at = NOW()
         ");
 
@@ -246,14 +614,16 @@ class MealRecord extends Model
         }
 
         foreach ($items as $item) {
-            $empId = (int)$item['employee_id'];
+            $empId = (int)($item['employee_id'] ?? 0);
             $mealDate = (string)($item['meal_date'] ?? '');
-            if ($mealDate === '' || $mealDate > $todayDhaka) {
+            if ($empId <= 0 || $mealDate === '' || $mealDate > $todayDhaka) {
                 continue;
             }
             $isConsumed = (int)$item['is_consumed'];
+            $homeBranchId = $empHomeBranches[$empId] ?? 0;
+            $isBranchOverridden = ($homeBranchId > 0 && $homeBranchId !== $branchId) ? 1 : 0;
 
-            $stmt->bind_param("iiisi", $projectId, $branchId, $empId, $mealDate, $isConsumed);
+            $stmt->bind_param("iiisii", $projectId, $branchId, $empId, $mealDate, $isConsumed, $isBranchOverridden);
             $stmt->execute();
         }
 
@@ -383,10 +753,11 @@ class MealRecord extends Model
 
         // Guest meals per branch
         $guestSql = "
-            SELECT office_branch_id, SUM(guest_count) as total_guests
-            FROM meal_guest_records
-            WHERE meal_project_id = ?
-            GROUP BY office_branch_id
+            SELECT g.office_branch_id, ob.name as branch_name, SUM(g.guest_count) as total_guests
+            FROM meal_guest_records g
+            LEFT JOIN office_branches ob ON g.office_branch_id = ob.id
+            WHERE g.meal_project_id = ?
+            GROUP BY g.office_branch_id
         ";
         $gStmt = $this->db->prepare($guestSql);
         if ($gStmt) {
@@ -401,7 +772,7 @@ class MealRecord extends Model
                     } else {
                         $branches[$bId] = [
                             'branch_id' => $bId,
-                            'branch_name' => 'Branch #' . $bId,
+                            'branch_name' => !empty($row['branch_name']) ? $row['branch_name'] : ('Branch #' . $bId),
                             'employee_meals' => 0,
                             'guest_meals' => (int)$row['total_guests']
                         ];
@@ -496,7 +867,7 @@ class MealRecord extends Model
                     VALUES (?, ?, ?, ?, ?, NOW())
                     ON DUPLICATE KEY UPDATE
                         is_consumed = VALUES(is_consumed),
-                        office_branch_id = VALUES(office_branch_id),
+                        office_branch_id = IF(is_branch_overridden = 1, office_branch_id, VALUES(office_branch_id)),
                         updated_at = NOW()
                 ";
                 $uStmt = $this->db->prepare($upsertSql);
@@ -643,7 +1014,8 @@ class MealRecord extends Model
             WHERE employee_status = 'active' AND is_meal_deduction = 1 AND deleted_at IS NULL
         ";
         if ($branchId) {
-            $empSql .= " AND office_branch_id = " . (int)$branchId;
+            $bInt = (int)$branchId;
+            $empSql .= " AND (office_branch_id = {$bInt} OR id IN (SELECT DISTINCT employee_id FROM meal_records WHERE meal_project_id = {$projectId} AND office_branch_id = {$bInt}))";
         }
         $empRes = $this->db->query($empSql);
         $employees = [];
@@ -764,13 +1136,13 @@ class MealRecord extends Model
         $syncedCount = 0;
         $presentTickedCount = 0;
         $upsertSql = "
-            INSERT INTO meal_records (meal_project_id, employee_id, office_branch_id, meal_date, is_consumed, is_manual, updated_at)
-            VALUES (?, ?, ?, ?, ?, 0, NOW())
+            INSERT INTO meal_records (meal_project_id, employee_id, office_branch_id, meal_date, is_consumed, is_manual, is_branch_overridden, updated_at)
+            VALUES (?, ?, ?, ?, ?, 0, 0, NOW())
             ON DUPLICATE KEY UPDATE
-                office_branch_id = VALUES(office_branch_id),
-                is_consumed = IF(is_manual = 1" . ($overrideManualToday ? " AND meal_date <> ?" : "") . ", is_consumed, VALUES(is_consumed)),
-                is_manual = IF(is_manual = 1" . ($overrideManualToday ? " AND meal_date <> ?" : "") . ", 1, 0),
-                updated_at = IF(is_manual = 1" . ($overrideManualToday ? " AND meal_date <> ?" : "") . ", updated_at, NOW())
+                office_branch_id = IF(is_branch_overridden = 1 OR meal_date < ?, office_branch_id, VALUES(office_branch_id)),
+                is_consumed = IF(is_branch_overridden = 1 OR (is_manual = 1" . ($overrideManualToday ? " AND meal_date <> ?" : "") . "), is_consumed, VALUES(is_consumed)),
+                is_manual = IF(is_branch_overridden = 1 OR (is_manual = 1" . ($overrideManualToday ? " AND meal_date <> ?" : "") . "), is_manual, 0),
+                updated_at = IF(is_branch_overridden = 1 OR (is_manual = 1" . ($overrideManualToday ? " AND meal_date <> ?" : "") . "), updated_at, NOW())
         ";
         $uStmt = $this->db->prepare($upsertSql);
         if (!$uStmt) {
@@ -805,9 +1177,9 @@ class MealRecord extends Model
                     }
 
                     if ($overrideManualToday) {
-                        $uStmt->bind_param("iiisisss", $projectId, $eId, $bId, $d, $isConsumed, $todayStr, $todayStr, $todayStr);
+                        $uStmt->bind_param("iiisissss", $projectId, $eId, $bId, $d, $isConsumed, $todayStr, $todayStr, $todayStr, $todayStr);
                     } else {
-                        $uStmt->bind_param("iiisi", $projectId, $eId, $bId, $d, $isConsumed);
+                        $uStmt->bind_param("iiisis", $projectId, $eId, $bId, $d, $isConsumed, $todayStr);
                     }
                     $uStmt->execute();
                     $syncedCount++;
@@ -893,13 +1265,13 @@ class MealRecord extends Model
         }
 
         $upsertSql = "
-            INSERT INTO meal_records (meal_project_id, employee_id, office_branch_id, meal_date, is_consumed, is_manual, updated_at)
-            VALUES (?, ?, ?, ?, ?, 0, NOW())
+            INSERT INTO meal_records (meal_project_id, employee_id, office_branch_id, meal_date, is_consumed, is_manual, is_branch_overridden, updated_at)
+            VALUES (?, ?, ?, ?, ?, 0, 0, NOW())
             ON DUPLICATE KEY UPDATE
-                office_branch_id = VALUES(office_branch_id),
-                is_consumed = IF(is_manual = 1, is_consumed, VALUES(is_consumed)),
+                office_branch_id = IF(is_branch_overridden = 1, office_branch_id, VALUES(office_branch_id)),
+                is_consumed = IF(is_manual = 1 OR is_branch_overridden = 1, is_consumed, VALUES(is_consumed)),
                 is_manual = is_manual,
-                updated_at = IF(is_manual = 1, updated_at, NOW())
+                updated_at = IF(is_manual = 1 OR is_branch_overridden = 1, updated_at, NOW())
         ";
         $uStmt = $this->db->prepare($upsertSql);
         if ($uStmt) {
@@ -921,10 +1293,12 @@ class MealRecord extends Model
         $projectId = (int)$projectId;
 
         $sql = "
-            SELECT meal_date, is_consumed, updated_at
-            FROM meal_records
-            WHERE employee_id = ? AND meal_project_id = ?
-            ORDER BY meal_date ASC
+            SELECT mr.meal_date, mr.is_consumed, mr.updated_at, mr.office_branch_id, mr.is_branch_overridden, mr.is_manual,
+                   ob.name AS branch_name
+            FROM meal_records mr
+            LEFT JOIN office_branches ob ON ob.id = mr.office_branch_id
+            WHERE mr.employee_id = ? AND mr.meal_project_id = ?
+            ORDER BY mr.meal_date ASC
         ";
         $stmt = $this->db->prepare($sql);
         if (!$stmt) return [];
@@ -938,7 +1312,11 @@ class MealRecord extends Model
             while ($row = $res->fetch_assoc()) {
                 $records[$row['meal_date']] = [
                     'is_consumed' => (int)$row['is_consumed'],
-                    'updated_at' => $row['updated_at']
+                    'updated_at' => $row['updated_at'],
+                    'office_branch_id' => (int)($row['office_branch_id'] ?? 0),
+                    'branch_name' => $row['branch_name'] ?? null,
+                    'is_branch_overridden' => (int)($row['is_branch_overridden'] ?? 0),
+                    'is_manual' => (int)($row['is_manual'] ?? 0)
                 ];
             }
         }
@@ -1132,7 +1510,7 @@ class MealRecord extends Model
             VALUES (?, ?, ?, ?, ?, 1, NOW())
             ON DUPLICATE KEY UPDATE
                 is_consumed = VALUES(is_consumed),
-                office_branch_id = VALUES(office_branch_id),
+                office_branch_id = IF(is_branch_overridden = 1, office_branch_id, VALUES(office_branch_id)),
                 is_manual = 1,
                 updated_at = NOW()
         ");
