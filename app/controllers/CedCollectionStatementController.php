@@ -703,9 +703,11 @@ class CedCollectionStatementController extends Controller
         if (!empty($filters['payment_type'])) {
             $pt = $filters['payment_type'];
             if ($pt === 'emi_settlement') {
-                $conds[] = "(lp.payment_type = 'emi' AND lp.settlement_type = 'emi_due_settlement')";
+                $conds[] = "(lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement')";
             } elseif ($pt === 'advance_emi' || $pt === 'emi') {
-                $conds[] = "lp.payment_type = 'emi'";
+                $conds[] = "(lp.payment_type IN ('emi', 'emi_due_settlement') OR lp.settlement_type = 'emi_due_settlement')";
+            } elseif ($pt === 'others') {
+                $conds[] = "(lp.payment_type = 'others' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement'))";
             } else {
                 $ptEsc = $this->db->real_escape_string($pt);
                 $conds[] = "lp.payment_type = '{$ptEsc}'";
@@ -715,6 +717,8 @@ class CedCollectionStatementController extends Controller
         if (!empty($filters['verification_status'])) {
             $vs = $this->db->real_escape_string($filters['verification_status']);
             $conds[] = "lp.verification_status = '{$vs}'";
+        } else {
+            $conds[] = "(lp.verification_status IS NULL OR lp.verification_status != 'rejected')";
         }
 
         if (!empty($filters['search'])) {
@@ -838,7 +842,7 @@ class CedCollectionStatementController extends Controller
             FROM lead_payments lp
             {$joins}
             WHERE {$where}
-              AND lp.payment_type = 'emi'
+              AND (lp.payment_type IN ('emi', 'emi_due_settlement') OR lp.settlement_type = 'emi_due_settlement')
               AND {$validCond}
             ORDER BY lp.booking_id ASC, lp.payment_date ASC, lp.id ASC
         ";
@@ -926,7 +930,7 @@ class CedCollectionStatementController extends Controller
                 COALESCE(SUM(amount), 0) AS paid_before_start
             FROM lead_payments
             WHERE booking_id IN ({$inIds})
-              AND payment_type = 'emi'
+              AND (payment_type IN ('emi', 'emi_due_settlement') OR settlement_type = 'emi_due_settlement')
               AND is_trashed = 0
               AND COALESCE(is_emi_discount, 0) = 0
               AND (verification_status IS NULL OR verification_status != 'rejected')
@@ -1029,8 +1033,8 @@ class CedCollectionStatementController extends Controller
                 COUNT(CASE WHEN lp.payment_type = 'development_charge' AND {$validCond} THEN 1 ELSE NULL END) as dev_charge_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'emi' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) as emi_amount,
                 COUNT(CASE WHEN lp.payment_type = 'emi' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) as emi_count,
-                COALESCE(SUM(CASE WHEN lp.payment_type = 'emi' AND lp.settlement_type = 'emi_due_settlement' AND {$validCond} THEN lp.amount ELSE 0 END), 0) as settlement_amount,
-                COUNT(CASE WHEN lp.payment_type = 'emi' AND lp.settlement_type = 'emi_due_settlement' AND {$validCond} THEN 1 ELSE NULL END) as settlement_count,
+                COALESCE(SUM(CASE WHEN (lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) as settlement_amount,
+                COUNT(CASE WHEN (lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) as settlement_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'booking_money' AND {$validCond} THEN lp.amount ELSE 0 END), 0) as booking_amount,
                 COUNT(CASE WHEN lp.payment_type = 'booking_money' AND {$validCond} THEN 1 ELSE NULL END) as booking_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'registration' AND {$validCond} THEN lp.amount ELSE 0 END), 0) as registration_amount,
@@ -1074,9 +1078,10 @@ class CedCollectionStatementController extends Controller
             $advEmiAmt = $emiSplit['total']['advance_emi_amount'];
             $advEmiCnt = $emiSplit['total']['advance_emi_count'];
 
+            $isAdvEmiFilter = (($filters['payment_type'] ?? '') === 'advance_emi');
             $summary = [
-                'total_count'             => (int)$row['total_count'],
-                'total_amount'            => (float)$row['total_amount'],
+                'total_count'             => $isAdvEmiFilter ? $advEmiCnt : (int)$row['total_count'],
+                'total_amount'            => $isAdvEmiFilter ? $advEmiAmt : (float)$row['total_amount'],
                 'land_share_amount'       => (float)($row['land_share_amount'] ?? 0),
                 'land_share_count'        => (int)($row['land_share_count'] ?? 0),
                 'dev_charge_amount'       => (float)$row['dev_charge_amount'],
@@ -1088,18 +1093,18 @@ class CedCollectionStatementController extends Controller
                 'advance_emi_amount'      => $advEmiAmt,
                 'advance_emi_count'       => $advEmiCnt,
                 'total_emi_amount'        => $regEmiAmt + $advEmiAmt,
-                'total_emi_count'         => (int)$row['emi_count'] + (int)$row['settlement_count'],
+                'total_emi_count'         => $isAdvEmiFilter ? $advEmiCnt : ((int)$row['emi_count'] + (int)$row['settlement_count']),
                 'booking_amount'          => (float)$row['booking_amount'],
                 'booking_count'           => (int)$row['booking_count'],
                 'registration_amount'     => (float)$row['registration_amount'],
                 'registration_count'      => (int)$row['registration_count'],
-                'cash_amount'             => (float)$row['cash_amount'],
+                'cash_amount'             => $isAdvEmiFilter ? $emiSplit['total']['advance_methods']['cash'] : (float)$row['cash_amount'],
                 'cash_count'              => (int)$row['cash_count'],
-                'bank_amount'             => (float)$row['bank_amount'],
+                'bank_amount'             => $isAdvEmiFilter ? $emiSplit['total']['advance_methods']['bank'] : (float)$row['bank_amount'],
                 'bank_count'              => (int)$row['bank_count'],
-                'cheque_amount'           => (float)$row['cheque_amount'],
+                'cheque_amount'           => $isAdvEmiFilter ? $emiSplit['total']['advance_methods']['cheque'] : (float)$row['cheque_amount'],
                 'cheque_count'            => (int)$row['cheque_count'],
-                'online_amount'           => (float)$row['online_amount'],
+                'online_amount'           => $isAdvEmiFilter ? $emiSplit['total']['advance_methods']['online'] : (float)$row['online_amount'],
                 'online_count'            => (int)$row['online_count'],
                 'verified_amount'         => (float)$row['verified_amount'],
                 'pending_amount'          => (float)$row['pending_amount'],
@@ -1176,16 +1181,16 @@ class CedCollectionStatementController extends Controller
                 COUNT(CASE WHEN lp.payment_type = 'development_charge' AND {$validCond} THEN 1 ELSE NULL END) AS dev_charge_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'emi' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS emi_amount,
                 COUNT(CASE WHEN lp.payment_type = 'emi' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS emi_count,
-                COALESCE(SUM(CASE WHEN lp.payment_type = 'emi' AND lp.settlement_type = 'emi_due_settlement' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS settlement_amount,
-                COUNT(CASE WHEN lp.payment_type = 'emi' AND lp.settlement_type = 'emi_due_settlement' AND {$validCond} THEN 1 ELSE NULL END) AS settlement_count,
+                COALESCE(SUM(CASE WHEN (lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS settlement_amount,
+                COUNT(CASE WHEN (lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS settlement_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'booking_money' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS booking_amount,
                 COUNT(CASE WHEN lp.payment_type = 'booking_money' AND {$validCond} THEN 1 ELSE NULL END) AS booking_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'registration' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS registration_amount,
                 COUNT(CASE WHEN lp.payment_type = 'registration' AND {$validCond} THEN 1 ELSE NULL END) AS registration_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'penalty_settlement' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS penalty_amount,
                 COUNT(CASE WHEN lp.payment_type = 'penalty_settlement' AND {$validCond} AND lp.amount > 0 THEN 1 ELSE NULL END) AS penalty_count,
-                COALESCE(SUM(CASE WHEN lp.payment_type NOT IN ('development_charge', 'emi', 'booking_money', 'registration', 'land_share', 'penalty_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS other_amount,
-                COUNT(CASE WHEN lp.payment_type NOT IN ('development_charge', 'emi', 'booking_money', 'registration', 'land_share', 'penalty_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS other_count,
+                COALESCE(SUM(CASE WHEN COALESCE(lp.payment_type, '') NOT IN ('development_charge', 'emi', 'emi_due_settlement', 'booking_money', 'registration', 'land_share', 'penalty_settlement') AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS other_amount,
+                COUNT(CASE WHEN COALESCE(lp.payment_type, '') NOT IN ('development_charge', 'emi', 'emi_due_settlement', 'booking_money', 'registration', 'land_share', 'penalty_settlement') AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS other_count,
                 COALESCE(SUM(CASE WHEN lp.payment_method = 'cash' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS cash_amount,
                 COALESCE(SUM(CASE WHEN lp.payment_method = 'bank' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS bank_amount,
                 COALESCE(SUM(CASE WHEN lp.payment_method = 'cheque' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS cheque_amount,
@@ -1236,15 +1241,20 @@ class CedCollectionStatementController extends Controller
             'online_amount'      => 0.0
         ];
 
+        $isAdvEmiFilter = (($filters['payment_type'] ?? '') === 'advance_emi');
         $res = $this->db->query($sql);
         if ($res) {
             while ($r = $res->fetch_assoc()) {
                 $creatorId = (int)$r['created_by'];
                 $creatorSplit = $emiSplit['by_creator'][$creatorId] ?? ['regular_emi_amount' => 0.0, 'regular_emi_count' => 0, 'advance_emi_amount' => 0.0, 'advance_emi_count' => 0];
 
-                $totalAmt = (float)$r['total_amount'];
+                $totalAmt = $isAdvEmiFilter ? $creatorSplit['advance_emi_amount'] : (float)$r['total_amount'];
+                $totalCnt = $isAdvEmiFilter ? $creatorSplit['advance_emi_count'] : (int)$r['total_count'];
+                if ($isAdvEmiFilter && $totalAmt <= 0 && $totalCnt <= 0) {
+                    continue;
+                }
                 $r['total_amount']       = $totalAmt;
-                $r['total_count']        = (int)$r['total_count'];
+                $r['total_count']        = $totalCnt;
                 $r['land_share_amount']  = (float)($r['land_share_amount'] ?? 0);
                 $r['land_share_count']   = (int)($r['land_share_count'] ?? 0);
                 $r['dev_charge_amount']  = (float)$r['dev_charge_amount'];
@@ -1343,15 +1353,15 @@ class CedCollectionStatementController extends Controller
             }
         }
 
-        $effAgentPrj = $this->getEffectiveAgentSql('p.id');
+        $effAgentPrj = $this->getEffectiveAgentSql('lb.project_id');
         $sqlPrj = "
             SELECT 
-                p.id AS project_id,
-                p.name AS project_name,
+                COALESCE(lb.project_id, 0) AS project_id,
+                COALESCE(MAX(p.name), 'Unassigned Project') AS project_name,
                 COALESCE(NULLIF({$effAgentPrj}, 0), CASE WHEN (u_cr.role_id IN (7, 37, 39) OR e_cr.department_id IN (4, 29)) THEN lp.created_by ELSE 0 END, 0) AS ced_officer_id,
-                COALESCE(e_cpa.full_name, u_cpa.full_name, u_cpa.user_name, e_cr.full_name, u_cr.full_name, u_cr.user_name, 'Unassigned') AS ced_officer_name,
-                COALESCE(r_cpa.name, r_cr.name, 'N/A') AS ced_officer_role,
-                COALESCE(e_cpa.employee_id, e_cr.employee_id, '') AS ced_emp_code,
+                MAX(COALESCE(e_cpa.full_name, u_cpa.full_name, u_cpa.user_name, e_cr.full_name, u_cr.full_name, u_cr.user_name, 'Unassigned')) AS ced_officer_name,
+                MAX(COALESCE(r_cpa.name, r_cr.name, 'N/A')) AS ced_officer_role,
+                MAX(COALESCE(e_cpa.employee_id, e_cr.employee_id, '')) AS ced_emp_code,
                 COUNT(CASE WHEN {$validCond} THEN 1 ELSE NULL END) AS total_count,
                 COALESCE(SUM(CASE WHEN {$validCond} THEN lp.amount ELSE 0 END), 0) AS total_amount,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'land_share' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS land_share_amount,
@@ -1360,16 +1370,16 @@ class CedCollectionStatementController extends Controller
                 COUNT(CASE WHEN lp.payment_type = 'development_charge' AND {$validCond} THEN 1 ELSE NULL END) AS dev_charge_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'emi' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS emi_amount,
                 COUNT(CASE WHEN lp.payment_type = 'emi' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS emi_count,
-                COALESCE(SUM(CASE WHEN lp.payment_type = 'emi' AND lp.settlement_type = 'emi_due_settlement' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS settlement_amount,
-                COUNT(CASE WHEN lp.payment_type = 'emi' AND lp.settlement_type = 'emi_due_settlement' AND {$validCond} THEN 1 ELSE NULL END) AS settlement_count,
+                COALESCE(SUM(CASE WHEN (lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS settlement_amount,
+                COUNT(CASE WHEN (lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS settlement_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'booking_money' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS booking_amount,
                 COUNT(CASE WHEN lp.payment_type = 'booking_money' AND {$validCond} THEN 1 ELSE NULL END) AS booking_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'registration' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS registration_amount,
                 COUNT(CASE WHEN lp.payment_type = 'registration' AND {$validCond} THEN 1 ELSE NULL END) AS registration_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'penalty_settlement' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS penalty_amount,
                 COUNT(CASE WHEN lp.payment_type = 'penalty_settlement' AND {$validCond} AND lp.amount > 0 THEN 1 ELSE NULL END) AS penalty_count,
-                COALESCE(SUM(CASE WHEN lp.payment_type NOT IN ('development_charge', 'emi', 'booking_money', 'registration', 'land_share', 'penalty_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS other_amount,
-                COUNT(CASE WHEN lp.payment_type NOT IN ('development_charge', 'emi', 'booking_money', 'registration', 'land_share', 'penalty_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS other_count,
+                COALESCE(SUM(CASE WHEN COALESCE(lp.payment_type, '') NOT IN ('development_charge', 'emi', 'emi_due_settlement', 'booking_money', 'registration', 'land_share', 'penalty_settlement') AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS other_amount,
+                COUNT(CASE WHEN COALESCE(lp.payment_type, '') NOT IN ('development_charge', 'emi', 'emi_due_settlement', 'booking_money', 'registration', 'land_share', 'penalty_settlement') AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS other_count,
                 COALESCE(SUM(CASE WHEN lp.payment_method = 'cash' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS cash_amount,
                 COALESCE(SUM(CASE WHEN lp.payment_method = 'bank' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS bank_amount,
                 COALESCE(SUM(CASE WHEN lp.payment_method = 'cheque' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS cheque_amount,
@@ -1378,7 +1388,7 @@ class CedCollectionStatementController extends Controller
             FROM lead_payments lp
             INNER JOIN lead_bookings lb ON lp.booking_id = lb.id
             INNER JOIN leads l ON lb.lead_id = l.id
-            INNER JOIN projects p ON lb.project_id = p.id
+            LEFT JOIN projects p ON lb.project_id = p.id
             LEFT JOIN flats f ON lb.flat_id = f.id
             LEFT JOIN users u_cpa ON u_cpa.id = {$effAgentPrj}
             LEFT JOIN employees e_cpa ON (u_cpa.employee_id = e_cpa.id OR e_cpa.user_id = u_cpa.id)
@@ -1388,7 +1398,7 @@ class CedCollectionStatementController extends Controller
             LEFT JOIN roles r_cr ON u_cr.role_id = r_cr.id
             LEFT JOIN departments d_cr ON e_cr.department_id = d_cr.id
             WHERE {$where}
-            GROUP BY p.id, ced_officer_id
+            GROUP BY COALESCE(lb.project_id, 0), ced_officer_id
             HAVING total_count > 0 OR total_amount > 0
             ORDER BY ced_officer_id DESC, total_amount DESC
         ";
@@ -1415,8 +1425,11 @@ class CedCollectionStatementController extends Controller
                         }
                     }
                 }
-                $r['total_count']         = (int)$r['total_count'];
-                $r['total_amount']        = (float)$r['total_amount'];
+                $r['total_count']         = $isAdvEmiFilter ? $poSplit['advance_emi_count'] : (int)$r['total_count'];
+                $r['total_amount']        = $isAdvEmiFilter ? $poSplit['advance_emi_amount'] : (float)$r['total_amount'];
+                if ($isAdvEmiFilter && $r['total_amount'] <= 0 && $r['total_count'] <= 0) {
+                    continue;
+                }
                 $r['land_share_amount']   = (float)($r['land_share_amount'] ?? 0);
                 $r['land_share_count']    = (int)($r['land_share_count'] ?? 0);
                 $r['dev_charge_amount']   = (float)$r['dev_charge_amount'];
@@ -1653,7 +1666,10 @@ class CedCollectionStatementController extends Controller
 
         $sql = "
             SELECT 
-                lp.payment_type as ptype,
+                CASE
+                    WHEN lp.payment_type IN ('emi', 'emi_due_settlement') OR lp.settlement_type = 'emi_due_settlement' THEN 'emi'
+                    ELSE lp.payment_type
+                END as ptype,
                 COUNT(CASE WHEN {$validCond} THEN 1 ELSE NULL END) as count,
                 COALESCE(SUM(CASE WHEN {$validCond} THEN lp.amount ELSE 0 END), 0) as total_amount,
                 COALESCE(SUM(CASE WHEN lp.payment_method = 'bank' AND {$validCond} THEN lp.amount ELSE 0 END), 0) as bank_amount,
