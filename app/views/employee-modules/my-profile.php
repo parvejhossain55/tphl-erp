@@ -50,6 +50,12 @@
                                             <?= htmlspecialchars($employee['workplace']) ?>
                                         </span>
                                     <?php endif; ?>
+                                    <?php if (!empty($employee['office_branch_name'])): ?>
+                                        <span class="chip" style="background:rgba(15,118,110,.12);color:#0f766e">
+                                            <i class="fa-solid fa-building-user"></i>
+                                            <?= htmlspecialchars($employee['office_branch_name']) ?>
+                                        </span>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                             <div class="ms-auto text-end d-none d-md-block">
@@ -84,7 +90,7 @@
                                 <span class="badge fs-12 px-3 py-2 rounded-pill fw-bold" style="background:<?= ($profileCompletionPct ?? 0) >= 100 ? '#d1fae5; color:#065f46;' : (($profileCompletionPct ?? 0) >= 60 ? '#dbeafe; color:#1e40af;' : '#fef3c7; color:#92400e;') ?>">
                                     <?= $profileCompletionPct ?? 0 ?>% Complete
                                 </span>
-                                <button type="button" class="btn btn-sm btn-primary d-flex align-items-center gap-1 rounded-pill px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#editProfileModal">
+                                <button type="button" class="btn btn-sm btn-primary d-flex align-items-center gap-1 rounded-pill px-3 shadow-sm btn-open-profile-edit" data-edit-tab="personal" data-bs-toggle="modal" data-bs-target="#editProfileModal">
                                     <i class="fa-solid fa-user-pen"></i> <?= ($profileCompletionPct ?? 0) >= 100 ? 'Update Info' : 'Complete Profile' ?>
                                 </button>
                             </div>
@@ -102,19 +108,44 @@
                         <div class="d-flex flex-wrap gap-2 mt-2">
                             <?php if (!empty($completionFields)): ?>
                                 <?php foreach ($completionFields as $key => $item): ?>
+                                    <?php $targetTabKey = in_array($key, ['experience', 'responsibilities'], true) ? 'job' : 'personal'; ?>
                                     <?php if ($item['filled']): ?>
-                                        <span class="badge d-inline-flex align-items-center gap-1 py-1 px-2 rounded-pill" style="background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; font-size:0.75rem; font-weight:500;">
+                                        <span class="badge d-inline-flex align-items-center gap-1 py-1 px-2 rounded-pill btn-open-profile-edit"
+                                              style="background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; font-size:0.75rem; font-weight:500; cursor:pointer;"
+                                              data-edit-tab="<?= $targetTabKey ?>"
+                                              data-bs-toggle="modal" data-bs-target="#editProfileModal"
+                                              title="Click to edit <?= htmlspecialchars($item['label']) ?>">
                                             <i class="fa-solid fa-check"></i> <?= htmlspecialchars($item['label']) ?>
                                         </span>
                                     <?php else: ?>
-                                        <span class="badge d-inline-flex align-items-center gap-1 py-1 px-2 rounded-pill" 
+                                        <span class="badge d-inline-flex align-items-center gap-1 py-1 px-2 rounded-pill btn-open-profile-edit" 
                                               style="background:#fffbeb; color:#b45309; border:1px dashed #fcd34d; font-size:0.75rem; font-weight:500; cursor:pointer;"
+                                              data-edit-tab="<?= $targetTabKey ?>"
                                               data-bs-toggle="modal" data-bs-target="#editProfileModal"
                                               title="Click to add <?= htmlspecialchars($item['label']) ?>">
                                             <i class="fa-solid fa-plus"></i> Add <?= htmlspecialchars($item['label']) ?>
                                         </span>
                                     <?php endif; ?>
                                 <?php endforeach; ?>
+                            <?php endif; ?>
+
+                            <!-- Optional Office Branch Pill (clickable to update anytime, does not affect required % score) -->
+                            <?php if (!empty($employee['office_branch_name'])): ?>
+                                <span class="badge d-inline-flex align-items-center gap-1 py-1 px-2 rounded-pill btn-open-profile-edit"
+                                      style="background:#f0fdfa; color:#0f766e; border:1px solid #99f6e4; font-size:0.75rem; font-weight:500; cursor:pointer;"
+                                      data-edit-tab="branch"
+                                      data-bs-toggle="modal" data-bs-target="#editProfileModal"
+                                      title="Optional — Click to change your Office Branch">
+                                    <i class="fa-solid fa-building-user"></i> Office Branch: <?= htmlspecialchars($employee['office_branch_name']) ?> <small class="opacity-75">(Optional)</small>
+                                </span>
+                            <?php else: ?>
+                                <span class="badge d-inline-flex align-items-center gap-1 py-1 px-2 rounded-pill btn-open-profile-edit"
+                                      style="background:#f8fafc; color:#475569; border:1px dashed #cbd5e1; font-size:0.75rem; font-weight:500; cursor:pointer;"
+                                      data-edit-tab="branch"
+                                      data-bs-toggle="modal" data-bs-target="#editProfileModal"
+                                      title="Optional — Click to set your Office Branch">
+                                    <i class="fa-solid fa-plus"></i> Office Branch (Optional)
+                                </span>
                             <?php endif; ?>
                         </div>
                     </div>
@@ -125,7 +156,7 @@
                     <div class="stat-card h-100">
                         <div class="d-flex justify-content-between align-items-center mb-3">
                             <div class="section-title mb-0"><i class="bi bi-person-lines-fill me-2" style="color:var(--accent)"></i>Personal Info</div>
-                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 rounded-pill fs-11" data-bs-toggle="modal" data-bs-target="#editProfileModal">
+                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 rounded-pill fs-11 btn-open-profile-edit" data-edit-tab="personal" data-bs-toggle="modal" data-bs-target="#editProfileModal">
                                 <i class="fa-solid fa-pen-to-square me-1"></i>Edit
                             </button>
                         </div>
@@ -185,9 +216,14 @@
                 </div>
 
                 <!-- Job Info -->
-                <div class="col-md-6">
+                <div class="col-md-6 mt-3">
                     <div class="stat-card h-100">
-                        <div class="section-title mb-3"><i class="bi bi-briefcase-fill me-2" style="color:var(--accent2)"></i>Job Information</div>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <div class="section-title mb-0"><i class="bi bi-briefcase-fill me-2" style="color:var(--accent2)"></i>Job Information</div>
+                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 rounded-pill fs-11 btn-open-profile-edit" data-edit-tab="job" data-bs-toggle="modal" data-bs-target="#editProfileModal">
+                                <i class="fa-solid fa-pen-to-square me-1"></i>Edit
+                            </button>
+                        </div>
                         <div class="info-grid">
                             <div class="info-item">
                                 <div class="info-label">Department</div>
@@ -207,6 +243,17 @@
                                     <div class="info-value"><?= htmlspecialchars($employee['workplace']) ?></div>
                                 </div>
                             <?php endif; ?>
+                            <div class="info-item">
+                                <div class="info-label">Office Branch</div>
+                                <div class="info-value d-flex align-items-center gap-2 flex-wrap">
+                                    <?= !empty($employee['office_branch_name'])
+                                        ? '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">' . htmlspecialchars($employee['office_branch_name']) . '</span>'
+                                        : '<span class="text-muted fs-12">Not set (Optional)</span>' ?>
+                                    <button type="button" class="btn btn-link p-0 text-primary text-decoration-none fs-12 btn-open-profile-edit" data-edit-tab="branch" data-bs-toggle="modal" data-bs-target="#editProfileModal" title="Change Office Branch">
+                                        <i class="fa-solid fa-pen-to-square"></i> Change
+                                    </button>
+                                </div>
+                            </div>
                             <?php if (!empty($employee['joining_date'])): ?>
                                 <div class="info-item">
                                     <div class="info-label">Joining Date</div>
@@ -341,46 +388,114 @@
                 </div>
                 <form id="editProfileForm">
                     <div class="modal-body p-4">
-                        <div class="row">
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold text-dark">Father's Name</label>
-                                <input type="text" class="form-control" name="father_name" value="<?= htmlspecialchars($employee['father_name'] ?? '') ?>" placeholder="Enter father's name">
+                        <!-- Tab-wise Edit Navigation -->
+                        <ul class="nav nav-tabs mb-3" id="editProfileTabs" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active fw-semibold" id="tab-edit-personal-btn" data-bs-toggle="tab" data-bs-target="#tabEditPersonal" type="button" role="tab" aria-controls="tabEditPersonal" aria-selected="true">
+                                    <i class="fa-solid fa-user me-1"></i> Personal Info
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link fw-semibold" id="tab-edit-job-btn" data-bs-toggle="tab" data-bs-target="#tabEditJob" type="button" role="tab" aria-controls="tabEditJob" aria-selected="false">
+                                    <i class="fa-solid fa-briefcase me-1"></i> Job Info
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link fw-semibold" id="tab-edit-branch-btn" data-bs-toggle="tab" data-bs-target="#tabEditBranch" type="button" role="tab" aria-controls="tabEditBranch" aria-selected="false">
+                                    <i class="fa-solid fa-building-user me-1"></i> Office Branch
+                                    <span class="badge bg-light text-muted border ms-1" style="font-size: 9.5px; font-weight: 500;">Optional</span>
+                                </button>
+                            </li>
+                        </ul>
+
+                        <div class="tab-content" id="editProfileTabsContent">
+                            <!-- Tab 1: Personal Info -->
+                            <div class="tab-pane fade show active" id="tabEditPersonal" role="tabpanel" aria-labelledby="tab-edit-personal-btn">
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold text-dark">Father's Name</label>
+                                        <input type="text" class="form-control" name="father_name" value="<?= htmlspecialchars($employee['father_name'] ?? '') ?>" placeholder="Enter father's name">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold text-dark">Contact Number</label>
+                                        <input type="text" class="form-control" name="phone" value="<?= htmlspecialchars($employee['phone'] ?? '') ?>" placeholder="017XXXXXXXX">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold text-dark">Emergency Contact Number</label>
+                                        <input type="text" class="form-control" name="emergency_contact" value="<?= htmlspecialchars($employee['emergency_contact'] ?? '') ?>" placeholder="018XXXXXXXX">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold text-dark">Date of Birth</label>
+                                        <input type="date" class="form-control" name="dob" value="<?= (!empty($employee['dob']) && $employee['dob'] !== '0000-00-00') ? htmlspecialchars($employee['dob']) : '' ?>">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold text-dark">Qualification / Highest Degree</label>
+                                        <input type="text" class="form-control" name="qualification" value="<?= htmlspecialchars($employee['qualification'] ?? '') ?>" placeholder="e.g. B.Sc in CSE, MBA, etc.">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold text-dark">Social Media Link (LinkedIn, Facebook)</label>
+                                        <input type="text" class="form-control" name="social_media1" value="<?= htmlspecialchars($employee['social_media1'] ?? '') ?>" placeholder="https://linkedin.com/in/... or facebook.com/...">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold text-dark">NID Number</label>
+                                        <input type="text" class="form-control" name="nid" value="<?= htmlspecialchars($employee['nid'] ?? '') ?>" placeholder="Enter NID number">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold text-dark">Present Address</label>
+                                        <textarea class="form-control" name="address" rows="2" placeholder="Enter present residential address"><?= htmlspecialchars($employee['address'] ?? '') ?></textarea>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold text-dark">Contact Number</label>
-                                <input type="text" class="form-control" name="phone" value="<?= htmlspecialchars($employee['phone'] ?? '') ?>" placeholder="017XXXXXXXX">
+
+                            <!-- Tab 2: Job Info -->
+                            <div class="tab-pane fade" id="tabEditJob" role="tabpanel" aria-labelledby="tab-edit-job-btn">
+                                <div class="row g-3">
+                                    <div class="col-12">
+                                        <label class="form-label fw-semibold text-dark">Experience</label>
+                                        <input type="text" class="form-control" name="experience" value="<?= htmlspecialchars($employee['experience'] ?? '') ?>" placeholder="e.g. 3 Years in Management">
+                                    </div>
+                                    <div class="col-12">
+                                        <label class="form-label fw-semibold text-dark">Key Job Responsibilities</label>
+                                        <textarea class="form-control" name="responsibilities" rows="4" placeholder="Enter key job responsibilities..."><?= htmlspecialchars($employee['responsibilities'] ?? '') ?></textarea>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold text-dark">Emergency Contact Number</label>
-                                <input type="text" class="form-control" name="emergency_contact" value="<?= htmlspecialchars($employee['emergency_contact'] ?? '') ?>" placeholder="018XXXXXXXX">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold text-dark">Date of Birth</label>
-                                <input type="date" class="form-control" name="dob" value="<?= (!empty($employee['dob']) && $employee['dob'] !== '0000-00-00') ? htmlspecialchars($employee['dob']) : '' ?>">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold text-dark">Qualification / Highest Degree</label>
-                                <input type="text" class="form-control" name="qualification" value="<?= htmlspecialchars($employee['qualification'] ?? '') ?>" placeholder="e.g. B.Sc in CSE, MBA, etc.">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold text-dark">Social Media Link (LinkedIn, Facebook)</label>
-                                <input type="text" class="form-control" name="social_media1" value="<?= htmlspecialchars($employee['social_media1'] ?? '') ?>" placeholder="https://linkedin.com/in/... or facebook.com/...">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold text-dark">NID Number</label>
-                                <input type="text" class="form-control" name="nid" value="<?= htmlspecialchars($employee['nid'] ?? '') ?>" placeholder="Enter NID number">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold text-dark">Experience</label>
-                                <input type="text" class="form-control" name="experience" value="<?= htmlspecialchars($employee['experience'] ?? '') ?>" placeholder="e.g. 3 Years in Management">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold text-dark">Present Address</label>
-                                <textarea class="form-control" name="address" rows="2" placeholder="Enter present residential address"><?= htmlspecialchars($employee['address'] ?? '') ?></textarea>
-                            </div>
-                            <div class="col-12">
-                                <label class="form-label fw-semibold text-dark">Key Job Responsibilities</label>
-                                <textarea class="form-control" name="responsibilities" rows="3" placeholder="Enter key job responsibilities..."><?= htmlspecialchars($employee['responsibilities'] ?? '') ?></textarea>
+
+                            <!-- Tab 3: Office Branch (Optional) -->
+                            <div class="tab-pane fade" id="tabEditBranch" role="tabpanel" aria-labelledby="tab-edit-branch-btn">
+                                <div class="p-3 rounded-3 mb-3" style="background: #f0fdfa; border: 1px solid #99f6e4;">
+                                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                        <div>
+                                            <div class="text-muted small">Current Office Branch</div>
+                                            <div class="fw-bold text-dark fs-6">
+                                                <i class="fa-solid fa-building-user text-success me-1"></i>
+                                                <?= !empty($employee['office_branch_name']) ? htmlspecialchars($employee['office_branch_name']) : 'Not assigned yet' ?>
+                                            </div>
+                                        </div>
+                                        <span class="badge bg-light text-muted border">Optional Field</span>
+                                    </div>
+                                </div>
+                                <div class="row g-3">
+                                    <div class="col-12">
+                                        <label class="form-label fw-semibold text-dark">Select Office Branch</label>
+                                        <select class="form-select" name="office_branch_id">
+                                            <option value="">-- Keep Current / Optional --</option>
+                                            <?php
+                                            $currentOfficeBranchId = (int)($employee['office_branch_id'] ?? 0);
+                                            foreach (($officeBranches ?? []) as $ob):
+                                                $obId = (int)$ob['id'];
+                                            ?>
+                                                <option value="<?= $obId ?>" <?= ($obId === $currentOfficeBranchId) ? 'selected' : '' ?>>
+                                                    <?= htmlspecialchars($ob['name']) ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <small class="text-muted d-block mt-2">
+                                            <i class="fa-solid fa-circle-info text-primary me-1"></i>
+                                            Updating your Office Branch changes your primary home office (also used as your default Meal Office). Leave as is if you don't want to change it.
+                                        </small>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -538,6 +653,24 @@
                     });
                 } else {
                     alert('An error occurred while uploading.');
+                }
+            });
+        });
+
+        // ─── Tab-wise Edit Modal Activation (Personal Info / Job Info / Office Branch) ──
+        document.querySelectorAll('.btn-open-profile-edit').forEach(function(trigger) {
+            trigger.addEventListener('click', function() {
+                const targetTab = this.getAttribute('data-edit-tab') || 'personal';
+                let tabBtnId = 'tab-edit-personal-btn';
+                if (targetTab === 'job') tabBtnId = 'tab-edit-job-btn';
+                else if (targetTab === 'branch') tabBtnId = 'tab-edit-branch-btn';
+                const tabBtn = document.getElementById(tabBtnId);
+                if (tabBtn) {
+                    if (typeof bootstrap !== 'undefined' && bootstrap.Tab) {
+                        bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+                    } else {
+                        tabBtn.click();
+                    }
                 }
             });
         });
