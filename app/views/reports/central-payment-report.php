@@ -23,26 +23,49 @@ function cprBuildUrl($base_url, $filters, $overrides = [], $path = '/central-pay
     $params = array_merge($filters, $overrides);
     $clean  = [];
     foreach ($params as $k => $v) {
-        if ($v !== '' && $v !== null) {
+        if (is_array($v)) {
+            $arr = array_values(array_filter($v, function ($item) {
+                return $item !== '' && $item !== null;
+            }));
+            if (!empty($arr)) {
+                $clean[$k] = $arr;
+            }
+        } elseif ($v !== '' && $v !== null) {
             $clean[$k] = $v;
         }
     }
     return $base_url . $path . (!empty($clean) ? '?' . http_build_query($clean) : '');
 }
 
+$selectedModules = array_values(array_filter((array)($filters['modules'] ?? []), function ($v) {
+    return is_string($v) && trim($v) !== '';
+}));
 $totalPoReqAmt = (float)($summary['total_po_req_amount'] ?? 0);
 $totalPaidAmt  = (float)($summary['total_paid_amount'] ?? 0);
 $totalDueAmt   = (float)($summary['total_due_amount'] ?? 0);
-$paidPct       = $totalPoReqAmt > 0 ? min(100, round(($totalPaidAmt / $totalPoReqAmt) * 100,1)) : 0;
+$paidPct       = $totalPoReqAmt > 0 ? min(100, round(($totalPaidAmt / $totalPoReqAmt) * 100, 1)) : 0;
 $moduleStats   = $summary['module_stats'] ?? [];
 
-$hasActiveFilters = !empty($filters['module'])
+$hasActiveFilters = !empty($selectedModules)
     || !empty($filters['project_id'])
     || !empty($filters['vendor_id'])
     || !empty($filters['payment_status'])
     || !empty($filters['start_date'])
     || !empty($filters['end_date'])
     || !empty($filters['search']);
+
+$dateBasisLabel = (($filters['date_type'] ?? 'payment_date') === 'request_date') ? 'PO / Request Date' : 'Payment Date';
+$startRaw = trim($filters['start_date'] ?? '');
+$endRaw   = trim($filters['end_date'] ?? '');
+if ($startRaw !== '' && $endRaw !== '') {
+    $activeDateLabel = date('d M Y', strtotime($startRaw)) . ' to ' . date('d M Y', strtotime($endRaw));
+} elseif ($startRaw !== '') {
+    $activeDateLabel = 'From ' . date('d M Y', strtotime($startRaw));
+} elseif ($endRaw !== '') {
+    $activeDateLabel = 'Up to ' . date('d M Y', strtotime($endRaw));
+} else {
+    $activeDateLabel = 'All Dates';
+}
 ?>
 
 <style>
@@ -121,6 +144,56 @@ $hasActiveFilters = !empty($filters['module'])
 .cpr-filter-card .select2-container--default .select2-selection--single .select2-selection__arrow {
     height: 36px;
 }
+.cpr-filter-card .select2-container--default .select2-selection--multiple {
+    min-height: 38px;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+    padding: 2px 6px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+}
+.cpr-filter-card .select2-container--default.select2-container--focus .select2-selection--multiple {
+    border-color: #86b7fe;
+    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.15);
+}
+.cpr-filter-card .select2-container--default .select2-selection--multiple .select2-selection__choice {
+    background-color: #1e293b;
+    border: 1px solid #1e293b;
+    color: #ffffff;
+    font-size: 11.5px;
+    font-weight: 600;
+    border-radius: 4px;
+    padding: 2px 6px 2px 20px;
+    margin-top: 2px;
+    margin-bottom: 2px;
+}
+.cpr-filter-card .select2-container--default .select2-selection--multiple .select2-selection__choice__remove {
+    color: #cbd5e1;
+    border-right: 1px solid #475569;
+    padding: 0 5px;
+}
+.cpr-filter-card .select2-container--default .select2-selection--multiple .select2-selection__choice__remove:hover {
+    background-color: #ef4444;
+    color: #ffffff;
+}
+.cpr-filter-card .select2-container--default .select2-search--inline .select2-search__field {
+    font-size: 12.5px;
+    margin-top: 4px;
+}
+.cpr-mod-summary-table th {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    background: #f8fafc;
+    color: #334155;
+    white-space: nowrap;
+}
+.cpr-mod-summary-table td {
+    font-size: 12.5px;
+    vertical-align: middle;
+}
 </style>
 
 <div class="container-fluid">
@@ -139,10 +212,15 @@ $hasActiveFilters = !empty($filters['module'])
         </div>
         <div class="d-flex align-items-center gap-2 mt-2 mt-md-0">
             <a href="<?= htmlspecialchars(cprBuildUrl($base_url, $filters, [], '/central-payment-report/export')) ?>"
+               id="cprExportBtn"
+               data-base-path="<?= htmlspecialchars($base_url . '/central-payment-report/export') ?>"
                class="btn btn-success btn-sm shadow-sm fw-semibold">
                 <i class="bi bi-file-earmark-excel me-1"></i> Export Excel
             </a>
             <a href="<?= htmlspecialchars(cprBuildUrl($base_url, $filters, ['per_page' => ($pagination['perPage'] ?? 25), 'page' => ($pagination['currentPage'] ?? 1)], '/central-payment-report/print')) ?>"
+               id="cprPrintBtn"
+               data-base-path="<?= htmlspecialchars($base_url . '/central-payment-report/print') ?>"
+               data-page="<?= (int)($pagination['currentPage'] ?? 1) ?>"
                target="_blank"
                class="btn btn-outline-secondary btn-sm shadow-sm fw-semibold">
                 <i class="bi bi-printer me-1"></i> Print
@@ -231,32 +309,43 @@ $hasActiveFilters = !empty($filters['module'])
         </div>
     </div>
 
-    <!-- Quick Module Filter Pills -->
+    <!-- Quick Module Filter Pills (Multi-Select Toggle) -->
     <div class="d-flex align-items-center gap-2 mb-3 flex-wrap" id="cprModulePills">
         <?php $pillPerPage = $pagination['perPage'] ?? 25; ?>
-        <a href="<?= htmlspecialchars(cprBuildUrl($base_url, $filters, ['module' => '', 'per_page' => $pillPerPage, 'page' => 1])) ?>"
+        <a href="<?= htmlspecialchars(cprBuildUrl($base_url, $filters, ['modules' => [], 'per_page' => $pillPerPage, 'page' => 1])) ?>"
            data-module=""
-           class="btn btn-sm rounded-pill px-3 fw-semibold cpr-module-pill <?= empty($filters['module']) ? 'btn-primary' : 'btn-outline-secondary' ?>">
+           class="btn btn-sm rounded-pill px-3 fw-semibold cpr-module-pill <?= empty($selectedModules) ? 'btn-primary' : 'btn-outline-secondary' ?>">
             All Modules
         </a>
         <?php foreach ($modulesList as $mKey => $mMeta): ?>
             <?php
-            $mActive    = (($filters['module'] ?? '') === $mKey);
+            $mActive    = in_array($mKey, $selectedModules, true);
             $mCnt       = (int)($moduleStats[$mKey]['count'] ?? 0);
-            $showBadge  = empty($filters['module']) || $mActive;
+            $showBadge  = empty($selectedModules) || $mActive;
             $badgeClass = $mActive
                 ? 'bg-light text-dark'
                 : ($mCnt > 0 ? 'bg-secondary text-white' : 'bg-light text-muted border');
+
+            $toggledMods = $mActive
+                ? array_values(array_diff($selectedModules, [$mKey]))
+                : array_values(array_unique(array_merge($selectedModules, [$mKey])));
             ?>
-            <a href="<?= htmlspecialchars(cprBuildUrl($base_url, $filters, ['module' => $mKey, 'per_page' => $pillPerPage, 'page' => 1])) ?>"
+            <a href="<?= htmlspecialchars(cprBuildUrl($base_url, $filters, ['modules' => $toggledMods, 'per_page' => $pillPerPage, 'page' => 1])) ?>"
                data-module="<?= htmlspecialchars($mKey) ?>"
+               title="<?= $mActive ? 'Click to remove from selection' : 'Click to add/filter this module' ?>"
                class="btn btn-sm rounded-pill px-3 fw-semibold cpr-module-pill <?= $mActive ? 'btn-dark text-white' : 'btn-outline-secondary' ?>">
+                <?php if ($mActive): ?><i class="bi bi-check2 me-1"></i><?php endif; ?>
                 <?= htmlspecialchars($mMeta['short']) ?>
                 <?php if ($showBadge): ?>
                     <span class="badge <?= $badgeClass ?> ms-1"><?= number_format($mCnt) ?></span>
                 <?php endif; ?>
             </a>
         <?php endforeach; ?>
+        <?php if (!empty($selectedModules)): ?>
+            <span class="small text-muted ms-1">
+                <i class="bi bi-info-circle me-1"></i>Click pills to add/remove multiple modules
+            </span>
+        <?php endif; ?>
     </div>
 
     <!-- Filter Card -->
@@ -265,15 +354,20 @@ $hasActiveFilters = !empty($filters['module'])
             <form method="GET" action="<?= $base_url ?>/central-payment-report" id="cprFilterForm">
                 <input type="hidden" name="per_page" id="cprHiddenPerPage" value="<?= htmlspecialchars((string)($pagination['perPage'] ?? 25)) ?>">
                 <div class="row g-2 align-items-end">
-                    <!-- Module Filter -->
-                    <div class="col-xl-3 col-lg-4 col-md-6">
-                        <label class="form-label text-uppercase fw-bold text-secondary mb-1" style="font-size: 11px;">
-                            Payment Module
+                    <!-- Multi-Select Payment Module Filter -->
+                    <div class="col-xl-4 col-lg-6 col-md-12">
+                        <label class="form-label text-uppercase fw-bold text-secondary mb-1 d-flex justify-content-between align-items-center" style="font-size: 11px;">
+                            <span>Payment Module (Multi-Select)</span>
+                            <?php if (!empty($selectedModules)): ?>
+                                <span class="badge bg-primary-subtle text-primary" style="font-size: 10px;">
+                                    <?= count($selectedModules) ?> selected
+                                </span>
+                            <?php endif; ?>
                         </label>
-                        <select name="module" class="form-select form-select-sm cpr-select2">
-                            <option value="">All Payment Modules</option>
+                        <select name="modules[]" id="cprModuleSelect" class="form-select form-select-sm cpr-select2-multi" multiple="multiple"
+                                data-placeholder="All Payment Modules (Search &amp; select multiple)...">
                             <?php foreach ($modulesList as $mKey => $mMeta): ?>
-                                <option value="<?= htmlspecialchars($mKey) ?>" <?= (($filters['module'] ?? '') === $mKey) ? 'selected' : '' ?>>
+                                <option value="<?= htmlspecialchars($mKey) ?>" <?= in_array($mKey, $selectedModules, true) ? 'selected' : '' ?>>
                                     <?= htmlspecialchars($mMeta['label']) ?>
                                 </option>
                             <?php endforeach; ?>
@@ -281,7 +375,7 @@ $hasActiveFilters = !empty($filters['module'])
                     </div>
 
                     <!-- Project Filter -->
-                    <div class="col-xl-3 col-lg-4 col-md-6">
+                    <div class="col-xl-2 col-lg-3 col-md-6">
                         <label class="form-label text-uppercase fw-bold text-secondary mb-1" style="font-size: 11px;">
                             Project
                         </label>
@@ -297,7 +391,7 @@ $hasActiveFilters = !empty($filters['module'])
                     </div>
 
                     <!-- Vendor Filter -->
-                    <div class="col-xl-2 col-lg-4 col-md-6">
+                    <div class="col-xl-2 col-lg-3 col-md-6">
                         <label class="form-label text-uppercase fw-bold text-secondary mb-1" style="font-size: 11px;">
                             Vendor (PO / OPO)
                         </label>
@@ -342,7 +436,7 @@ $hasActiveFilters = !empty($filters['module'])
                     </div>
 
                     <!-- From Date -->
-                    <div class="col-xl-2 col-lg-3 col-md-6">
+                    <div class="col-xl-2 col-lg-4 col-md-6">
                         <label class="form-label text-uppercase fw-bold text-secondary mb-1" style="font-size: 11px;">
                             From Date
                         </label>
@@ -352,7 +446,7 @@ $hasActiveFilters = !empty($filters['module'])
                     </div>
 
                     <!-- To Date -->
-                    <div class="col-xl-2 col-lg-3 col-md-6">
+                    <div class="col-xl-2 col-lg-4 col-md-6">
                         <label class="form-label text-uppercase fw-bold text-secondary mb-1" style="font-size: 11px;">
                             To Date
                         </label>
@@ -362,7 +456,7 @@ $hasActiveFilters = !empty($filters['module'])
                     </div>
 
                     <!-- Keyword Search -->
-                    <div class="col-xl-5 col-lg-6 col-md-12">
+                    <div class="col-xl-5 col-lg-8 col-md-12">
                         <label class="form-label text-uppercase fw-bold text-secondary mb-1" style="font-size: 11px;">
                             Keyword Search
                         </label>
@@ -388,6 +482,113 @@ $hasActiveFilters = !empty($filters['module'])
             </form>
         </div>
     </div>
+
+    <!-- Selected Modules & Payment Date Totals Breakdown -->
+    <?php
+    $showBreakdownCard = !empty($selectedModules) || ($startRaw !== '' || $endRaw !== '');
+    $breakdownKeys = !empty($selectedModules) ? $selectedModules : array_keys($moduleStats);
+    ?>
+    <?php if ($showBreakdownCard && !empty($breakdownKeys)): ?>
+        <div class="card custom-card shadow-sm border-0 mb-3 bg-white">
+            <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h6 class="mb-0 fw-bold text-dark" style="font-size: 13.5px;">
+                        <i class="bi bi-pie-chart-fill text-primary me-1"></i>
+                        <?= !empty($selectedModules) ? 'Selected Modules Total Summary' : 'Module-wise Payment Summary' ?>
+                    </h6>
+                    <?php if (!empty($selectedModules)): ?>
+                        <span class="badge bg-dark text-white">
+                            <?= count($selectedModules) ?> <?= count($selectedModules) === 1 ? 'Module' : 'Modules' ?> Selected
+                        </span>
+                    <?php else: ?>
+                        <span class="badge bg-secondary-subtle text-dark border">All Active Modules</span>
+                    <?php endif; ?>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap small">
+                    <span class="badge bg-light text-dark border">
+                        <i class="bi bi-calendar-range text-primary me-1"></i>
+                        <?= htmlspecialchars($dateBasisLabel) ?>: <strong><?= htmlspecialchars($activeDateLabel) ?></strong>
+                    </span>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover table-bordered mb-0 cpr-mod-summary-table">
+                        <thead>
+                            <tr>
+                                <th class="ps-3">Payment Module</th>
+                                <th class="text-center">Payments</th>
+                                <th class="text-center">Records (Full / Partial)</th>
+                                <th class="text-end">PO / Request Amt (&#2547;)</th>
+                                <th class="text-end">Total Paid (&#2547;)</th>
+                                <th class="text-end">Share</th>
+                                <th class="text-end pe-3">Remaining Due (&#2547;)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($breakdownKeys as $bk): ?>
+                                <?php
+                                $mMeta = $modulesList[$bk] ?? ['label' => $bk, 'badge' => 'secondary'];
+                                $st    = $moduleStats[$bk] ?? [
+                                    'label'               => $mMeta['label'],
+                                    'count'               => 0,
+                                    'docs'                => 0,
+                                    'po_req_amount'       => 0.0,
+                                    'paid'                => 0.0,
+                                    'due'                 => 0.0,
+                                    'fully_paid_docs'     => 0,
+                                    'partially_paid_docs' => 0,
+                                ];
+                                $mPaid  = (float)($st['paid'] ?? 0);
+                                $mReq   = (float)($st['po_req_amount'] ?? 0);
+                                $mDue   = (float)($st['due'] ?? 0);
+                                $mShare = $totalPaidAmt > 0 ? round(($mPaid / $totalPaidAmt) * 100, 1) : 0;
+                                ?>
+                                <tr class="<?= ((int)$st['count'] === 0) ? 'text-muted' : '' ?>">
+                                    <td class="ps-3 fw-semibold">
+                                        <span class="badge bg-light text-dark border me-1"><?= htmlspecialchars($mMeta['label']) ?></span>
+                                    </td>
+                                    <td class="text-center fw-semibold"><?= number_format((int)$st['count']) ?></td>
+                                    <td class="text-center">
+                                        <strong><?= number_format((int)$st['docs']) ?></strong>
+                                        <span class="text-muted small ms-1">
+                                            (<?= number_format((int)$st['fully_paid_docs']) ?> / <?= number_format((int)$st['partially_paid_docs']) ?>)
+                                        </span>
+                                    </td>
+                                    <td class="text-end text-nowrap"><?= cprFmtMoney($mReq) ?></td>
+                                    <td class="text-end fw-bold text-success text-nowrap"><?= cprFmtMoney($mPaid) ?></td>
+                                    <td class="text-end text-muted text-nowrap" style="width: 75px;"><?= number_format($mShare, 1) ?>%</td>
+                                    <td class="text-end pe-3 text-nowrap <?= $mDue > 0 ? 'text-danger fw-semibold' : 'text-muted' ?>">
+                                        <?= cprFmtMoney($mDue) ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                        <tfoot class="table-light fw-bold">
+                            <tr>
+                                <td class="ps-3 text-dark">
+                                    COMBINED TOTAL (<?= count($breakdownKeys) ?> <?= count($breakdownKeys) === 1 ? 'Module' : 'Modules' ?>)
+                                </td>
+                                <td class="text-center text-dark"><?= number_format((int)($summary['total_payments'] ?? 0)) ?></td>
+                                <td class="text-center text-dark">
+                                    <?= number_format((int)($summary['total_docs'] ?? 0)) ?>
+                                    <span class="text-muted fw-normal small ms-1">
+                                        (<?= number_format((int)($summary['fully_paid_docs'] ?? 0)) ?> / <?= number_format((int)($summary['partially_paid_docs'] ?? 0)) ?>)
+                                    </span>
+                                </td>
+                                <td class="text-end text-dark text-nowrap"><?= cprFmtMoney($totalPoReqAmt) ?></td>
+                                <td class="text-end text-success text-nowrap"><?= cprFmtMoney($totalPaidAmt) ?></td>
+                                <td class="text-end text-dark text-nowrap">100.0%</td>
+                                <td class="text-end pe-3 text-nowrap <?= $totalDueAmt > 0 ? 'text-danger' : 'text-muted' ?>">
+                                    <?= cprFmtMoney($totalDueAmt) ?>
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </div>
+    <?php endif; ?>
 
     <!-- Main Report Table Card -->
     <div class="card custom-card shadow-sm border-0">
@@ -705,31 +906,91 @@ $hasActiveFilters = !empty($filters['module'])
 (function () {
     var filterForm = document.getElementById('cprFilterForm');
     var hiddenPerPage = document.getElementById('cprHiddenPerPage');
+    var moduleSelect = document.getElementById('cprModuleSelect');
 
-    // Helper: submit the full filter form so selected From Date, To Date & all inputs are NEVER lost
+    // Helper: submit the full filter form so selected From Date, To Date, multi-select modules & all inputs are NEVER lost
     function submitWithOverrides(overrides) {
         if (!filterForm) return false;
         if (overrides && overrides.per_page !== undefined && hiddenPerPage) {
             hiddenPerPage.value = overrides.per_page;
         }
-        if (overrides && overrides.module !== undefined) {
-            var modSel = filterForm.querySelector('select[name="module"]');
-            if (modSel) {
-                modSel.value = overrides.module;
+        if (overrides && overrides.toggleModule !== undefined && moduleSelect) {
+            var target = overrides.toggleModule;
+            var opts = moduleSelect.options;
+            if (target === '') {
+                for (var i = 0; i < opts.length; i++) {
+                    opts[i].selected = false;
+                }
+            } else {
+                for (var j = 0; j < opts.length; j++) {
+                    if (opts[j].value === target) {
+                        opts[j].selected = !opts[j].selected;
+                        break;
+                    }
+                }
+            }
+            if (typeof jQuery !== 'undefined' && jQuery(moduleSelect).data('select2')) {
+                jQuery(moduleSelect).trigger('change');
             }
         }
         filterForm.submit();
         return true;
     }
 
-    // Preserve selected dates/filters when clicking any Quick Module Pill
+    // Helper: build live query string from current form inputs for Export / Print
+    function buildLiveActionUrl(basePath, extraParams) {
+        if (!filterForm) return basePath;
+        var fd = new FormData(filterForm);
+        var qs = new URLSearchParams();
+        fd.forEach(function (val, key) {
+            if (val !== '' && val !== null) {
+                qs.append(key, val);
+            }
+        });
+        if (extraParams) {
+            Object.keys(extraParams).forEach(function (k) {
+                if (extraParams[k] !== '' && extraParams[k] !== null && extraParams[k] !== undefined) {
+                    qs.set(k, extraParams[k]);
+                }
+            });
+        }
+        var qStr = qs.toString();
+        return basePath + (qStr ? '?' + qStr : '');
+    }
+
+    // Sync Export Excel and Print links with live form values (including unsaved dates/modules)
+    var exportBtn = document.getElementById('cprExportBtn');
+    if (exportBtn) {
+        exportBtn.addEventListener('click', function (e) {
+            var basePath = this.getAttribute('data-base-path');
+            if (basePath && filterForm) {
+                e.preventDefault();
+                window.location.href = buildLiveActionUrl(basePath, {});
+            }
+        });
+    }
+
+    var printBtn = document.getElementById('cprPrintBtn');
+    if (printBtn) {
+        printBtn.addEventListener('click', function (e) {
+            var basePath = this.getAttribute('data-base-path');
+            if (basePath && filterForm) {
+                e.preventDefault();
+                var curPage = this.getAttribute('data-page') || '1';
+                var url = buildLiveActionUrl(basePath, { page: curPage });
+                window.open(url, '_blank');
+            }
+        });
+    }
+
+    // Toggle modules cleanly when clicking Quick Module Pills (preserves dates & all filters)
     var pillContainer = document.getElementById('cprModulePills');
     if (pillContainer) {
         pillContainer.addEventListener('click', function (e) {
             var pill = e.target.closest('.cpr-module-pill');
             if (!pill) return;
             e.preventDefault();
-            submitWithOverrides({ module: pill.getAttribute('data-module') || '' });
+            submitWithOverrides({ toggleModule: pill.getAttribute('data-module') || '' });
         });
     }
 
@@ -751,16 +1012,22 @@ $hasActiveFilters = !empty($filters['module'])
     }
 
     function initModuleScripts() {
-        if (typeof jQuery === 'undefined' || typeof bootstrap === 'undefined') {
+        if (typeof jQuery === 'undefined' || typeof bootstrap === 'undefined' || !jQuery.fn || !jQuery.fn.select2) {
             setTimeout(initModuleScripts, 50);
             return;
         }
         jQuery(function ($) {
-            if ($.fn.select2) {
-                $('.cpr-select2').select2({
-                    width: '100%'
-                });
-            }
+            $('.cpr-select2').select2({
+                width: '100%'
+            });
+            $('.cpr-select2-multi').select2({
+                width: '100%',
+                placeholder: function () {
+                    return $(this).data('placeholder') || 'All Payment Modules (Select one or more)...';
+                },
+                allowClear: true,
+                closeOnSelect: false
+            });
         });
     }
 
