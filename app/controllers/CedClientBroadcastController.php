@@ -1,4 +1,4 @@
-<?php
+ jkjkjkl<?php
 require_once __DIR__ . '/../core/Controller.php';
 
 use PHPMailer\PHPMailer\PHPMailer;
@@ -1084,7 +1084,7 @@ class CedClientBroadcastController extends Controller
                 lb.id AS booking_id,
                 COALESCE(NULLIF(f.price_value, 0), lb.agreement_value, 0) AS total_price,
                 COALESCE(f.land_share_value, 0) AS land_share,
-                COALESCE(f.development_charges, 0) AS dev_charge,
+                COALESCE(f.development_charges, 0) + IF(COALESCE(f.is_shop, 0) = 1, COALESCE(f.shop_service_charge, 0), 0) AS dev_charge,
                 COALESCE(
                     NULLIF(lb.total_emi_no, 0),
                     NULLIF((SELECT MAX(lp_e.total_emi_no) FROM lead_payments lp_e WHERE lp_e.booking_id = lb.id AND lp_e.is_trashed = 0), 0),

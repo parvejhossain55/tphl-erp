@@ -636,10 +636,10 @@ class CedProjectManageController extends Controller
         $qBookings = $this->db->query("
             SELECT
                 lb.id AS booking_id,
-                COALESCE(NULLIF(f.price_value, 0), lb.agreement_value, 0) - COALESCE(lb.discount_amount, 0) AS total_price,
+                COALESCE(NULLIF(f.price_value, 0), lb.agreement_value, 0) AS total_price,
                 COALESCE(f.land_share_value, 0) AS land_share,
                 COALESCE(f.development_charges, 0) + IF(COALESCE(f.is_shop, 0) = 1, COALESCE(f.shop_service_charge, 0), 0) AS dev_charge,
-                COALESCE(NULLIF((SELECT MAX(lp.total_emi_no) FROM lead_payments lp WHERE lp.booking_id = lb.id AND lp.is_trashed = 0), 0), pes.total_emi_no, 36) AS total_emi_no,
+                COALESCE(NULLIF(lb.total_emi_no, 0), NULLIF((SELECT MAX(lp.total_emi_no) FROM lead_payments lp WHERE lp.booking_id = lb.id AND lp.is_trashed = 0), 0), pes.total_emi_no, 36) AS total_emi_no,
                 pes.default_emi_amount
             FROM lead_bookings lb
             LEFT JOIN flats f ON lb.flat_id = f.id

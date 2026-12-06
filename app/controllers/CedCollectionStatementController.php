@@ -886,7 +886,7 @@ class CedCollectionStatementController extends Controller
                 lb_es.id AS lead_booking_id,
                 COALESCE(NULLIF(f_es.price_value, 0), lb_es.agreement_value, 0) AS total_price,
                 COALESCE(f_es.land_share_value, 0) AS land_share,
-                COALESCE(f_es.development_charges, 0) AS dev_charge,
+                COALESCE(f_es.development_charges, 0) + IF(COALESCE(f_es.is_shop, 0) = 1, COALESCE(f_es.shop_service_charge, 0), 0) AS dev_charge,
                 COALESCE(
                     NULLIF(lb_es.total_emi_no, 0),
                     NULLIF((SELECT MAX(lp_e.total_emi_no) FROM lead_payments lp_e WHERE lp_e.booking_id = lb_es.id AND lp_e.is_trashed = 0), 0),

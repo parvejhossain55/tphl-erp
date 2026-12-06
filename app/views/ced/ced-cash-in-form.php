@@ -506,7 +506,7 @@ $effectiveOutstandingEmiDue = ($activeEmiDueSum > 0) ? round($activeEmiDueSum, 2
                                             </thead>
                                             <tbody>
                                                 <?php foreach ($overdueEmiList as $oItem): 
-                                                    $oBase = (float)($oItem['amount'] > 0 ? $oItem['amount'] : $perEmiAmount);
+                                                    $oBase = (float)($oItem['due_amount'] > 0 ? $oItem['due_amount'] : ($oItem['amount'] > 0 ? $oItem['amount'] : $perEmiAmount));
                                                     $oMonths = (int)$oItem['months_overdue'];
                                                     $oFactor = pow(1.05, $oMonths) - 1;
                                                     $oPct = round($oFactor * 100, 4);

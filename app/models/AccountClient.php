@@ -1797,24 +1797,26 @@ class AccountClient extends Model
                     NULL
                 ) as last_payment_date,
                 COALESCE(
-                    (SELECT SUM(lp.penalty_paid) 
+                    (SELECT SUM(CASE WHEN lp.penalty_paid > 0 THEN lp.penalty_paid ELSE lp.amount END) 
                      FROM lead_payments lp 
                      WHERE {$lpTrash}lp.booking_id = lb.id 
-                     AND lp.verification_status != 'rejected'), 
+                     AND lp.payment_type = 'penalty_settlement'
+                     AND (lp.verification_status IS NULL OR lp.verification_status != 'rejected')), 
                     0
                 ) as total_penalty_paid,
                 COALESCE(
                     (SELECT SUM(lp.penalty_amount) 
                      FROM lead_payments lp 
                      WHERE {$lpTrash}lp.booking_id = lb.id 
-                     AND lp.verification_status != 'rejected'), 
+                     AND (lp.verification_status IS NULL OR lp.verification_status != 'rejected')), 
                     0
                 ) as total_penalty_amount,
                 COALESCE(
                     (SELECT SUM(lp.penalty_waived) 
                      FROM lead_payments lp 
                      WHERE {$lpTrash}lp.booking_id = lb.id 
-                     AND lp.verification_status != 'rejected'), 
+                     AND (lp.verification_status IS NULL OR lp.verification_status != 'rejected')
+                     AND COALESCE(lp.waiver_status, '') NOT IN ('pending', 'rejected')), 
                     0
                 ) as total_penalty_waived,
                 {$transferCols}
@@ -1891,9 +1893,12 @@ class AccountClient extends Model
             $remainingLandShareTotal  = max(0, round($effectiveLandShareTarget - $totalLandSharePaidTotal));
             $isLandShareCompleted     = ($remainingLandShareTotal <= 0 || $remainingLandShare <= 0);
 
-            // Total Construction Fee = Total Price - (Land Share + Dev Charges)
+            // Total Construction Fee = Total Price - (Land Share + Dev Charges + Shop Service Charge for shops)
             // Discount only affects land share remaining, NOT the construction fee
-            $constructionFee = max(0, round($totalPrice - ($totalLandShare + $flatDevCharges)));
+            $shopSvcForCF = (!empty($clientDetails['is_shop']) && (int)$clientDetails['is_shop'] === 1)
+                ? (float)($clientDetails['shop_service_charge'] ?? 0)
+                : 0.0;
+            $constructionFee = max(0, round($totalPrice - ($totalLandShare + $flatDevCharges + $shopSvcForCF)));
 
             // Dev charge: completed when paid amount (or unrejected total) >= flat fixed development_charges
             $isDevChargeCompleted = ($flatDevCharges > 0 && ($developmentChargePaidTotal >= $flatDevCharges || $developmentChargePaid >= $flatDevCharges));
@@ -1932,14 +1937,16 @@ class AccountClient extends Model
             // Fixed Per-EMI Calculation: Total Construction Fee ÷ Total EMI Count
             $perEmiAmount = ($totalEmiCount > 0) ? round($constructionFee / $totalEmiCount) : 0;
 
-            // Automatically compute live accrued 5% compounded penalty on unpaid overdue project-active EMIs
-            // and include it in total_due without waiting for a manual transaction/adjustment.
+            // Automatically compute live accrued 5% compounded penalty on unpaid overdue project-active EMIs,
+            // net of approved waivers and separate penalty_settlement vouchers (single source of truth).
             $emiPaidPoolForPenalty = round((float)($clientDetails['emi_paid'] ?? 0) + $totalBulkEmiDiscount, 2);
-            $accruedPenalty = ($remainingConstructionFee > 0)
+            $rawAccruedPenalty = ($remainingConstructionFee > 0)
                 ? $this->computeLiveAccruedPenalty((int)($clientDetails['project_id'] ?? 0), (int)$totalEmiCount, (float)$perEmiAmount, $emiPaidPoolForPenalty)
                 : 0.0;
-            $carriedPenaltyDue = round(max(0.0, (float)($clientDetails['total_penalty_amount'] ?? 0) - (float)($clientDetails['total_penalty_waived'] ?? 0) - (float)($clientDetails['total_penalty_paid'] ?? 0)), 2);
-            $totalDue = round($principalDue + $accruedPenalty + $carriedPenaltyDue, 2);
+            $penaltyPaidTotal   = (float)($clientDetails['total_penalty_paid'] ?? 0);
+            $penaltyWaivedTotal = (float)($clientDetails['total_penalty_waived'] ?? 0);
+            $accruedPenalty     = round(max(0.0, $rawAccruedPenalty - $penaltyWaivedTotal - $penaltyPaidTotal), 2);
+            $totalDue           = round($principalDue + $accruedPenalty, 2);
 
             // Registration paid status
             $isRegistrationPaid = ($registrationPaid > 0);
@@ -1972,10 +1979,10 @@ class AccountClient extends Model
             $clientDetails['principal_due']                        = $principalDue;
             $clientDetails['accrued_penalty']                      = $accruedPenalty;
             $clientDetails['total_due']                            = $totalDue;
-            $clientDetails['total_penalty_paid']                   = (float) ($clientDetails['total_penalty_paid'] ?? 0);
+            $clientDetails['total_penalty_paid']                   = $penaltyPaidTotal;
             $clientDetails['total_penalty_amount']                 = (float) ($clientDetails['total_penalty_amount'] ?? 0);
-            $clientDetails['total_penalty_waived']                 = (float) ($clientDetails['total_penalty_waived'] ?? 0);
-            $clientDetails['total_penalty_due']                    = round(max(0.0, $clientDetails['total_penalty_amount'] - $clientDetails['total_penalty_waived'] - $clientDetails['total_penalty_paid']), 2);
+            $clientDetails['total_penalty_waived']                 = $penaltyWaivedTotal;
+            $clientDetails['total_penalty_due']                    = $accruedPenalty;
             $clientDetails['others_paid']                          = $othersPaid;
             $clientDetails['others_paid_total']                    = $othersPaidTotal;
             $clientDetails['net_received']                         = $netReceived;
@@ -2011,7 +2018,7 @@ class AccountClient extends Model
         if ($hasTotalEmiLb && $hasEmiAuditLb) {
             $totalEmiStmt = $this->db->prepare("
                 SELECT 
-                    COALESCE(NULLIF(lb.total_emi_no, 0), lp.total_emi_no, 0) AS total_emi_no,
+                    COALESCE(NULLIF(lb.total_emi_no, 0), NULLIF(lp.total_emi_no, 0), NULLIF(pes.total_emi_no, 0), 0) AS total_emi_no,
                     lb.emi_updated_by,
                     lb.emi_updated_at,
                     u.full_name AS emi_updated_by_name
@@ -2019,9 +2026,10 @@ class AccountClient extends Model
                 LEFT JOIN (
                     SELECT booking_id, MAX(total_emi_no) as total_emi_no
                     FROM lead_payments
-                    WHERE booking_id = ? AND total_emi_no IS NOT NULL
+                    WHERE booking_id = ? AND total_emi_no IS NOT NULL AND is_trashed = 0
                     GROUP BY booking_id
                 ) lp ON lp.booking_id = lb.id
+                LEFT JOIN project_emi_schedules pes ON pes.project_id = lb.project_id
                 LEFT JOIN users u ON u.id = lb.emi_updated_by
                 WHERE lb.id = ?
                 LIMIT 1
@@ -2030,15 +2038,22 @@ class AccountClient extends Model
         } else {
             $totalEmiStmt = $this->db->prepare("
                 SELECT 
-                    COALESCE(MAX(total_emi_no), 0) AS total_emi_no,
+                    COALESCE(NULLIF(lp.total_emi_no, 0), NULLIF(pes.total_emi_no, 0), 0) AS total_emi_no,
                     NULL AS emi_updated_by,
                     NULL AS emi_updated_at,
                     NULL AS emi_updated_by_name
-                FROM lead_payments
-                WHERE booking_id = ? AND total_emi_no IS NOT NULL
+                FROM lead_bookings lb
+                LEFT JOIN (
+                    SELECT booking_id, MAX(total_emi_no) as total_emi_no
+                    FROM lead_payments
+                    WHERE booking_id = ? AND total_emi_no IS NOT NULL AND is_trashed = 0
+                    GROUP BY booking_id
+                ) lp ON lp.booking_id = lb.id
+                LEFT JOIN project_emi_schedules pes ON pes.project_id = lb.project_id
+                WHERE lb.id = ?
                 LIMIT 1
             ");
-            $totalEmiStmt->bind_param("i", $bookingId);
+            $totalEmiStmt->bind_param("ii", $bookingId, $bookingId);
         }
         $totalEmiStmt->execute();
         $totalEmiResult = $totalEmiStmt->get_result();
@@ -2062,14 +2077,14 @@ class AccountClient extends Model
             'emi_updated_by_name' => $totalEmiRow['emi_updated_by_name'] ?? null,
         ];
 
-        // Get paid EMI numbers (verified only if linked to payment, or legacy paid schedule)
+        // Get fully paid EMI numbers only (exclude partially_paid installments with remaining due)
         $paidEmiStmt = $this->db->prepare("
             SELECT DISTINCT es.emi_no
             FROM emi_schedules es
             LEFT JOIN lead_payments lp ON lp.id = es.lead_payment_id
             WHERE es.lead_booking_id = ? 
               AND (
-                  (lp.id IS NOT NULL AND lp.is_trashed = 0 AND lp.verification_status = 'verified' AND lp.payment_status IN ('paid','partially_paid'))
+                  (lp.id IS NOT NULL AND lp.is_trashed = 0 AND lp.verification_status = 'verified' AND lp.payment_status = 'paid' AND COALESCE(lp.due_emi_amount, 0) <= 0.01)
                   OR (es.lead_payment_id IS NULL AND es.status = 'paid')
               )
             ORDER BY es.emi_no
@@ -2138,14 +2153,13 @@ class AccountClient extends Model
             $stats['unverified_emi_numbers'] = $unverifiedEmiNumbers;
         }
 
-        // Pending = total plan - completed (simple subtraction, not sequence gap check)
+        // Pending = total plan - completed; include any unpaid or partially paid EMI numbers
         $stats['pending_emi'] = max(0, $totalEmi - $stats['completed_emi']);
 
-        // Build pending numbers list as (completed+1) .. totalEmi
+        $paidSet = array_flip($paidEmiNumbers);
         $stats['pending_emi_numbers'] = [];
-        if ($stats['pending_emi'] > 0) {
-            $nextStart = $stats['completed_emi'] + 1;
-            for ($i = $nextStart; $i <= $totalEmi; $i++) {
+        for ($i = 1; $i <= $totalEmi; $i++) {
+            if (!isset($paidSet[$i])) {
                 $stats['pending_emi_numbers'][] = $i;
             }
         }
@@ -2709,7 +2723,7 @@ class AccountClient extends Model
                 COALESCE(lb.discount_amount, 0) AS discount_amount,
                 COALESCE(f.land_share_value, 0) AS land_share,
                 COALESCE(f.development_charges, 0) + IF(COALESCE(f.is_shop, 0) = 1, COALESCE(f.shop_service_charge, 0), 0) AS dev_charge,
-                COALESCE(NULLIF((SELECT MAX(lp2.total_emi_no) FROM lead_payments lp2 WHERE lp2.booking_id = lb.id AND lp2.is_trashed = 0), 0), pes.total_emi_no, 36) AS total_emi_no
+                COALESCE(NULLIF(lb.total_emi_no, 0), NULLIF((SELECT MAX(lp2.total_emi_no) FROM lead_payments lp2 WHERE lp2.booking_id = lb.id AND lp2.is_trashed = 0), 0), pes.total_emi_no, 36) AS total_emi_no
             FROM lead_bookings lb
             LEFT JOIN flats f ON lb.flat_id = f.id
             LEFT JOIN project_emi_schedules pes ON pes.project_id = lb.project_id
@@ -2748,22 +2762,38 @@ class AccountClient extends Model
             return $resultMap;
         }
 
-        // 3. Fetch verified EMI paid + discount pool per booking
-        $emiPoolByBooking = [];
+        // 3. Fetch verified EMI paid + discount pool, plus penalty settlements & approved waivers per booking
+        $emiPoolByBooking       = [];
+        $penaltyPaidByBooking   = [];
+        $penaltyWaivedByBooking = [];
         $qPaid = $this->db->query("
             SELECT booking_id,
-                   COALESCE(SUM(amount), 0) + COALESCE(SUM(CASE WHEN is_emi_discount = 0 THEN COALESCE(bulk_emi_discount, 0) ELSE 0 END), 0) AS emi_pool
+                   COALESCE(SUM(CASE WHEN (payment_type IN ('emi', 'emi_due_settlement') OR is_emi_discount = 1)
+                                     AND payment_status IN ('paid', 'partially_paid')
+                                     AND verification_status = 'verified'
+                                THEN amount ELSE 0 END), 0)
+                   + COALESCE(SUM(CASE WHEN (payment_type IN ('emi', 'emi_due_settlement') OR is_emi_discount = 1)
+                                       AND payment_status IN ('paid', 'partially_paid')
+                                       AND verification_status = 'verified'
+                                       AND COALESCE(is_emi_discount, 0) = 0
+                                  THEN COALESCE(bulk_emi_discount, 0) ELSE 0 END), 0) AS emi_pool,
+                   COALESCE(SUM(CASE WHEN payment_type = 'penalty_settlement'
+                                     AND (verification_status IS NULL OR verification_status != 'rejected')
+                                THEN CASE WHEN penalty_paid > 0 THEN penalty_paid ELSE amount END ELSE 0 END), 0) AS penalty_paid,
+                   COALESCE(SUM(CASE WHEN (verification_status IS NULL OR verification_status != 'rejected')
+                                     AND COALESCE(waiver_status, '') NOT IN ('pending', 'rejected')
+                                THEN COALESCE(penalty_waived, 0) ELSE 0 END), 0) AS penalty_waived
             FROM lead_payments
             WHERE booking_id IN ({$inIds})
               AND (is_trashed = 0 OR is_trashed IS NULL)
-              AND (payment_type IN ('emi', 'emi_due_settlement') OR is_emi_discount = 1)
-              AND payment_status IN ('paid', 'partially_paid')
-              AND (verification_status = 'verified')
             GROUP BY booking_id
         ");
         if ($qPaid) {
             while ($payRow = $qPaid->fetch_assoc()) {
-                $emiPoolByBooking[(int)$payRow['booking_id']] = (float)$payRow['emi_pool'];
+                $pbId = (int)$payRow['booking_id'];
+                $emiPoolByBooking[$pbId]       = (float)$payRow['emi_pool'];
+                $penaltyPaidByBooking[$pbId]   = (float)$payRow['penalty_paid'];
+                $penaltyWaivedByBooking[$pbId] = (float)$payRow['penalty_waived'];
             }
         }
 
@@ -2774,11 +2804,11 @@ class AccountClient extends Model
                 continue;
             }
             $totalPrice      = (float)($bk['total_price'] ?? 0);
-            $discount        = (float)($bk['discount_amount'] ?? 0);
             $landShare       = (float)($bk['land_share'] ?? 0);
             $devCharge       = (float)($bk['dev_charge'] ?? 0);
             $totalEmi        = max(1, (int)($bk['total_emi_no'] ?? 36));
-            $constructionFee = max(0.0, round($totalPrice - $discount - $landShare - $devCharge));
+            // Booking discount reduces land share target, NOT construction fee
+            $constructionFee = max(0.0, round($totalPrice - ($landShare + $devCharge)));
             if ($constructionFee <= 0) {
                 continue;
             }
@@ -2808,7 +2838,9 @@ class AccountClient extends Model
                     $penaltySum += (float)($calc['penalty_amount'] ?? 0);
                 }
             }
-            $resultMap[$bId] = round($penaltySum, 2);
+            $penPaid   = (float)($penaltyPaidByBooking[$bId] ?? 0.0);
+            $penWaived = (float)($penaltyWaivedByBooking[$bId] ?? 0.0);
+            $resultMap[$bId] = round(max(0.0, $penaltySum - $penWaived - $penPaid), 2);
         }
 
         return $resultMap;
@@ -4329,7 +4361,8 @@ class AccountClient extends Model
             } elseif (in_array($newPaymentType, ['booking_money', 'registration', 'mutation_cost'])) {
                 $landShareAmount = $newAmount;
             } elseif ($newPaymentType === 'emi') {
-                $serviceFee = $newAmount * 0.10;
+                $serviceChargeRate = (float) ($summary['service_charge_per_emi'] ?? 0);
+                $serviceFee = ($serviceChargeRate > 0) ? round($newAmount * ($serviceChargeRate / 100)) : 0;
             }
 
             // Encode attachment_paths for storage
@@ -5523,24 +5556,66 @@ class AccountClient extends Model
                             $firstPaymentId = $paymentId;
                         }
 
-                        // Insert emi_schedule row
-                        $schedStmt = $this->db->prepare("
-                            INSERT INTO emi_schedules (
-                                lead_booking_id, emi_no, emi_amount, service_fee,
-                                due_emi_amount, due_date, status, lead_payment_id
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        // Link existing unlinked placeholder row (from Project EMI sync) if present; otherwise insert new
+                        $schedStatus = ($thisDue > 0) ? 'partially_paid' : 'paid';
+                        $placeholderId = null;
+                        $findPhStmt = $this->db->prepare("
+                            SELECT id FROM emi_schedules
+                            WHERE lead_booking_id = ? AND emi_no = ? AND lead_payment_id IS NULL
+                            ORDER BY id ASC LIMIT 1
                         ");
-                        if (!$schedStmt) throw new Exception("EMI schedule prepare failed: " . $this->db->error);
+                        if ($findPhStmt) {
+                            $findPhStmt->bind_param("ii", $bookingId, $nextEmptyEmiNo);
+                            $findPhStmt->execute();
+                            $phRow = $findPhStmt->get_result()->fetch_assoc();
+                            if ($phRow) {
+                                $placeholderId = (int)$phRow['id'];
+                            }
+                            $findPhStmt->close();
+                        }
 
-                        $schedStatus = 'paid';
+                        if ($placeholderId) {
+                            $schedUpdStmt = $this->db->prepare("
+                                UPDATE emi_schedules
+                                SET emi_amount = ?, service_fee = ?, due_emi_amount = ?, status = ?, lead_payment_id = ?
+                                WHERE id = ?
+                            ");
+                            if (!$schedUpdStmt) throw new Exception("EMI schedule update prepare failed: " . $this->db->error);
+                            $schedUpdStmt->bind_param("dddsii", $thisEmi, $thisSvcFee, $thisDue, $schedStatus, $paymentId, $placeholderId);
+                            if (!$schedUpdStmt->execute()) throw new Exception("EMI schedule update failed: " . $schedUpdStmt->error);
+                            $schedUpdStmt->close();
+                        } else {
+                            $schedDueDate = $paymentDate;
+                            $projIdForSched = (int)($clientDetails['project_id'] ?? 0);
+                            if ($projIdForSched > 0) {
+                                $pDueStmt = $this->db->prepare("SELECT due_date FROM project_emi_schedule_items WHERE project_id = ? AND emi_no = ? LIMIT 1");
+                                if ($pDueStmt) {
+                                    $pDueStmt->bind_param("ii", $projIdForSched, $nextEmptyEmiNo);
+                                    $pDueStmt->execute();
+                                    $pDueRow = $pDueStmt->get_result()->fetch_assoc();
+                                    if (!empty($pDueRow['due_date'])) {
+                                        $schedDueDate = $pDueRow['due_date'];
+                                    }
+                                    $pDueStmt->close();
+                                }
+                            }
+                            $schedStmt = $this->db->prepare("
+                                INSERT INTO emi_schedules (
+                                    lead_booking_id, emi_no, emi_amount, service_fee,
+                                    due_emi_amount, due_date, status, lead_payment_id
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                            ");
+                            if (!$schedStmt) throw new Exception("EMI schedule prepare failed: " . $this->db->error);
 
-                        $schedStmt->bind_param(
-                            "iidddssi",
-                            $bookingId, $nextEmptyEmiNo, $thisEmi, $thisSvcFee,
-                            $thisDue, $paymentDate, $schedStatus, $paymentId
-                        );
+                            $schedStmt->bind_param(
+                                "iidddssi",
+                                $bookingId, $nextEmptyEmiNo, $thisEmi, $thisSvcFee,
+                                $thisDue, $schedDueDate, $schedStatus, $paymentId
+                            );
 
-                        if (!$schedStmt->execute()) throw new Exception("EMI schedule insert failed: " . $schedStmt->error);
+                            if (!$schedStmt->execute()) throw new Exception("EMI schedule insert failed: " . $schedStmt->error);
+                            $schedStmt->close();
+                        }
 
                         $pool -= $thisEmi;
                         $totalAllocated += $thisEmi;
@@ -5667,7 +5742,7 @@ class AccountClient extends Model
             if ($transactionData['payment_type'] === 'emi') {
                 $summary = $this->getPaymentSummaryByBookingId($oldTransaction['booking_id']);
                 $serviceChargeRate = (float) ($summary['service_charge_per_emi'] ?? 0);
-                $finalServiceFee = ($serviceChargeRate > 0) ? round($finalAmount * ($serviceChargeRate / 100)) : round($finalAmount * 0.10);
+                $finalServiceFee = ($serviceChargeRate > 0) ? round($finalAmount * ($serviceChargeRate / 100)) : 0;
             }
 
             // Encode attachment paths
@@ -7639,6 +7714,48 @@ class AccountClient extends Model
     }
 
     /**
+     * Reusable SQL joins for Project-Level EMI Schedule & Active/Overdue EMI counts.
+     */
+    private function buildProjectEmiActiveJoinSql(): string
+    {
+        return "
+            LEFT JOIN project_emi_schedules pes ON pes.project_id = lb.project_id
+            LEFT JOIN (
+                SELECT project_id,
+                       SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active_emi_count,
+                       SUM(CASE WHEN is_active = 1 AND due_date IS NOT NULL AND due_date < CURDATE() THEN 1 ELSE 0 END) AS overdue_active_count
+                FROM project_emi_schedule_items
+                GROUP BY project_id
+            ) AS act ON act.project_id = lb.project_id
+        ";
+    }
+
+    /**
+     * Reusable SQL expressions for overdue_emi_amount, advance_emi_paid, and regular_emi_paid
+     * driven by Project-Level Active EMIs (with legacy fallback for unconfigured projects).
+     */
+    private function buildProjectEmiSplitExprs(
+        string $emiPaidCol,
+        string $emiDiscCol,
+        string $maxPayEmiCol,
+        string $legacyOverdueCol,
+        string $legacyAdvCol = '0'
+    ): array {
+        $cf = "GREATEST(0, ROUND(COALESCE(NULLIF(f.price_value, 0), lb.agreement_value, 0) - (COALESCE(f.land_share_value, 0) + COALESCE(f.development_charges, 0) + CASE WHEN COALESCE(f.is_shop, 0) = 1 THEN COALESCE(f.shop_service_charge, 0) ELSE 0 END)))";
+        $totEmi = "GREATEST(1, COALESCE(NULLIF(CASE WHEN lb.total_emi_no > 0 AND lb.total_emi_no <= 120 THEN lb.total_emi_no ELSE NULL END, 0), NULLIF({$maxPayEmiCol}, 0), NULLIF(pes.total_emi_no, 0), 36))";
+        $perEmi = "ROUND(({$cf}) / ({$totEmi}))";
+        $activeAsked = "LEAST(({$cf}), ROUND(LEAST(({$totEmi}), COALESCE(act.active_emi_count, 0)) * ({$perEmi}), 2))";
+        $overdueAsked = "LEAST(({$cf}), ROUND(LEAST(({$totEmi}), COALESCE(act.overdue_active_count, 0)) * ({$perEmi}), 2))";
+        $emiPool = "(COALESCE({$emiPaidCol}, 0) + COALESCE({$emiDiscCol}, 0))";
+
+        return [
+            'overdue_emi_amount' => "CASE WHEN act.project_id IS NOT NULL THEN GREATEST(0, ROUND(({$overdueAsked}) - ({$emiPool}), 2)) ELSE COALESCE({$legacyOverdueCol}, 0) END",
+            'advance_emi_paid'   => "CASE WHEN act.project_id IS NOT NULL THEN GREATEST(0, ROUND(COALESCE({$emiPaidCol}, 0) - LEAST(COALESCE({$emiPaidCol}, 0), ({$activeAsked})), 2)) ELSE COALESCE({$legacyAdvCol}, 0) END",
+            'regular_emi_paid'   => "CASE WHEN act.project_id IS NOT NULL THEN LEAST(COALESCE({$emiPaidCol}, 0), ({$activeAsked})) ELSE GREATEST(0, COALESCE({$emiPaidCol}, 0) - COALESCE({$legacyAdvCol}, 0)) END",
+        ];
+    }
+
+    /**
      * Get aggregate KPI statistics for Client-wise Due Tracking
      *
      * @param int|null $projectId
@@ -7646,6 +7763,8 @@ class AccountClient extends Model
      */
     public function getClientDueTrackingStats($projectId = null)
     {
+        $projEmiJoin = $this->buildProjectEmiActiveJoinSql();
+        $dueExprs    = $this->buildProjectEmiSplitExprs('p_agg.emi_paid_verified', 'p_agg.emi_discount_verified', 'p_agg.max_payment_total_emi', 'p_agg.overdue_emi_amount');
         $whereParts = [
             "lb.deleted_at IS NULL",
             "lb.booking_status NOT IN ('refunded', 'cancelled')",
@@ -7794,7 +7913,7 @@ class AccountClient extends Model
                         COALESCE(p_agg.shop_paid_all, 0) AS shop_service_charge_paid_all,
                         COALESCE(p_agg.emi_paid_all, 0) AS emi_paid_all,
 
-                        COALESCE(p_agg.overdue_emi_amount, 0) AS overdue_emi_amount,
+                        {$dueExprs['overdue_emi_amount']} AS overdue_emi_amount,
                         COALESCE(p_agg.pending_payment_count, 0) AS pending_payment_count,
 
                         -- Raw Component Dues (Verified)
@@ -7811,9 +7930,11 @@ class AccountClient extends Model
                     FROM lead_bookings lb
                     INNER JOIN leads l ON lb.lead_id = l.id
                     LEFT JOIN flats f ON lb.flat_id = f.id
+                    {$projEmiJoin}
                     LEFT JOIN (
                         SELECT 
                             lp.booking_id,
+                            MAX(CASE WHEN lp.total_emi_no IS NOT NULL AND lp.total_emi_no > 0 AND lp.total_emi_no <= 120 THEN lp.total_emi_no ELSE 0 END) AS max_payment_total_emi,
                             -- Verified
                             SUM(CASE WHEN lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified' AND COALESCE(lp.is_emi_discount, 0) = 0 THEN lp.amount ELSE 0 END) AS paid_verified,
                             SUM(CASE WHEN lp.payment_type IN ('booking_money', 'registration', 'land_share') 
@@ -8006,6 +8127,8 @@ class AccountClient extends Model
      */
     public function getProjectWiseDueBreakdown($search = null, ?array $projectIds = null)
     {
+        $projEmiJoin = $this->buildProjectEmiActiveJoinSql();
+        $projExprs   = $this->buildProjectEmiSplitExprs('p_agg.emi_paid', 'p_agg.total_bulk_emi_discount', 'p_agg.max_payment_total_emi', 'p_agg.overdue_emi_amount');
         $projectWhere = "";
         $params = [];
         $types = "";
@@ -8108,7 +8231,7 @@ class AccountClient extends Model
                         COALESCE(p_agg.dev_charge_paid, 0) AS dev_charge_paid,
                         COALESCE(p_agg.shop_service_charge_paid, 0) AS shop_service_charge_paid,
                         COALESCE(p_agg.emi_paid, 0) AS emi_paid,
-                        COALESCE(p_agg.overdue_emi_amount, 0) AS overdue_emi_amount,
+                        {$projExprs['overdue_emi_amount']} AS overdue_emi_amount,
                         GREATEST(0, ROUND(GREATEST(0, COALESCE(f.land_share_value, 0) - COALESCE(lb.discount_amount, 0)) - COALESCE(p_agg.land_share_paid, 0))) AS raw_ls_due,
                         GREATEST(0, ROUND(COALESCE(f.development_charges, 0) - COALESCE(p_agg.dev_charge_paid, 0))) AS raw_dev_due,
                         GREATEST(0, ROUND(CASE WHEN COALESCE(f.is_shop, 0) = 1 THEN COALESCE(f.shop_service_charge, 0) ELSE 0 END - COALESCE(p_agg.shop_service_charge_paid, 0))) AS raw_shop_due,
@@ -8116,9 +8239,11 @@ class AccountClient extends Model
                     FROM lead_bookings lb
                     INNER JOIN leads l ON lb.lead_id = l.id
                     LEFT JOIN flats f ON lb.flat_id = f.id
+                    {$projEmiJoin}
                     LEFT JOIN (
                         SELECT 
                             lp.booking_id,
+                            MAX(CASE WHEN lp.total_emi_no IS NOT NULL AND lp.total_emi_no > 0 AND lp.total_emi_no <= 120 THEN lp.total_emi_no ELSE 0 END) AS max_payment_total_emi,
                             SUM(CASE WHEN lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified' THEN lp.amount ELSE 0 END) AS total_paid,
                             SUM(CASE WHEN lp.payment_type IN ('booking_money', 'registration', 'land_share') 
                                           AND lp.payment_status IN ('paid', 'partially_paid') 
@@ -8392,6 +8517,9 @@ class AccountClient extends Model
         ];
         $orderCol = $sortColumnMap[$sortBy] ?? 'calc.booking_id';
 
+        $projEmiJoin = $this->buildProjectEmiActiveJoinSql();
+        $listExprs   = $this->buildProjectEmiSplitExprs('p_agg.emi_paid', 'p_agg.total_bulk_emi_discount', 'p_agg.max_payment_total_emi', 'p_agg.overdue_emi_amount', 'es_agg.advance_emi_paid');
+
         $sql = "
             SELECT 
                 calc.*
@@ -8420,6 +8548,7 @@ class AccountClient extends Model
                         COALESCE(
                             NULLIF(CASE WHEN lb.total_emi_no > 0 AND lb.total_emi_no <= 120 THEN lb.total_emi_no ELSE NULL END, 0),
                             NULLIF(p_agg.max_payment_total_emi, 0),
+                            NULLIF(pes.total_emi_no, 0),
                             NULLIF(es_agg.max_sched_emi_no, 0),
                             0
                         ),
@@ -8432,7 +8561,7 @@ class AccountClient extends Model
                     COALESCE(p_agg.dev_charge_paid, 0) AS dev_charge_paid,
                     COALESCE(p_agg.shop_service_charge_paid, 0) AS shop_service_charge_paid,
                     COALESCE(p_agg.emi_paid, 0) AS emi_paid,
-                    COALESCE(p_agg.overdue_emi_amount, 0) AS overdue_emi_amount,
+                    {$listExprs['overdue_emi_amount']} AS overdue_emi_amount,
                     COALESCE(p_agg.total_bulk_emi_discount, 0) AS total_bulk_emi_discount,
                     GREATEST(
                         COALESCE(es_agg.completed_emi_count, 0),
@@ -8447,8 +8576,8 @@ class AccountClient extends Model
                     COALESCE(es_agg.advance_emi_count, 0) AS advance_emi_count,
                     COALESCE(es_agg.advance_emi_numbers, '') AS advance_emi_numbers,
                     COALESCE(es_agg.max_advance_due_date, NULL) AS max_advance_due_date,
-                    COALESCE(es_agg.advance_emi_paid, 0) AS advance_emi_paid,
-                    GREATEST(0, COALESCE(p_agg.emi_paid, 0) - COALESCE(es_agg.advance_emi_paid, 0)) AS regular_emi_paid,
+                    {$listExprs['advance_emi_paid']} AS advance_emi_paid,
+                    {$listExprs['regular_emi_paid']} AS regular_emi_paid,
                     COALESCE(p_agg.last_regular_paid_amount, p_agg.last_emi_paid_amount, 0) AS last_regular_paid_amount,
                     COALESCE(p_agg.last_regular_payment_date, p_agg.last_emi_payment_date) AS last_regular_payment_date,
                     p_agg.last_emi_payment_date,
@@ -8462,6 +8591,7 @@ class AccountClient extends Model
                 LEFT JOIN projects p ON lb.project_id = p.id
             LEFT JOIN project_categories pc ON pc.id = p.category_id
                 LEFT JOIN flats f ON lb.flat_id = f.id
+                {$projEmiJoin}
                 LEFT JOIN users u ON COALESCE(NULLIF(lb.sales_by_id, 0), NULLIF(l.assigned_id, 0)) = u.id
                 LEFT JOIN (
                     SELECT 
@@ -8501,62 +8631,64 @@ class AccountClient extends Model
                     SELECT 
                         es.lead_booking_id AS booking_id,
                         COUNT(DISTINCT CASE 
-                            WHEN (lp.id IS NOT NULL AND lp.payment_status IN ('paid','partially_paid') AND lp.verification_status = 'verified' AND lp.is_trashed = 0)
+                            WHEN (lp.id IS NOT NULL AND lp.payment_status = 'paid' AND COALESCE(lp.due_emi_amount, 0) <= 0.01 AND lp.verification_status = 'verified' AND lp.is_trashed = 0)
                               OR (es.lead_payment_id IS NULL AND es.status = 'paid')
                             THEN es.emi_no 
                             ELSE NULL 
                         END) AS completed_emi_count,
                         COUNT(DISTINCT CASE 
-                            WHEN ((lp.id IS NOT NULL AND lp.payment_status IN ('paid','partially_paid') AND lp.verification_status = 'verified' AND lp.is_trashed = 0)
+                            WHEN ((lp.id IS NOT NULL AND lp.payment_status = 'paid' AND COALESCE(lp.due_emi_amount, 0) <= 0.01 AND lp.verification_status = 'verified' AND lp.is_trashed = 0)
                               OR (es.lead_payment_id IS NULL AND es.status = 'paid'))
-                              AND es.due_date <= '{$currentEndOfMonth}'
+                              AND (pesi.is_active = 1 OR (pesi.id IS NULL AND es.due_date <= '{$currentEndOfMonth}'))
                             THEN es.emi_no 
                             ELSE NULL 
                         END) AS regular_completed_emi_count,
                         MAX(CASE 
                             WHEN ((lp.id IS NOT NULL AND lp.payment_status IN ('paid','partially_paid') AND lp.verification_status = 'verified' AND lp.is_trashed = 0)
                               OR (es.lead_payment_id IS NULL AND es.status = 'paid'))
-                              AND es.due_date <= '{$currentEndOfMonth}'
-                            THEN es.due_date 
+                              AND (pesi.is_active = 1 OR (pesi.id IS NULL AND es.due_date <= '{$currentEndOfMonth}'))
+                            THEN COALESCE(pesi.due_date, es.due_date) 
                             ELSE NULL 
                         END) AS max_regular_paid_due_date,
                         MAX(CASE 
                             WHEN ((lp.id IS NOT NULL AND lp.payment_status IN ('paid','partially_paid') AND lp.verification_status = 'verified' AND lp.is_trashed = 0)
                               OR (es.lead_payment_id IS NULL AND es.status = 'paid'))
-                              AND es.due_date <= '{$currentEndOfMonth}'
+                              AND (pesi.is_active = 1 OR (pesi.id IS NULL AND es.due_date <= '{$currentEndOfMonth}'))
                             THEN es.emi_no 
                             ELSE 0 
                         END) AS max_regular_paid_emi_no,
                         COUNT(DISTINCT CASE 
                             WHEN ((lp.id IS NOT NULL AND lp.payment_status IN ('paid','partially_paid') AND lp.verification_status = 'verified' AND lp.is_trashed = 0)
                               OR (es.lead_payment_id IS NULL AND es.status = 'paid'))
-                              AND es.due_date > '{$currentEndOfMonth}'
+                              AND (pesi.is_active = 0 OR (pesi.id IS NULL AND es.due_date > '{$currentEndOfMonth}'))
                             THEN es.emi_no 
                             ELSE NULL 
                         END) AS advance_emi_count,
                         GROUP_CONCAT(DISTINCT CASE 
                             WHEN ((lp.id IS NOT NULL AND lp.payment_status IN ('paid','partially_paid') AND lp.verification_status = 'verified' AND lp.is_trashed = 0)
                               OR (es.lead_payment_id IS NULL AND es.status = 'paid'))
-                              AND es.due_date > '{$currentEndOfMonth}'
+                              AND (pesi.is_active = 0 OR (pesi.id IS NULL AND es.due_date > '{$currentEndOfMonth}'))
                             THEN es.emi_no 
                             ELSE NULL 
                         END ORDER BY es.emi_no SEPARATOR ', ') AS advance_emi_numbers,
                         MAX(CASE 
                             WHEN ((lp.id IS NOT NULL AND lp.payment_status IN ('paid','partially_paid') AND lp.verification_status = 'verified' AND lp.is_trashed = 0)
                               OR (es.lead_payment_id IS NULL AND es.status = 'paid'))
-                              AND es.due_date > '{$currentEndOfMonth}'
-                            THEN es.due_date 
+                              AND (pesi.is_active = 0 OR (pesi.id IS NULL AND es.due_date > '{$currentEndOfMonth}'))
+                            THEN COALESCE(pesi.due_date, es.due_date) 
                             ELSE NULL 
                         END) AS max_advance_due_date,
                         SUM(CASE 
                             WHEN ((lp.id IS NOT NULL AND lp.payment_status IN ('paid','partially_paid') AND lp.verification_status = 'verified' AND lp.is_trashed = 0)
                               OR (es.lead_payment_id IS NULL AND es.status = 'paid'))
-                              AND es.due_date > '{$currentEndOfMonth}'
+                              AND (pesi.is_active = 0 OR (pesi.id IS NULL AND es.due_date > '{$currentEndOfMonth}'))
                             THEN es.emi_amount 
                             ELSE 0 
                         END) AS advance_emi_paid,
                         MAX(es.emi_no) AS max_sched_emi_no
                     FROM emi_schedules es
+                    INNER JOIN lead_bookings lb_es ON lb_es.id = es.lead_booking_id
+                    LEFT JOIN project_emi_schedule_items pesi ON pesi.project_id = lb_es.project_id AND pesi.emi_no = es.emi_no
                     LEFT JOIN lead_payments lp ON lp.id = es.lead_payment_id AND lp.is_trashed = 0
                     GROUP BY es.lead_booking_id
                 ) AS es_agg ON es_agg.booking_id = lb.id
@@ -8694,6 +8826,9 @@ class AccountClient extends Model
         }
         $outerWhereClause = "WHERE " . implode(" AND ", $outerWhere);
 
+        $projEmiJoin = $this->buildProjectEmiActiveJoinSql();
+        $cntExprs    = $this->buildProjectEmiSplitExprs('p_agg.emi_paid', 'p_agg.total_bulk_emi_discount', 'p_agg.max_payment_total_emi', 'p_agg.overdue_emi_amount', 'es_agg.advance_emi_paid');
+
         $sql = "
             SELECT COUNT(*) AS total_count
             FROM (
@@ -8705,16 +8840,18 @@ class AccountClient extends Model
                     GREATEST(0, ROUND(COALESCE(f.development_charges, 0) - COALESCE(p_agg.dev_charge_paid, 0))) AS dev_charge_due,
                     GREATEST(0, ROUND(CASE WHEN COALESCE(f.is_shop, 0) = 1 THEN COALESCE(f.shop_service_charge, 0) ELSE 0 END - COALESCE(p_agg.shop_service_charge_paid, 0))) AS shop_service_charge_due,
                     GREATEST(0, ROUND(GREATEST(0, COALESCE(NULLIF(f.price_value, 0), lb.agreement_value, 0) - (COALESCE(f.land_share_value, 0) + COALESCE(f.development_charges, 0) + CASE WHEN COALESCE(f.is_shop, 0) = 1 THEN COALESCE(f.shop_service_charge, 0) ELSE 0 END)) - COALESCE(p_agg.emi_paid, 0) - COALESCE(p_agg.total_bulk_emi_discount, 0))) AS remaining_emi_due,
-                    COALESCE(p_agg.overdue_emi_amount, 0) AS overdue_emi_amount,
-                    COALESCE(es_agg.advance_emi_paid, 0) AS advance_emi_paid,
-                    GREATEST(0, COALESCE(p_agg.emi_paid, 0) - COALESCE(es_agg.advance_emi_paid, 0)) AS regular_emi_paid,
+                    {$cntExprs['overdue_emi_amount']} AS overdue_emi_amount,
+                    {$cntExprs['advance_emi_paid']} AS advance_emi_paid,
+                    {$cntExprs['regular_emi_paid']} AS regular_emi_paid,
                     GREATEST(0, ROUND(COALESCE(NULLIF(f.price_value, 0), lb.agreement_value, 0) - COALESCE(lb.discount_amount, 0) - COALESCE(p_agg.total_paid, 0) - COALESCE(p_agg.total_bulk_emi_discount, 0))) AS overall_due
                 FROM lead_bookings lb
                 INNER JOIN leads l ON lb.lead_id = l.id
                 LEFT JOIN flats f ON lb.flat_id = f.id
+                {$projEmiJoin}
                 LEFT JOIN (
                     SELECT 
                         lp.booking_id,
+                        MAX(CASE WHEN lp.total_emi_no IS NOT NULL AND lp.total_emi_no > 0 AND lp.total_emi_no <= 120 THEN lp.total_emi_no ELSE 0 END) AS max_payment_total_emi,
                         SUM(CASE WHEN lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified' THEN lp.amount ELSE 0 END) AS total_paid,
                         SUM(CASE WHEN lp.payment_type IN ('booking_money', 'registration', 'land_share') 
                                       AND lp.payment_status IN ('paid', 'partially_paid') 
@@ -8792,15 +8929,18 @@ class AccountClient extends Model
             }
         }
 
+        $projEmiJoin = $this->buildProjectEmiActiveJoinSql();
+        $sumExprs    = $this->buildProjectEmiSplitExprs('p_agg.total_emi_paid', 'p_agg.total_bulk_emi_discount', 'p_agg.max_payment_total_emi', 'p_agg.overdue_emi_amount', 'es_agg.advance_emi_paid');
+
         $sql = "
             SELECT 
-                COUNT(DISTINCT c.booking_id) AS total_emi_clients,
+                COUNT(DISTINCT CASE WHEN (c.total_emi_paid > 0 OR c.overdue_emi_amount > 0) THEN c.booking_id END) AS total_emi_clients,
                 COALESCE(SUM(c.total_emi_paid), 0) AS total_emi_paid,
                 
-                COUNT(DISTINCT CASE WHEN (c.max_paid_due_date IS NULL OR c.max_paid_due_date <= '{$currentEndOfMonth}') AND c.total_emi_paid > 0 THEN c.booking_id END) AS regular_emi_clients,
+                COUNT(DISTINCT CASE WHEN c.regular_emi_paid > 0 THEN c.booking_id END) AS regular_emi_clients,
                 COALESCE(SUM(c.regular_emi_paid), 0) AS regular_emi_paid,
                 
-                COUNT(DISTINCT CASE WHEN c.max_paid_due_date > '{$currentEndOfMonth}' THEN c.booking_id END) AS advance_emi_clients,
+                COUNT(DISTINCT CASE WHEN c.advance_emi_paid > 0 THEN c.booking_id END) AS advance_emi_clients,
                 COALESCE(SUM(c.advance_emi_paid), 0) AS advance_emi_paid,
                 
                 COUNT(DISTINCT CASE WHEN c.overdue_emi_amount > 0 THEN c.booking_id END) AS due_emi_clients,
@@ -8809,20 +8949,24 @@ class AccountClient extends Model
                 SELECT 
                     lb.id AS booking_id,
                     COALESCE(p_agg.total_emi_paid, 0) AS total_emi_paid,
-                    COALESCE(p_agg.overdue_emi_amount, 0) AS overdue_emi_amount,
+                    {$sumExprs['overdue_emi_amount']} AS overdue_emi_amount,
                     es_agg.max_paid_due_date,
-                    COALESCE(es_agg.advance_emi_paid, 0) AS advance_emi_paid,
-                    GREATEST(0, COALESCE(p_agg.total_emi_paid, 0) - COALESCE(es_agg.advance_emi_paid, 0)) AS regular_emi_paid
+                    {$sumExprs['advance_emi_paid']} AS advance_emi_paid,
+                    {$sumExprs['regular_emi_paid']} AS regular_emi_paid
                 FROM lead_bookings lb
-                INNER JOIN (
+                LEFT JOIN flats f ON lb.flat_id = f.id
+                {$projEmiJoin}
+                LEFT JOIN (
                     SELECT 
                         lp.booking_id,
-                        SUM(CASE WHEN lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified' AND COALESCE(lp.is_emi_discount, 0) = 0 THEN lp.amount ELSE 0 END) AS total_emi_paid,
+                        MAX(CASE WHEN lp.total_emi_no IS NOT NULL AND lp.total_emi_no > 0 AND lp.total_emi_no <= 120 THEN lp.total_emi_no ELSE 0 END) AS max_payment_total_emi,
+                        SUM(CASE WHEN lp.payment_type IN ('emi', 'emi_due_settlement') AND lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified' AND COALESCE(lp.is_emi_discount, 0) = 0 THEN lp.amount ELSE 0 END) AS total_emi_paid,
+                        SUM(CASE WHEN (lp.bulk_emi_discount > 0 OR COALESCE(lp.is_emi_discount, 0) = 1) AND lp.verification_status = 'verified'
+                                 THEN CASE WHEN COALESCE(lp.is_emi_discount, 0) = 1 THEN lp.amount ELSE lp.bulk_emi_discount END ELSE 0 END) AS total_bulk_emi_discount,
                         SUM(CASE WHEN lp.payment_type = 'emi' AND lp.due_emi_amount > 0 AND lp.verification_status = 'verified' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') THEN lp.due_emi_amount ELSE 0 END) AS overdue_emi_amount
                     FROM lead_payments lp
-                    WHERE lp.is_trashed = 0 AND lp.payment_type IN ('emi', 'emi_due_settlement')
+                    WHERE lp.is_trashed = 0 AND (lp.payment_type IN ('emi', 'emi_due_settlement') OR COALESCE(lp.is_emi_discount, 0) = 1)
                     GROUP BY lp.booking_id
-                    HAVING total_emi_paid > 0 OR overdue_emi_amount > 0
                 ) AS p_agg ON p_agg.booking_id = lb.id
                 LEFT JOIN (
                     SELECT 
@@ -8840,6 +8984,7 @@ class AccountClient extends Model
                   AND lb.id NOT IN (SELECT crr.booking_id FROM client_refund_requests crr WHERE crr.booking_id IS NOT NULL AND crr.status IN ('pending', 'approved', 'refunded'))
                   {$projectFilterLb}
             ) AS c
+            WHERE (c.total_emi_paid > 0 OR c.overdue_emi_amount > 0)
         ";
 
         $res = $this->db->query($sql);
@@ -8930,6 +9075,9 @@ class AccountClient extends Model
             $orderSql = "c.advance_emi_paid DESC, c.max_paid_due_date DESC";
         }
 
+        $projEmiJoin  = $this->buildProjectEmiActiveJoinSql();
+        $anaListExprs = $this->buildProjectEmiSplitExprs('p_agg.total_emi_paid', 'p_agg.total_bulk_emi_discount', 'p_agg.max_payment_total_emi', 'p_agg.overdue_emi_amount', 'es_agg.advance_emi_paid');
+
         $sql = "
             SELECT 
                 c.*,
@@ -8951,7 +9099,7 @@ class AccountClient extends Model
                     lb.flat_id,
                     lb.sales_by_id,
                     COALESCE(p_agg.total_emi_paid, 0) AS total_emi_paid,
-                    COALESCE(p_agg.overdue_emi_amount, 0) AS overdue_emi_amount,
+                    {$anaListExprs['overdue_emi_amount']} AS overdue_emi_amount,
                     p_agg.last_payment_date,
                     p_agg.last_paid_amount,
                     es_agg.max_paid_due_date,
@@ -8964,39 +9112,47 @@ class AccountClient extends Model
                     GREATEST(
                         COALESCE(
                             NULLIF(CASE WHEN lb.total_emi_no > 0 AND lb.total_emi_no <= 120 THEN lb.total_emi_no ELSE NULL END, 0),
+                            NULLIF(p_agg.max_payment_total_emi, 0),
+                            NULLIF(pes.total_emi_no, 0),
                             NULLIF(es_agg.total_sched_emi_no, 0),
                             36
                         ),
                         COALESCE(es_agg.max_paid_emi_no, 0)
                     ) AS total_emi_no,
-                    COALESCE(es_agg.advance_emi_paid, 0) AS advance_emi_paid,
-                    GREATEST(0, COALESCE(p_agg.total_emi_paid, 0) - COALESCE(es_agg.advance_emi_paid, 0)) AS regular_emi_paid
+                    {$anaListExprs['advance_emi_paid']} AS advance_emi_paid,
+                    {$anaListExprs['regular_emi_paid']} AS regular_emi_paid
                 FROM lead_bookings lb
-                INNER JOIN (
+                LEFT JOIN flats f ON lb.flat_id = f.id
+                {$projEmiJoin}
+                LEFT JOIN (
                     SELECT 
                         lp.booking_id,
-                        SUM(CASE WHEN lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified' AND COALESCE(lp.is_emi_discount, 0) = 0 THEN lp.amount ELSE 0 END) AS total_emi_paid,
+                        MAX(CASE WHEN lp.total_emi_no IS NOT NULL AND lp.total_emi_no > 0 AND lp.total_emi_no <= 120 THEN lp.total_emi_no ELSE 0 END) AS max_payment_total_emi,
+                        SUM(CASE WHEN lp.payment_type IN ('emi', 'emi_due_settlement') AND lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified' AND COALESCE(lp.is_emi_discount, 0) = 0 THEN lp.amount ELSE 0 END) AS total_emi_paid,
+                        SUM(CASE WHEN (lp.bulk_emi_discount > 0 OR COALESCE(lp.is_emi_discount, 0) = 1) AND lp.verification_status = 'verified'
+                                 THEN CASE WHEN COALESCE(lp.is_emi_discount, 0) = 1 THEN lp.amount ELSE lp.bulk_emi_discount END ELSE 0 END) AS total_bulk_emi_discount,
                         SUM(CASE WHEN lp.payment_type = 'emi' AND lp.due_emi_amount > 0 AND lp.verification_status = 'verified' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') THEN lp.due_emi_amount ELSE 0 END) AS overdue_emi_amount,
-                        MAX(CASE WHEN lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified' THEN lp.payment_date ELSE NULL END) AS last_payment_date,
-                        SUBSTRING_INDEX(GROUP_CONCAT(CASE WHEN lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified' THEN lp.amount END ORDER BY lp.payment_date DESC, lp.id DESC), ',', 1) AS last_paid_amount
+                        MAX(CASE WHEN lp.payment_type IN ('emi', 'emi_due_settlement') AND lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified' THEN lp.payment_date ELSE NULL END) AS last_payment_date,
+                        SUBSTRING_INDEX(GROUP_CONCAT(CASE WHEN lp.payment_type IN ('emi', 'emi_due_settlement') AND lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified' THEN lp.amount END ORDER BY lp.payment_date DESC, lp.id DESC), ',', 1) AS last_paid_amount
                     FROM lead_payments lp
-                    WHERE lp.is_trashed = 0 AND lp.payment_type IN ('emi', 'emi_due_settlement')
+                    WHERE lp.is_trashed = 0 AND (lp.payment_type IN ('emi', 'emi_due_settlement') OR COALESCE(lp.is_emi_discount, 0) = 1)
                     GROUP BY lp.booking_id
-                    HAVING total_emi_paid > 0 OR overdue_emi_amount > 0
                 ) AS p_agg ON p_agg.booking_id = lb.id
                 LEFT JOIN (
                     SELECT 
                         es.lead_booking_id AS booking_id,
                         MAX(CASE WHEN es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified') THEN es.emi_no ELSE 0 END) AS max_paid_emi_no,
-                        MAX(CASE WHEN es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified') THEN es.due_date ELSE NULL END) AS max_paid_due_date,
-                        MAX(CASE WHEN (es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified')) AND es.due_date <= '{$currentEndOfMonth}' THEN es.due_date ELSE NULL END) AS max_regular_paid_due_date,
-                        MAX(CASE WHEN (es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified')) AND es.due_date <= '{$currentEndOfMonth}' THEN es.emi_no ELSE 0 END) AS max_regular_paid_emi_no,
-                        COUNT(DISTINCT CASE WHEN (es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified')) AND es.due_date > '{$currentEndOfMonth}' THEN es.emi_no ELSE NULL END) AS advance_emi_count,
-                        GROUP_CONCAT(DISTINCT CASE WHEN (es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified')) AND es.due_date > '{$currentEndOfMonth}' THEN es.emi_no ELSE NULL END ORDER BY es.emi_no SEPARATOR ', ') AS advance_emi_numbers,
-                        MAX(CASE WHEN (es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified')) AND es.due_date > '{$currentEndOfMonth}' THEN es.due_date ELSE NULL END) AS max_advance_due_date,
+                        MAX(CASE WHEN es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified') THEN COALESCE(pesi.due_date, es.due_date) ELSE NULL END) AS max_paid_due_date,
+                        MAX(CASE WHEN (es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified')) AND (pesi.is_active = 1 OR (pesi.id IS NULL AND es.due_date <= '{$currentEndOfMonth}')) THEN COALESCE(pesi.due_date, es.due_date) ELSE NULL END) AS max_regular_paid_due_date,
+                        MAX(CASE WHEN (es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified')) AND (pesi.is_active = 1 OR (pesi.id IS NULL AND es.due_date <= '{$currentEndOfMonth}')) THEN es.emi_no ELSE 0 END) AS max_regular_paid_emi_no,
+                        COUNT(DISTINCT CASE WHEN (es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified')) AND (pesi.is_active = 0 OR (pesi.id IS NULL AND es.due_date > '{$currentEndOfMonth}')) THEN es.emi_no ELSE NULL END) AS advance_emi_count,
+                        GROUP_CONCAT(DISTINCT CASE WHEN (es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified')) AND (pesi.is_active = 0 OR (pesi.id IS NULL AND es.due_date > '{$currentEndOfMonth}')) THEN es.emi_no ELSE NULL END ORDER BY es.emi_no SEPARATOR ', ') AS advance_emi_numbers,
+                        MAX(CASE WHEN (es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified')) AND (pesi.is_active = 0 OR (pesi.id IS NULL AND es.due_date > '{$currentEndOfMonth}')) THEN COALESCE(pesi.due_date, es.due_date) ELSE NULL END) AS max_advance_due_date,
                         MAX(es.emi_no) AS total_sched_emi_no,
-                        SUM(CASE WHEN (es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified')) AND es.due_date > '{$currentEndOfMonth}' THEN es.emi_amount ELSE 0 END) AS advance_emi_paid
+                        SUM(CASE WHEN (es.status = 'paid' OR (lp.payment_status IN ('paid', 'partially_paid') AND lp.verification_status = 'verified')) AND (pesi.is_active = 0 OR (pesi.id IS NULL AND es.due_date > '{$currentEndOfMonth}')) THEN es.emi_amount ELSE 0 END) AS advance_emi_paid
                     FROM emi_schedules es
+                    INNER JOIN lead_bookings lb_es ON lb_es.id = es.lead_booking_id
+                    LEFT JOIN project_emi_schedule_items pesi ON pesi.project_id = lb_es.project_id AND pesi.emi_no = es.emi_no
                     LEFT JOIN lead_payments lp ON lp.id = es.lead_payment_id AND lp.is_trashed = 0
                     GROUP BY es.lead_booking_id
                 ) AS es_agg ON es_agg.booking_id = lb.id

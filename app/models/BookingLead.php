@@ -834,8 +834,8 @@ ORDER BY lb.follow_up_date DESC, lb.follow_up_time ASC
                 }
             }
 
-            $netTotalPrice   = max(0.0, $priceValue - $discountAmount);
-            $constructionFee = max(0.0, round($netTotalPrice - ($landShare + $devCharge), 2));
+            // Booking discount reduces land share target, NOT construction fee
+            $constructionFee = max(0.0, round($priceValue - ($landShare + $devCharge), 2));
             $clientEmiAmt    = ($constructionFee > 0) ? round($constructionFee / $totalEmiNo, 2) : $defaultEmiAmount;
 
             $insSched = $this->db->prepare("

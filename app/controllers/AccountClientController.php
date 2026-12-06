@@ -2633,15 +2633,16 @@ public function addCedTransaction()
         $waiverReason  = null;
         $waiverStatus  = 'none';
     } else {
-        $penaltyAmount = isset($_POST['penalty_amount']) ? (float)$_POST['penalty_amount'] : 0;
-        $penaltyWaived = isset($_POST['penalty_waived']) ? (float)$_POST['penalty_waived'] : 0;
-        $netPenalty    = round(max(0.0, $penaltyAmount - $penaltyWaived), 2);
-        // Penalty collection is recorded strictly via separate 'penalty_settlement' vouchers;
-        // regular EMI/other vouchers carry forward netPenalty into penalty_due.
+        // Live overdue penalty is auto-computed dynamically from unpaid overdue active EMIs;
+        // never stamp snapshot penalty_amount/penalty_due onto regular EMI vouchers (avoids double/triple counting).
+        // Only record waiver request metadata when explicitly requested.
+        $applyWaiver   = !empty($_POST['apply_waiver']);
+        $penaltyWaived = $applyWaiver ? max(0.0, (float)($_POST['penalty_waived'] ?? 0)) : 0.0;
+        $penaltyAmount = 0.0;
         $penaltyPaid   = 0.0;
-        $penaltyDue    = $netPenalty;
-        $waiverReason  = $_POST['waiver_reason'] ?? null;
-        $waiverStatus  = (!empty($_POST['apply_waiver']) && $penaltyWaived > 0) ? 'pending' : 'none';
+        $penaltyDue    = 0.0;
+        $waiverReason  = ($applyWaiver && $penaltyWaived > 0) ? ($_POST['waiver_reason'] ?? null) : null;
+        $waiverStatus  = ($applyWaiver && $penaltyWaived > 0) ? 'pending' : 'none';
     }
 
         $bankName = !empty($_POST['bank_name']) ? trim($_POST['bank_name']) : null;

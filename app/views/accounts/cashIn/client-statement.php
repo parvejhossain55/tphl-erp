@@ -147,9 +147,9 @@ $bulkEmiDiscount = max($totalEmiDiscount, (float)($paymentSummary['total_bulk_em
 // Total discounts = Booking-time discount + EMI discount(s)
 $totalDiscounts  = $bookingDiscount + $bulkEmiDiscount;
 
-// Calculate remaining balance
+// Calculate remaining balance (accrued_penalty is already net of approved waivers & penalty_settlement vouchers)
 $accruedPenalty = round((float)($paymentSummary['accrued_penalty'] ?? ($clientDetails['accrued_penalty'] ?? 0)), 2);
-$totalPenaltyOutstanding = round($accruedPenalty + $carriedPenaltyDue, 2);
+$totalPenaltyOutstanding = $accruedPenalty;
 $unitPaid = max(0, $actualPaid - $othersPaid);
 if ($totalPrice > 0) {
     $principalRemaining = max(0, round($totalPrice - $bookingDiscount - $unitPaid - $bulkEmiDiscount));

@@ -364,7 +364,7 @@ class AccountShopClient extends AccountClient
             if ($hasTotalEmiLb && $hasEmiAuditLb) {
                 $emiStatsStmt = $this->db->prepare("
                     SELECT 
-                        COALESCE(NULLIF(lb.total_emi_no, 0), lp.total_emi_no, 0) AS total_emi_no,
+                        COALESCE(NULLIF(lb.total_emi_no, 0), NULLIF(lp.total_emi_no, 0), NULLIF(pes.total_emi_no, 0), 0) AS total_emi_no,
                         lb.emi_updated_by,
                         lb.emi_updated_at,
                         u.full_name AS emi_updated_by_name
@@ -372,9 +372,10 @@ class AccountShopClient extends AccountClient
                     LEFT JOIN (
                         SELECT booking_id, MAX(total_emi_no) as total_emi_no
                         FROM lead_payments
-                        WHERE booking_id = ? AND total_emi_no IS NOT NULL
+                        WHERE booking_id = ? AND total_emi_no IS NOT NULL AND is_trashed = 0
                         GROUP BY booking_id
                     ) lp ON lp.booking_id = lb.id
+                    LEFT JOIN project_emi_schedules pes ON pes.project_id = lb.project_id
                     LEFT JOIN users u ON u.id = lb.emi_updated_by
                     WHERE lb.id = ?
                     LIMIT 1
@@ -383,15 +384,22 @@ class AccountShopClient extends AccountClient
             } else {
                 $emiStatsStmt = $this->db->prepare("
                     SELECT 
-                        COALESCE(MAX(total_emi_no), 0) AS total_emi_no,
+                        COALESCE(NULLIF(lp.total_emi_no, 0), NULLIF(pes.total_emi_no, 0), 0) AS total_emi_no,
                         NULL AS emi_updated_by,
                         NULL AS emi_updated_at,
                         NULL AS emi_updated_by_name
-                    FROM lead_payments
-                    WHERE booking_id = ? AND total_emi_no IS NOT NULL
+                    FROM lead_bookings lb
+                    LEFT JOIN (
+                        SELECT booking_id, MAX(total_emi_no) as total_emi_no
+                        FROM lead_payments
+                        WHERE booking_id = ? AND total_emi_no IS NOT NULL AND is_trashed = 0
+                        GROUP BY booking_id
+                    ) lp ON lp.booking_id = lb.id
+                    LEFT JOIN project_emi_schedules pes ON pes.project_id = lb.project_id
+                    WHERE lb.id = ?
                     LIMIT 1
                 ");
-                $emiStatsStmt->bind_param("i", $bookingId);
+                $emiStatsStmt->bind_param("ii", $bookingId, $bookingId);
             }
             $emiStatsStmt->execute();
             $emiRes = $emiStatsStmt->get_result()->fetch_assoc();
@@ -399,14 +407,27 @@ class AccountShopClient extends AccountClient
             if ($totalEmiCount > 120) {
                 $totalEmiCount = 42;
             }
+            if ($totalEmiCount <= 0) {
+                $totalEmiCount = 36;
+            }
             $emiUpdatedBy = $emiRes['emi_updated_by'] ?? null;
             $emiUpdatedAt = $emiRes['emi_updated_at'] ?? null;
             $emiUpdatedByName = $emiRes['emi_updated_by_name'] ?? null;
 
-            // Get EMI arrays by calling parent private function logic via a duplicate here (since it's private in parent)
+            // Only count fully paid verified EMIs as completed (exclude partially_paid with remaining due)
             $completedEmi = 0;
             $paidEmiNumbers = [];
-            $paidEmiStmt = $this->db->prepare("SELECT es.emi_no FROM emi_schedules es INNER JOIN lead_payments lp ON lp.id = es.lead_payment_id WHERE lp.booking_id = ? AND lp.payment_status IN ('paid','partially_paid') AND lp.verification_status = 'verified' ORDER BY es.emi_no");
+            $paidEmiStmt = $this->db->prepare("
+                SELECT DISTINCT es.emi_no
+                FROM emi_schedules es
+                INNER JOIN lead_payments lp ON lp.id = es.lead_payment_id
+                WHERE lp.booking_id = ?
+                  AND lp.is_trashed = 0
+                  AND lp.payment_status = 'paid'
+                  AND COALESCE(lp.due_emi_amount, 0) <= 0.01
+                  AND lp.verification_status = 'verified'
+                ORDER BY es.emi_no
+            ");
             $paidEmiStmt->bind_param("i", $bookingId);
             $paidEmiStmt->execute();
             $paidRes = $paidEmiStmt->get_result();
@@ -414,15 +435,19 @@ class AccountShopClient extends AccountClient
                 $paidEmiNumbers[] = (int) $r['emi_no'];
             }
             $completedEmi = count($paidEmiNumbers);
+            if ($totalEmiCount < $completedEmi) {
+                $totalEmiCount = $completedEmi;
+            }
             $remainingEmiCount = max(0, $totalEmiCount - $completedEmi);
 
             // Fixed Per-EMI Calculation: Total Construction Fee ÷ Total EMI Count
             $perEmiAmount = ($totalEmiCount > 0) ? round($constructionFee / $totalEmiCount) : 0;
 
             $pendingEmi = $remainingEmiCount;
+            $paidSet = array_flip($paidEmiNumbers);
             $pendingEmiNumbers = [];
-            if ($pendingEmi > 0) {
-                for ($i = $completedEmi + 1; $i <= $totalEmiCount; $i++) {
+            for ($i = 1; $i <= $totalEmiCount; $i++) {
+                if (!isset($paidSet[$i])) {
                     $pendingEmiNumbers[] = $i;
                 }
             }
