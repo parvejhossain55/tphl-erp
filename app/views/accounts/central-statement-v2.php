@@ -328,6 +328,46 @@ $baseQueryParams = http_build_query([
         flex-direction: column;
     }
     .ca-drawer.open { right: 0; }
+    .ca-kpi-clickable {
+        cursor: pointer;
+        transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+    }
+    .ca-kpi-clickable:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+        border-color: #16a34a !important;
+    }
+    .ca-kpi-hint {
+        font-size: 0.7rem;
+        color: #16a34a;
+        font-weight: 600;
+        margin-top: 4px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .ca-purpose-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 6px;
+        max-height: 190px;
+        overflow-y: auto;
+    }
+    .ca-purpose-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 10px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #fff;
+        font-size: 0.78rem;
+        cursor: pointer;
+        transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .ca-purpose-item:hover { background: #f8fafc; border-color: #94a3b8; }
+    .ca-purpose-item.active { background: #f0fdf4; border-color: #16a34a; box-shadow: inset 0 0 0 1px #16a34a; }
     /* Multi-select dropdown */
     .ca-ms-wrap { position: relative; }
     .ca-ms-trigger {
@@ -593,36 +633,42 @@ $baseQueryParams = http_build_query([
 
     <!-- TAB 1: OVERVIEW -->
     <div id="v2-tab-overview" class="v2-tab-pane <?= $active_tab === 'overview' ? '' : 'd-none' ?>">
+        <?php $prevDayBeforeStart = date('Y-m-d', strtotime($start_date . ' -1 day')); ?>
         <div class="ca-kpi-grid-5 mb-3">
-            <div class="ca-kpi-card">
-                <span class="ca-info-tip" tabindex="0"><i class="fa-regular fa-circle-info"></i><span class="ca-tooltip-box">Net verified cash &amp; bank balance accumulated from all prior transactions before the selected start date.</span></span>
+            <div class="ca-kpi-card ca-kpi-clickable" onclick="openDrilldown('Opening Balance Breakdown', '1970-01-01', '<?= htmlspecialchars($prevDayBeforeStart) ?>', { transaction_type: 'all' })" title="Click to view purpose &amp; transaction breakdown">
+                <span class="ca-info-tip" tabindex="0" onclick="event.stopPropagation()"><i class="fa-regular fa-circle-info"></i><span class="ca-tooltip-box">Net verified cash &amp; bank balance accumulated from all prior transactions before the selected start date.</span></span>
                 <div class="ca-kpi-label">Opening Balance</div>
                 <div class="ca-kpi-val text-dark"><?= $fmtShort($s['opening_balance']) ?></div>
                 <div class="ca-kpi-sub">Before <?= date('d M Y', strtotime($start_date)) ?></div>
+                <div class="ca-kpi-hint">View breakdown <i class="fa-solid fa-chevron-right" style="font-size:0.6rem;"></i></div>
             </div>
-            <div class="ca-kpi-card">
-                <span class="ca-info-tip" tabindex="0"><i class="fa-regular fa-circle-info"></i><span class="ca-tooltip-box">Total accounts-verified client receipts (Booking, EMI, Registration, Dev Charge, Land Share) plus Management Cash-In within this period.</span></span>
+            <div class="ca-kpi-card ca-kpi-clickable" onclick="openDrilldown('Total Cash In (Verified)', '<?= htmlspecialchars($start_date) ?>', '<?= htmlspecialchars($end_date) ?>', { transaction_type: 'cash_in' })" title="Click to view cash-in purpose &amp; transaction breakdown">
+                <span class="ca-info-tip" tabindex="0" onclick="event.stopPropagation()"><i class="fa-regular fa-circle-info"></i><span class="ca-tooltip-box">Total accounts-verified client receipts (Booking, EMI, Registration, Dev Charge, Land Share) plus Management Cash-In within this period.</span></span>
                 <div class="ca-kpi-label">Total Cash In (Verified)</div>
                 <div class="ca-kpi-val text-success"><?= $fmtShort($s['cash_in']) ?></div>
                 <div class="ca-kpi-sub">Project: <?= $fmtShort($s['project_cash_in']) ?> · General: <?= $fmtShort($s['general_cash_in']) ?></div>
+                <div class="ca-kpi-hint">View breakdown <i class="fa-solid fa-chevron-right" style="font-size:0.6rem;"></i></div>
             </div>
-            <div class="ca-kpi-card">
-                <span class="ca-info-tip" tabindex="0"><i class="fa-regular fa-circle-info"></i><span class="ca-tooltip-box">Total actual paid disbursements: Vendor, Contractor, Procurement (net of returns), Fund/Land Requisitions, Project Other Costs, SE Labor Bills, Payroll, Advance Salary, Sales Incentives &amp; Cashouts.</span></span>
+            <div class="ca-kpi-card ca-kpi-clickable" onclick="openDrilldown('Total Cash Out (Paid)', '<?= htmlspecialchars($start_date) ?>', '<?= htmlspecialchars($end_date) ?>', { transaction_type: 'cash_out' })" title="Click to view cash-out purpose &amp; transaction breakdown">
+                <span class="ca-info-tip" tabindex="0" onclick="event.stopPropagation()"><i class="fa-regular fa-circle-info"></i><span class="ca-tooltip-box">Total actual paid disbursements: Vendor, Contractor, Procurement (net of returns), Fund/Land Requisitions, Land Bayana, Client Refunds, Project Other Costs, SE Labor Bills, Payroll, Advance Salary, Sales Incentives &amp; Cashouts.</span></span>
                 <div class="ca-kpi-label">Total Cash Out (Paid)</div>
                 <div class="ca-kpi-val text-dark"><?= $fmtShort($s['cash_out']) ?></div>
                 <div class="ca-kpi-sub">Project: <?= $fmtShort($s['project_cash_out']) ?> · General: <?= $fmtShort($s['general_cash_out']) ?></div>
+                <div class="ca-kpi-hint">View breakdown <i class="fa-solid fa-chevron-right" style="font-size:0.6rem;"></i></div>
             </div>
-            <div class="ca-kpi-card">
-                <span class="ca-info-tip" tabindex="0"><i class="fa-regular fa-circle-info"></i><span class="ca-tooltip-box">Net surplus or deficit for the selected period (Total Cash In minus Total Cash Out).</span></span>
+            <div class="ca-kpi-card ca-kpi-clickable" onclick="openDrilldown('Net Cash Movement', '<?= htmlspecialchars($start_date) ?>', '<?= htmlspecialchars($end_date) ?>', { transaction_type: 'all' })" title="Click to view net movement purpose &amp; transaction breakdown">
+                <span class="ca-info-tip" tabindex="0" onclick="event.stopPropagation()"><i class="fa-regular fa-circle-info"></i><span class="ca-tooltip-box">Net surplus or deficit for the selected period (Total Cash In minus Total Cash Out).</span></span>
                 <div class="ca-kpi-label">Net Cash Movement</div>
                 <div class="ca-kpi-val <?= $s['net_movement'] >= 0 ? 'text-success' : 'text-danger' ?>"><?= $fmtShort($s['net_movement']) ?></div>
                 <div class="ca-kpi-sub"><?= number_format($s['txn_count']) ?> posted transactions</div>
+                <div class="ca-kpi-hint">View breakdown <i class="fa-solid fa-chevron-right" style="font-size:0.6rem;"></i></div>
             </div>
-            <div class="ca-kpi-card" style="background:#f0fdf4; border-color:#bbf7d0;">
-                <span class="ca-info-tip" tabindex="0"><i class="fa-regular fa-circle-info"></i><span class="ca-tooltip-box">Current liquid position at period end (Opening Balance + Net Movement), split between Bank/Cheque and Cash in Hand.</span></span>
+            <div class="ca-kpi-card ca-kpi-clickable" style="background:#f0fdf4; border-color:#bbf7d0;" onclick="openDrilldown('Closing Liquid Balance', '1970-01-01', '<?= htmlspecialchars($end_date) ?>', { transaction_type: 'all' })" title="Click to view cumulative purpose &amp; transaction breakdown">
+                <span class="ca-info-tip" tabindex="0" onclick="event.stopPropagation()"><i class="fa-regular fa-circle-info"></i><span class="ca-tooltip-box">Current liquid position at period end (Opening Balance + Net Movement), split between Bank/Cheque and Cash in Hand.</span></span>
                 <div class="ca-kpi-label text-success">Closing Liquid Balance</div>
                 <div class="ca-kpi-val text-success"><?= $fmtShort($s['closing_balance']) ?></div>
                 <div class="ca-kpi-sub">Bank: <?= $fmtShort($s['closing_bank']) ?> · Cash: <?= $fmtShort($s['closing_cash']) ?></div>
+                <div class="ca-kpi-hint">View breakdown <i class="fa-solid fa-chevron-right" style="font-size:0.6rem;"></i></div>
             </div>
         </div>
 
@@ -1101,12 +1147,29 @@ $baseQueryParams = http_build_query([
             <button type="button" class="btn-close" onclick="closeDrilldown()"></button>
         </div>
     </div>
+    <!-- Purpose / Category Breakdown Panel -->
+    <div class="p-3 border-bottom bg-light-subtle d-none" id="caDrawerPurposeSection" style="background:#f8fafc;">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="fw-semibold text-dark" style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.03em;">
+                <i class="fa-solid fa-layer-group me-1 text-success"></i>Purpose / Category Breakdown
+            </div>
+            <button type="button" id="caClearPurposeBtn" class="btn btn-link btn-sm p-0 text-decoration-none d-none" style="font-size:0.74rem;" onclick="selectDrawerPurpose('')">
+                Show All Purposes
+            </button>
+        </div>
+        <div class="ca-purpose-list" id="caDrawerPurposeList"></div>
+    </div>
     <div class="p-2 border-bottom d-flex gap-2 align-items-center">
         <input type="text" id="caDrawerSearch" class="form-control form-control-sm" placeholder="Search party, reference, category..." oninput="filterDrawerRows()">
         <span class="badge bg-success-subtle text-success text-nowrap px-2 py-2" id="caDrawerTotals"></span>
     </div>
     <div class="flex-grow-1 overflow-auto p-3" id="caDrawerBody">
         <div class="text-center py-5 text-muted">Loading transactions...</div>
+    </div>
+    <!-- Sticky Footer Totals -->
+    <div class="p-3 border-top bg-light d-flex flex-wrap justify-content-between align-items-center gap-2" id="caDrawerFooter" style="font-size:0.8rem;">
+        <div class="text-muted" id="caDrawerFooterCount">0 transactions</div>
+        <div class="d-flex flex-wrap align-items-center gap-3 fw-bold" id="caDrawerFooterTotals"></div>
     </div>
 </div>
 
@@ -1151,9 +1214,111 @@ $baseQueryParams = http_build_query([
     }
 
     let currentDrawerRows = [];
+    let currentDrawerMeta = { purpose_breakdown: [], total_in: 0, total_out: 0, net_total: 0, total_count: 0, shown_count: 0 };
+    let currentDrawerPurposeKey = '';
     let currentDrawerMode = 'posted';
     function formatBDT(num) {
         return '৳' + Number(num || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function resetDrawerLoading(loadingText) {
+        currentDrawerRows = [];
+        currentDrawerPurposeKey = '';
+        currentDrawerMeta = { purpose_breakdown: [], total_in: 0, total_out: 0, net_total: 0, total_count: 0, shown_count: 0 };
+        document.getElementById('caDrawerPurposeSection').classList.add('d-none');
+        document.getElementById('caDrawerPurposeList').innerHTML = '';
+        document.getElementById('caClearPurposeBtn').classList.add('d-none');
+        document.getElementById('caDrawerBody').innerHTML = '<div class="text-center py-5 text-muted"><i class="fa-solid fa-spinner fa-spin me-1"></i> ' + loadingText + '</div>';
+        document.getElementById('caDrawerTotals').textContent = '';
+        document.getElementById('caDrawerFooterCount').textContent = 'Loading...';
+        document.getElementById('caDrawerFooterTotals').innerHTML = '';
+        document.getElementById('caDrawerSearch').value = '';
+        document.getElementById('caDrawerBackdrop').classList.add('open');
+        document.getElementById('caDrawer').classList.add('open');
+    }
+
+    function renderDrawerPurposeBreakdown(breakdown) {
+        const sec = document.getElementById('caDrawerPurposeSection');
+        const list = document.getElementById('caDrawerPurposeList');
+        if (!breakdown || !breakdown.length) {
+            sec.classList.add('d-none');
+            list.innerHTML = '';
+            return;
+        }
+        sec.classList.remove('d-none');
+        let html = '';
+        breakdown.forEach(item => {
+            const isIn = item.flow_type === 'cash_in';
+            const isActive = currentDrawerPurposeKey === item.category_key;
+            const colorCls = currentDrawerMode === 'pending_verification' ? 'text-warning' : (isIn ? 'text-success' : 'text-danger');
+            const sign = isIn ? '+' : '−';
+            html += `<div class="ca-purpose-item ${isActive ? 'active' : ''}" onclick="selectDrawerPurpose('${escapeHtml(item.category_key)}')" title="Click to filter transactions by ${escapeHtml(item.category_label)}">
+                <div class="text-truncate">
+                    <div class="fw-semibold text-dark text-truncate">${escapeHtml(item.category_label)}</div>
+                    <div class="text-muted" style="font-size:0.7rem;">${Number(item.txn_count).toLocaleString()} txn${Number(item.txn_count) === 1 ? '' : 's'}</div>
+                </div>
+                <div class="fw-bold text-nowrap ${colorCls}">${sign}${formatBDT(item.total_amount)}</div>
+            </div>`;
+        });
+        list.innerHTML = html;
+        document.getElementById('caClearPurposeBtn').classList.toggle('d-none', !currentDrawerPurposeKey);
+    }
+
+    function selectDrawerPurpose(catKey) {
+        currentDrawerPurposeKey = (currentDrawerPurposeKey === catKey) ? '' : catKey;
+        renderDrawerPurposeBreakdown(currentDrawerMeta.purpose_breakdown || []);
+        filterDrawerRows();
+    }
+
+    function updateDrawerFooter(filteredRows) {
+        const isFiltered = Boolean((document.getElementById('caDrawerSearch').value || '').trim() || currentDrawerPurposeKey);
+        const totalCount = Number(currentDrawerMeta.total_count || currentDrawerRows.length);
+        const shownCount = filteredRows.length;
+
+        let fIn = 0, fOut = 0;
+        if (isFiltered) {
+            filteredRows.forEach(r => {
+                const a = Number(r.amount || 0);
+                if (r.flow_type === 'cash_in') fIn += a;
+                else fOut += a;
+            });
+            // If filtered by a single purpose (and no text search), use exact SQL total for that purpose
+            if (currentDrawerPurposeKey && !(document.getElementById('caDrawerSearch').value || '').trim()) {
+                const matched = (currentDrawerMeta.purpose_breakdown || []).find(p => p.category_key === currentDrawerPurposeKey);
+                if (matched) {
+                    fIn = matched.flow_type === 'cash_in' ? Number(matched.total_amount) : 0;
+                    fOut = matched.flow_type === 'cash_out' ? Number(matched.total_amount) : 0;
+                    document.getElementById('caDrawerFooterCount').textContent =
+                        'Showing ' + shownCount.toLocaleString() + ' of ' + Number(matched.txn_count).toLocaleString() + ' (' + matched.category_label + ')';
+                } else {
+                    document.getElementById('caDrawerFooterCount').textContent = shownCount.toLocaleString() + ' matching transactions';
+                }
+            } else {
+                document.getElementById('caDrawerFooterCount').textContent = shownCount.toLocaleString() + ' matching transactions';
+            }
+        } else {
+            fIn = Number(currentDrawerMeta.total_in || 0);
+            fOut = Number(currentDrawerMeta.total_out || 0);
+            document.getElementById('caDrawerFooterCount').textContent =
+                (totalCount > shownCount)
+                    ? ('Showing latest ' + shownCount.toLocaleString() + ' of ' + totalCount.toLocaleString() + ' total transactions')
+                    : ('Total: ' + totalCount.toLocaleString() + ' transaction' + (totalCount === 1 ? '' : 's'));
+        }
+
+        const totalsEl = document.getElementById('caDrawerFooterTotals');
+        if (currentDrawerMode === 'pending_verification') {
+            totalsEl.innerHTML = `<span class="text-warning">Pending Total: ${formatBDT(fIn)}</span>`;
+            return;
+        }
+        let parts = [];
+        if (fIn > 0) parts.push(`<span class="text-success">In: ${formatBDT(fIn)}</span>`);
+        if (fOut > 0) parts.push(`<span class="text-danger">Out: ${formatBDT(fOut)}</span>`);
+        if (fIn > 0 && fOut > 0) {
+            const net = fIn - fOut;
+            parts.push(`<span class="${net >= 0 ? 'text-success' : 'text-danger'}">Net: ${formatBDT(net)}</span>`);
+        }
+        if (!parts.length) parts.push('<span class="text-muted">৳0.00</span>');
+        totalsEl.innerHTML = parts.join('');
     }
 
     function openPendingVerificationDrawer() {
@@ -1163,11 +1328,7 @@ $baseQueryParams = http_build_query([
         document.getElementById('caDrawerTitle').textContent = 'Pending Verification Transactions';
         document.getElementById('caDrawerSubtitle').textContent = subtitle + ' · Awaiting Accounts Verification';
         document.getElementById('caDrawerActionLink').classList.remove('d-none');
-        document.getElementById('caDrawerBody').innerHTML = '<div class="text-center py-5 text-muted"><i class="fa-solid fa-spinner fa-spin me-1"></i> Loading pending transactions...</div>';
-        document.getElementById('caDrawerTotals').textContent = '';
-        document.getElementById('caDrawerSearch').value = '';
-        document.getElementById('caDrawerBackdrop').classList.add('open');
-        document.getElementById('caDrawer').classList.add('open');
+        resetDrawerLoading('Loading pending transactions...');
 
         const form = document.getElementById('v2FilterForm');
         const params = new URLSearchParams(new FormData(form));
@@ -1178,9 +1339,12 @@ $baseQueryParams = http_build_query([
             .then(res => {
                 if (res.status !== 'success') throw new Error('Failed');
                 currentDrawerRows = res.data.rows || [];
+                currentDrawerMeta = res.data || {};
                 document.getElementById('caDrawerTotals').textContent =
-                    currentDrawerRows.length + ' Pending | ' + formatBDT(res.data.total_in);
+                    Number(res.data.total_count || currentDrawerRows.length).toLocaleString() + ' Pending | ' + formatBDT(res.data.total_in);
+                renderDrawerPurposeBreakdown(res.data.purpose_breakdown || []);
                 renderDrawerRows(currentDrawerRows);
+                updateDrawerFooter(currentDrawerRows);
             })
             .catch(() => {
                 document.getElementById('caDrawerBody').innerHTML = '<div class="alert alert-danger">Failed to load pending verification transactions.</div>';
@@ -1191,12 +1355,8 @@ $baseQueryParams = http_build_query([
         currentDrawerMode = 'posted';
         document.getElementById('caDrawerActionLink').classList.add('d-none');
         document.getElementById('caDrawerTitle').textContent = title;
-        document.getElementById('caDrawerSubtitle').textContent = startDate + ' to ' + endDate;
-        document.getElementById('caDrawerBody').innerHTML = '<div class="text-center py-5 text-muted"><i class="fa-solid fa-spinner fa-spin me-1"></i> Loading records...</div>';
-        document.getElementById('caDrawerTotals').textContent = '';
-        document.getElementById('caDrawerSearch').value = '';
-        document.getElementById('caDrawerBackdrop').classList.add('open');
-        document.getElementById('caDrawer').classList.add('open');
+        document.getElementById('caDrawerSubtitle').textContent = (startDate === '1970-01-01' ? 'Up to ' + endDate : (startDate + ' to ' + endDate));
+        resetDrawerLoading('Loading breakdown & transactions...');
 
         const form = document.getElementById('v2FilterForm');
         const params = new URLSearchParams(new FormData(form));
@@ -1213,9 +1373,14 @@ $baseQueryParams = http_build_query([
             .then(res => {
                 if (res.status !== 'success') throw new Error('Failed');
                 currentDrawerRows = res.data.rows || [];
-                document.getElementById('caDrawerTotals').textContent =
-                    'In: ' + formatBDT(res.data.total_in) + ' | Out: ' + formatBDT(res.data.total_out);
+                currentDrawerMeta = res.data || {};
+                const badgeParts = [];
+                if (Number(res.data.total_in || 0) > 0) badgeParts.push('In: ' + formatBDT(res.data.total_in));
+                if (Number(res.data.total_out || 0) > 0) badgeParts.push('Out: ' + formatBDT(res.data.total_out));
+                document.getElementById('caDrawerTotals').textContent = badgeParts.length ? badgeParts.join(' | ') : '৳0.00';
+                renderDrawerPurposeBreakdown(res.data.purpose_breakdown || []);
                 renderDrawerRows(currentDrawerRows);
+                updateDrawerFooter(currentDrawerRows);
             })
             .catch(() => {
                 document.getElementById('caDrawerBody').innerHTML = '<div class="alert alert-danger">Failed to load transactions.</div>';
@@ -1224,14 +1389,16 @@ $baseQueryParams = http_build_query([
 
     function filterDrawerRows() {
         const q = (document.getElementById('caDrawerSearch').value || '').toLowerCase().trim();
-        if (!q) return renderDrawerRows(currentDrawerRows);
-        const filtered = currentDrawerRows.filter(r =>
-            (r.party_name || '').toLowerCase().includes(q) ||
-            (r.reference_no || '').toLowerCase().includes(q) ||
-            (r.category_label || '').toLowerCase().includes(q) ||
-            (r.project_name || '').toLowerCase().includes(q)
-        );
+        const filtered = currentDrawerRows.filter(r => {
+            if (currentDrawerPurposeKey && r.category_key !== currentDrawerPurposeKey) return false;
+            if (!q) return true;
+            return (r.party_name || '').toLowerCase().includes(q) ||
+                (r.reference_no || '').toLowerCase().includes(q) ||
+                (r.category_label || '').toLowerCase().includes(q) ||
+                (r.project_name || '').toLowerCase().includes(q);
+        });
         renderDrawerRows(filtered);
+        updateDrawerFooter(filtered);
     }
 
     function renderDrawerRows(rows) {
