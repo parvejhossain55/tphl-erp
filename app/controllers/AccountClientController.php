@@ -3378,7 +3378,11 @@ public function updateTransaction()
             }
 
             // Calculate the additional payment made (only if due amount decreased AND amount field wasn't already modified and not from quick modal)
-            if (empty($_POST['from_unverified_modal']) && $oldDueAmount > 0 && $newDueAmount < $oldDueAmount && abs((float)$transactionData['amount'] - (float)($oldTransaction['amount'] ?? 0)) < 0.01) {
+            // Guard: skip auto-adding if oldDueAmount exceeded per_emi_amount (prevents corrupted due from inflating paid amount)
+            $summaryForCap = $this->clientModel->getPaymentSummaryByBookingId($bookingId);
+            $perEmiCap = (float)($summaryForCap['per_emi_amount'] ?? 0);
+            $isOldDueSane = ($perEmiCap <= 0 || $oldDueAmount <= ($perEmiCap + 1));
+            if ($isOldDueSane && empty($_POST['from_unverified_modal']) && $oldDueAmount > 0 && $newDueAmount < $oldDueAmount && abs((float)$transactionData['amount'] - (float)($oldTransaction['amount'] ?? 0)) < 0.01) {
                 $additionalPayment = $oldDueAmount - $newDueAmount;
                 error_log("Additional payment detected: " . $additionalPayment);
                 
@@ -5030,23 +5034,24 @@ public function discountStatement($bookingId = null)
 
         // ====== RESTORE PARENT DUE ON SETTLEMENT REJECTION ======
         if ($action === 'reject') {
-            $checkSettlementStmt = $this->db->prepare("SELECT settlement_type, parent_payment_id, amount FROM lead_payments WHERE id = ?");
+            $checkSettlementStmt = $this->db->prepare("SELECT booking_id, settlement_type, parent_payment_id, amount, is_trashed FROM lead_payments WHERE id = ?");
             if ($checkSettlementStmt) {
                 $checkSettlementStmt->bind_param("i", $paymentId);
                 $checkSettlementStmt->execute();
                 $settlementRow = $checkSettlementStmt->get_result()->fetch_assoc();
-                if ($settlementRow && $settlementRow['settlement_type'] === 'emi_due_settlement' && !empty($settlementRow['parent_payment_id'])) {
-                    $parentId = (int)$settlementRow['parent_payment_id'];
-                    $settlementAmount = (float)$settlementRow['amount'];
-                    $restoreParentStmt = $this->db->prepare("
-                        UPDATE lead_payments 
-                        SET due_emi_amount = due_emi_amount + ?, payment_status = 'partially_paid' 
-                        WHERE id = ?
-                    ");
-                    if ($restoreParentStmt) {
-                        $restoreParentStmt->bind_param("di", $settlementAmount, $parentId);
-                        $restoreParentStmt->execute();
+                if ($settlementRow && $settlementRow['settlement_type'] === 'emi_due_settlement' && !empty($settlementRow['parent_payment_id']) && empty($settlementRow['is_trashed'])) {
+                    $bIdForRestore = (int)$settlementRow['booking_id'];
+                    $restoreModel = $this->clientModel;
+                    $shopChk = $this->db->query("SELECT f.is_shop FROM lead_bookings lb JOIN flats f ON lb.flat_id = f.id WHERE lb.id = {$bIdForRestore} LIMIT 1");
+                    if ($shopChk && ($sRow = $shopChk->fetch_assoc()) && !empty($sRow['is_shop']) && $sRow['is_shop'] == 1) {
+                        require_once dirname(__DIR__) . '/models/AccountShopClient.php';
+                        $restoreModel = new AccountShopClient($this->db);
                     }
+                    $restoreModel->restoreParentEmiDueSafely(
+                        $bIdForRestore,
+                        (int)$settlementRow['parent_payment_id'],
+                        (float)$settlementRow['amount']
+                    );
                 }
             }
         }
