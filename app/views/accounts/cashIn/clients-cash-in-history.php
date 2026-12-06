@@ -1115,7 +1115,7 @@ window.openEditPaymentDateModal = function(target) {
                                              </div>
                                          <?php endif; ?>
                                          <?php 
-                                             $isCsv = !empty($transaction['csv_import_log_id']) || in_array($transaction['payment_type'] ?? '', ['emi', 'emi_due_settlement', 'development_charge']);
+                                             $isCsv = !empty($transaction['csv_import_log_id']);
                                          ?>
                                          <?php if ($isCsv): ?>
                                              <br><span class="badge bg-info-subtle text-info border border-info" style="font-size:10px; font-weight:600; margin-top:3px;" title="Uploaded via CSV Bulk Import">

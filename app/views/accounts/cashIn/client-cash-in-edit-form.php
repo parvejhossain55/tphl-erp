@@ -10,6 +10,10 @@ $bookingId = $transaction['booking_id'] ?? $_GET['booking_id'] ?? null;
 
 // Get EMI schedule if exists
 $emiSchedule = $emiSchedule ?? null;
+$perEmiAmount = (float)($paymentSummary['per_emi_amount'] ?? 0);
+$isSettlementRow = (($transaction['settlement_type'] ?? '') === 'emi_due_settlement' || !empty($transaction['parent_payment_id']));
+$currentPaidAmount = (float)($transaction['amount'] ?? 0);
+$initialMaxDue = ($perEmiAmount > 0 && !$isSettlementRow) ? max(0, round($perEmiAmount - $currentPaidAmount)) : 0;
 
 $allBangladeshBanks = function_exists('getBangladeshBanks') ? getBangladeshBanks() : [];
 $currentBankName    = $transaction['bank_name'] ?? '';
@@ -164,10 +168,19 @@ error_log("View - EMI Schedule: " . print_r($emiSchedule, true));
                                         <label class="form__input-title">Due Amount</label>
                                         <input type="number" name="due_emi_amount" id="dueEmiAmount" class="form-control"
                                             step="1" min="0"
-                                            value="<?= $emiSchedule['due_emi_amount'] ?? ($transaction['schedule_due_emi_amount'] ?? 0) ?>"
+                                            <?= (($transaction['payment_type'] ?? '') === 'emi') ? (($perEmiAmount > 0 && !$isSettlementRow) ? 'max="' . $initialMaxDue . '"' : ($isSettlementRow ? 'max="0" readonly' : '')) : '' ?>
+                                            value="<?= $isSettlementRow ? 0 : ($emiSchedule['due_emi_amount'] ?? ($transaction['schedule_due_emi_amount'] ?? 0)) ?>"
                                             placeholder="Enter due amount for this EMI">
 
-                                            <small class="text-muted">This amount is recorded in EMI schedule</small>
+                                            <small class="text-muted" id="dueEmiHelpText">
+                                                <?php if ($isSettlementRow): ?>
+                                                    Settlement entries cannot carry a due amount (fixed at 0).
+                                                <?php elseif ($perEmiAmount > 0): ?>
+                                                    Max allowed due: <strong>TK. <span id="maxAllowedDueText"><?= number_format($initialMaxDue, 2) ?></span></strong> (Per-EMI: TK. <?= number_format($perEmiAmount, 2) ?> &minus; Paid)
+                                                <?php else: ?>
+                                                    This amount is recorded in EMI schedule
+                                                <?php endif; ?>
+                                            </small>
                                     </div>
                                 </div>
 
@@ -539,8 +552,10 @@ document.addEventListener('DOMContentLoaded', function() {
             if (dueEmiAmountField) {
                 if (isEMI) {
                     dueEmiAmountField.setAttribute('required', 'required');
+                    updateDueEmiCap();
                 } else {
                     dueEmiAmountField.removeAttribute('required');
+                    dueEmiAmountField.removeAttribute('max');
                     dueEmiAmountField.value = ''; // Clear the value
                 }
             }
@@ -550,6 +565,25 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
     
+    const perEmiAmount = <?= json_encode($perEmiAmount) ?>;
+    const isSettlementRow = <?= json_encode($isSettlementRow) ?>;
+
+    function updateDueEmiCap() {
+        if (!dueEmiAmountField || isSettlementRow || perEmiAmount <= 0) return;
+        const paid = parseFloat(amountField?.value) || 0;
+        const maxDue = Math.max(0, Math.round(perEmiAmount - paid));
+        dueEmiAmountField.max = maxDue;
+        const maxSpan = document.getElementById('maxAllowedDueText');
+        if (maxSpan) {
+            maxSpan.textContent = maxDue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+    }
+
+    if (amountField) {
+        amountField.addEventListener('input', updateDueEmiCap);
+        amountField.addEventListener('change', updateDueEmiCap);
+    }
+
     // Listen to due amount field changes
     if (dueEmiAmountField) {
         dueEmiAmountField.addEventListener('input', function() {
@@ -670,6 +704,36 @@ document.addEventListener('DOMContentLoaded', function() {
             
             // Validation for EMI payments
             if (paymentTypeValue === 'emi') {
+                if (dueAmount < 0) {
+                    e.preventDefault();
+                    alert('Due amount cannot be negative.');
+                    dueEmiAmountField?.focus();
+                    return false;
+                }
+
+                if (isSettlementRow) {
+                    if (dueAmount > 0) {
+                        e.preventDefault();
+                        alert('EMI due settlement rows cannot have a due amount.');
+                        dueEmiAmountField?.focus();
+                        return false;
+                    }
+                    if (perEmiAmount > 0 && amount > perEmiAmount + 1) {
+                        e.preventDefault();
+                        alert('EMI due settlement amount cannot exceed the per-EMI target (TK. ' + perEmiAmount.toLocaleString() + ').');
+                        amountField?.focus();
+                        return false;
+                    }
+                } else if (perEmiAmount > 0) {
+                    const maxDue = Math.max(0, Math.round(perEmiAmount - amount));
+                    if (dueAmount > maxDue + 1) {
+                        e.preventDefault();
+                        alert('Due amount (TK. ' + dueAmount.toLocaleString() + ') cannot exceed the remaining per-EMI cap (TK. ' + maxDue.toLocaleString() + ').');
+                        dueEmiAmountField?.focus();
+                        return false;
+                    }
+                }
+
                 // Only validate due amount if payment status is 'partially_paid'
                 if (paymentStatus === 'partially_paid' && (!dueAmount || dueAmount <= 0)) {
                     e.preventDefault();
@@ -677,9 +741,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     dueEmiAmountField?.focus();
                     return false;
                 }
-                
-                // For paid status, due amount can be 0 or null
-                // No validation needed
             }
 
             // Validation for others
