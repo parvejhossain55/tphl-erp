@@ -132,7 +132,14 @@ class CentralStatementV2 extends Model
                 SELECT MAX(DATE(COALESCE(payment_at, updated_at))) AS d FROM project_other_costs WHERE status = 'paid'
             ";
         }
-        if ($this->tableExists('con_labor_requisitions')) {
+        if ($this->tableExists('con_labor_payment_logs')) {
+            $q .= "
+                UNION ALL
+                SELECT MIN(DATE(COALESCE(payment_date, created_at))) AS d FROM con_labor_payment_logs WHERE amount > 0
+                UNION ALL
+                SELECT MAX(DATE(COALESCE(payment_date, created_at))) AS d FROM con_labor_payment_logs WHERE amount > 0
+            ";
+        } elseif ($this->tableExists('con_labor_requisitions')) {
             $q .= "
                 UNION ALL
                 SELECT MIN(DATE(COALESCE(payment_date, labor_disbursed_at, updated_at))) AS d FROM con_labor_requisitions WHERE status IN ('paid', 'partially_paid', 'labor_disbursed')
@@ -543,8 +550,37 @@ class CentralStatementV2 extends Model
             }
         }
 
-        // 12. SE Labor Bills (paid / partially_paid / labor_disbursed)
-        if ($this->tableExists('con_labor_requisitions')) {
+        // 12. SE Labor Bills — prefer con_labor_payment_logs (per-installment dates, matches CentralPaymentReport 1:1)
+        if ($this->tableExists('con_labor_payment_logs') && $this->tableExists('con_labor_requisitions')) {
+            $b12 = "
+                SELECT
+                    DATE(COALESCE(cpl.payment_date, cpl.created_at)) AS txn_date,
+                    'cash_out' AS flow_type,
+                    'labor_requisition' AS category_key,
+                    'SE Labor Bills' AS category_label,
+                    COALESCE(clr.project_id, 0) AS project_id,
+                    CAST(COALESCE(p.name, 'General') AS CHAR) AS project_name,
+                    COALESCE(emp.office_branch_id, 0) AS branch_id,
+                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
+                    {$this->normalizePaymentModeSql('CAST(cpl.payment_method AS CHAR)')} AS payment_mode,
+                    CAST(cpl.amount AS DECIMAL(16,2)) AS amount,
+                    COALESCE(CAST(emp.full_name AS CHAR), CAST(clr.labor_type AS CHAR), 'SE Labor Bill') AS party_name,
+                    COALESCE(NULLIF(CAST(clr.requisition_no AS CHAR), ''), CONCAT('LAB-', clr.id)) AS reference_no,
+                    'con_labor_payment_logs' AS source_table,
+                    cpl.id AS source_id
+                FROM con_labor_payment_logs cpl
+                INNER JOIN con_labor_requisitions clr ON clr.id = cpl.requisition_id
+                LEFT JOIN projects p ON clr.project_id = p.id
+                LEFT JOIN users u ON clr.requested_by = u.id
+                LEFT JOIN employees emp ON u.employee_id = emp.id
+                LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
+                WHERE cpl.amount > 0
+                  AND DATE(COALESCE(cpl.payment_date, cpl.created_at)) BETWEEN '$s' AND '$e'
+            ";
+            if ($this->isSqlBranchValid('con_labor_payment_logs', $sql . "\n UNION ALL \n" . $b12)) {
+                $sql .= "\n UNION ALL \n" . $b12;
+            }
+        } elseif ($this->tableExists('con_labor_requisitions')) {
             $b12 = "
                 SELECT
                     DATE(COALESCE(clr.payment_date, clr.labor_disbursed_at, clr.updated_at)) AS txn_date,
