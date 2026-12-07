@@ -106,6 +106,7 @@ return [
     'ced-client-broadcast/history' => ['controller' => 'CedClientBroadcastController', 'method' => 'historyAjax'],
     'ced-client-broadcast/details' => ['controller' => 'CedClientBroadcastController', 'method' => 'campaignDetailsAjax'],
     'ced-client-broadcast/mark-manual' => ['controller' => 'CedClientBroadcastController', 'method' => 'markManualContactedAjax'],
+    'ced-client-broadcast/wa-devices' => ['controller' => 'CedClientBroadcastController', 'method' => 'waDevicesAjax'],
 
     'payment-invoice' => ['controller' => 'AccountClientController', 'method' => 'viewPaymentInvoice'],
     'payment-invoice/(\d+)' => ['controller' => 'AccountClientController', 'method' => 'viewPaymentInvoice'],
