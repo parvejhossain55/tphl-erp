@@ -46,213 +46,316 @@
     <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/responsive-custom.css?v=1.0.4">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet" />
 
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.14.0-beta3/css/bootstrap-select.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <?php if (!empty($GLOBALS['hrm_v2_glass_page'])): ?>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/hrm-v2-glass.css?v=1.1.5">
-    <script>
-        (function () {
-            try {
-                var m = localStorage.getItem('tphl_hrm_v2_glass_mode') || 'airy';
-                if (m !== 'airy' && m !== 'deep' && m !== 'dark') m = 'airy';
-                document.documentElement.setAttribute('data-v2-glass', m);
-            } catch (e) {
-                document.documentElement.setAttribute('data-v2-glass', 'airy');
-            }
-        })();
-    </script>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+        <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/hrm-v2-glass.css?v=1.1.9">
+        <script>
+            (function() {
+                try {
+                    var m = localStorage.getItem('tphl_hrm_v2_glass_mode') || 'airy';
+                    if (m !== 'airy' && m !== 'deep' && m !== 'dark') m = 'airy';
+                    document.documentElement.setAttribute('data-v2-glass', m);
+                } catch (e) {
+                    document.documentElement.setAttribute('data-v2-glass', 'airy');
+                }
+            })();
+        </script>
     <?php endif; ?>
 
 </head>
 
 <body class="body-area<?= !empty($GLOBALS['hrm_v2_glass_page']) ? ' hrm-v2-glass' : '' ?>">
-<?php if (!empty($GLOBALS['hrm_v2_glass_page'])): ?>
-<div class="v2-glass-wallpaper" aria-hidden="true"></div>
-<div class="v2-glass-veil" aria-hidden="true"></div>
-<?php endif; ?>
+    <?php if (!empty($GLOBALS['hrm_v2_glass_page'])): ?>
+        <div class="v2-glass-wallpaper" aria-hidden="true"></div>
+        <div class="v2-glass-veil" aria-hidden="true"></div>
+    <?php endif; ?>
 
-<style>
-  .wrap {
-    display:flex; flex-direction:column; align-items:center;
-    justify-content:center; min-height:280px; gap:2.5rem;
-  }
-  .scene {
-    position:relative; width:120px; height:120px;
-  }
+    <style>
+        .wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 280px;
+            gap: 2.5rem;
+        }
 
-  /* Orbit dots */
-  .orbit {
-    position:absolute; inset:0;
-    animation: spin 4s linear infinite;
-  }
-  .orbit-1 { animation: spin 3s linear infinite; }
-  .orbit-2 { animation: spin 5s linear infinite reverse; }
-  .dot {
-    position:absolute; top:0; left:50%;
-    width:8px; height:8px; border-radius:50%;
-    transform: translateX(-50%);
-    background:#006837;
-  }
-  .orbit-2 .dot { width:5px; height:5px; background:#006837; opacity:0.4; }
-  .orbit-2 .dot:nth-child(2) { top:auto; bottom:0; }
-  .orbit-1 .dot:nth-child(2) { top:auto; bottom:0; }
-  .orbit-1 .dot:nth-child(3) { top:50%; left:0; transform:translateY(-50%); }
-  .orbit-1 .dot:nth-child(4) { top:50%; left:auto; right:0; transform:translateY(-50%); }
+        .scene {
+            position: relative;
+            width: 120px;
+            height: 120px;
+        }
 
-  @keyframes spin { to { transform: rotate(360deg); } }
+        /* Orbit dots */
+        .orbit {
+            position: absolute;
+            inset: 0;
+            animation: spin 4s linear infinite;
+        }
 
-  /* House in center */
-  .house-wrap {
-    position:absolute; inset:0;
-    display:flex; align-items:center; justify-content:center;
-    animation: floatY 3s ease-in-out infinite;
-  }
-  @keyframes floatY {
-    0%,100% { transform: translateY(0px); }
-    50%      { transform: translateY(-7px); }
-  }
+        .orbit-1 {
+            animation: spin 3s linear infinite;
+        }
 
-  .house-svg path {
-    fill:none; stroke:#006837; stroke-width:3.5;
-    stroke-linejoin:miter; stroke-linecap:butt;
-  }
+        .orbit-2 {
+            animation: spin 5s linear infinite reverse;
+        }
 
-  /* Shadow beneath house */
-  #preloader .shadow {
-    width:52px; height:8px; border-radius:50%;
-    background:#006837; opacity:0.15;
-    margin:0 auto;
-    animation: shadowScale 3s ease-in-out infinite;
-  }
-  @keyframes shadowScale {
-    0%,100% { transform:scaleX(1); opacity:0.18; }
-    50%      { transform:scaleX(0.55); opacity:0.07; }
-  }
+        .dot {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            transform: translateX(-50%);
+            background: #006837;
+        }
 
-  /* Typewriter text */
-  .txt-wrap {
-    display:flex; flex-direction:column; align-items:center; gap:6px;
-  }
-  .typewriter {
-    font-size:14px; color:var(--color-text-secondary);
-    letter-spacing:0.05em; overflow:hidden;
-    border-right:2px solid #006837;
-    white-space:nowrap; width:0;
-    animation: type 2s steps(14,end) 0.3s infinite alternate,
-               blink 0.7s step-end infinite;
-  }
-  @keyframes type {
-    from { width:0; }
-    to   { width:7.5em; }
-  }
-  @keyframes blink {
-    50% { border-color:transparent; }
-  }
+        .orbit-2 .dot {
+            width: 5px;
+            height: 5px;
+            background: #006837;
+            opacity: 0.4;
+        }
 
-  /* Global mobile responsive table fix */
-  @media (max-width: 768px) {
-    .table-responsive .table th, 
-    .table-responsive .table td {
-        white-space: nowrap !important;
-    }
-  }
+        .orbit-2 .dot:nth-child(2) {
+            top: auto;
+            bottom: 0;
+        }
 
-  /* Sidebar horizontal scroll and badge fix */
-  .app-sidebar {
-      overflow: hidden !important;
-      height: 100vh !important;
-  }
-  .main-sidebar, #sidebar-scroll {
-      height: 100% !important;
-      max-height: 100vh !important;
-      position: relative !important;
-      overflow-x: hidden !important;
-      max-width: 100%;
-      margin-top: 0 !important;
-      margin-bottom: 0 !important;
-      padding-bottom: 0 !important;
-  }
-  #sidebar-scroll .simplebar-content, .main-menu-container, ul.main-menu {
-      margin-bottom: 0 !important;
-      padding-bottom: 0 !important;
-      min-height: auto !important;
-  }
-  .sidebar-right {
-      display: none !important;
-  }
-  .app-sidebar .slide {
-      max-width: 100%;
-      box-sizing: border-box;
-  }
-  .app-sidebar .sidebar__menu-item {
-      display: flex !important;
-      align-items: center;
-      padding-right: 15px !important;
-      width: 100%;
-      box-sizing: border-box;
-  }
-  .app-sidebar .sidebar__menu-label {
-      flex: 1;
-      white-space: normal !important;
-      word-break: break-word;
-      padding-right: 5px;
-  }
-  .app-sidebar .badge {
-      flex-shrink: 0;
-      position: static !important;
-      margin-left: auto;
-  }
-  .app-sidebar .slide-right {
-      flex-shrink: 0;
-      position: static !important;
-      margin-left: 5px;
-  }
-</style>
+        .orbit-1 .dot:nth-child(2) {
+            top: auto;
+            bottom: 0;
+        }
 
-<div class="preloader" id="preloader">
-<div class="wrap">
+        .orbit-1 .dot:nth-child(3) {
+            top: 50%;
+            left: 0;
+            transform: translateY(-50%);
+        }
 
-  <div class="scene">
-    <!-- outer ring of 4 dots -->
-    <div class="orbit orbit-1">
-      <div class="dot"></div>
-      <div class="dot"></div>
-      <div class="dot"></div>
-      <div class="dot"></div>
+        .orbit-1 .dot:nth-child(4) {
+            top: 50%;
+            left: auto;
+            right: 0;
+            transform: translateY(-50%);
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* House in center */
+        .house-wrap {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: floatY 3s ease-in-out infinite;
+        }
+
+        @keyframes floatY {
+
+            0%,
+            100% {
+                transform: translateY(0px);
+            }
+
+            50% {
+                transform: translateY(-7px);
+            }
+        }
+
+        .house-svg path {
+            fill: none;
+            stroke: #006837;
+            stroke-width: 3.5;
+            stroke-linejoin: miter;
+            stroke-linecap: butt;
+        }
+
+        /* Shadow beneath house */
+        #preloader .shadow {
+            width: 52px;
+            height: 8px;
+            border-radius: 50%;
+            background: #006837;
+            opacity: 0.15;
+            margin: 0 auto;
+            animation: shadowScale 3s ease-in-out infinite;
+        }
+
+        @keyframes shadowScale {
+
+            0%,
+            100% {
+                transform: scaleX(1);
+                opacity: 0.18;
+            }
+
+            50% {
+                transform: scaleX(0.55);
+                opacity: 0.07;
+            }
+        }
+
+        /* Typewriter text */
+        .txt-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .typewriter {
+            font-size: 14px;
+            color: var(--color-text-secondary);
+            letter-spacing: 0.05em;
+            overflow: hidden;
+            border-right: 2px solid #006837;
+            white-space: nowrap;
+            width: 0;
+            animation: type 2s steps(14, end) 0.3s infinite alternate,
+                blink 0.7s step-end infinite;
+        }
+
+        @keyframes type {
+            from {
+                width: 0;
+            }
+
+            to {
+                width: 7.5em;
+            }
+        }
+
+        @keyframes blink {
+            50% {
+                border-color: transparent;
+            }
+        }
+
+        /* Global mobile responsive table fix */
+        @media (max-width: 768px) {
+
+            .table-responsive .table th,
+            .table-responsive .table td {
+                white-space: nowrap !important;
+            }
+        }
+
+        /* Sidebar horizontal scroll and badge fix */
+        .app-sidebar {
+            overflow: hidden !important;
+            height: 100vh !important;
+        }
+
+        .main-sidebar,
+        #sidebar-scroll {
+            height: 100% !important;
+            max-height: 100vh !important;
+            position: relative !important;
+            overflow-x: hidden !important;
+            max-width: 100%;
+            margin-top: 0 !important;
+            margin-bottom: 0 !important;
+            padding-bottom: 0 !important;
+        }
+
+        #sidebar-scroll .simplebar-content,
+        .main-menu-container,
+        ul.main-menu {
+            margin-bottom: 0 !important;
+            padding-bottom: 0 !important;
+            min-height: auto !important;
+        }
+
+        .sidebar-right {
+            display: none !important;
+        }
+
+        .app-sidebar .slide {
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+
+        .app-sidebar .sidebar__menu-item {
+            display: flex !important;
+            align-items: center;
+            padding-right: 15px !important;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .app-sidebar .sidebar__menu-label {
+            flex: 1;
+            white-space: normal !important;
+            word-break: break-word;
+            padding-right: 5px;
+        }
+
+        .app-sidebar .badge {
+            flex-shrink: 0;
+            position: static !important;
+            margin-left: auto;
+        }
+
+        .app-sidebar .slide-right {
+            flex-shrink: 0;
+            position: static !important;
+            margin-left: 5px;
+        }
+    </style>
+
+    <div class="preloader" id="preloader">
+        <div class="wrap">
+
+            <div class="scene">
+                <!-- outer ring of 4 dots -->
+                <div class="orbit orbit-1">
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                </div>
+                <!-- inner ring of 2 dots -->
+                <div class="orbit orbit-2">
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                </div>
+
+                <!-- floating house -->
+                <div class="house-wrap">
+                    <svg class="house-svg" width="62" height="56" viewBox="0 0 100 90" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M10,85 L10,50 L50,15 L90,50 L90,85 L10,85 Z" />
+                        <path d="M50,15 L50,85" />
+                        <path d="M31,32 L31,85 M69,32 L69,85" />
+                        <path d="M31,32 L50,51 L69,32" />
+                        <path d="M10,50 L31,31 L50,50 L69,31 L90,50" />
+                        <path d="M10,70 L31,51 L50,70 L69,51 L90,70" />
+                    </svg>
+                </div>
+            </div>
+
+            <div class="shadow"></div>
+
+            <div class="txt-wrap">
+                <div class="typewriter">Loading...</div>
+            </div>
+
+        </div>
     </div>
-    <!-- inner ring of 2 dots -->
-    <div class="orbit orbit-2">
-      <div class="dot"></div>
-      <div class="dot"></div>
-    </div>
-
-    <!-- floating house -->
-    <div class="house-wrap">
-      <svg class="house-svg" width="62" height="56" viewBox="0 0 100 90" xmlns="http://www.w3.org/2000/svg">
-        <path d="M10,85 L10,50 L50,15 L90,50 L90,85 L10,85 Z"/>
-        <path d="M50,15 L50,85"/>
-        <path d="M31,32 L31,85 M69,32 L69,85"/>
-        <path d="M31,32 L50,51 L69,32"/>
-        <path d="M10,50 L31,31 L50,50 L69,31 L90,50"/>
-        <path d="M10,70 L31,51 L50,70 L69,51 L90,70"/>
-      </svg>
-    </div>
-  </div>
-
-  <div class="shadow"></div>
-
-  <div class="txt-wrap">
-    <div class="typewriter">Loading...</div>
-  </div>
-
-</div>
-</div>
 
     <!-- Preloader start -->
     <!-- Dashboard area start -->
@@ -289,34 +392,36 @@
                         <div class="app__header-action">
                             <ul>
                                 <?php if (!empty($GLOBALS['hrm_v2_glass_page'])): ?>
-                                <li class="d-flex align-items-center">
-                                    <div class="v2-glass-switcher" role="group" aria-label="Glass Theme Mode">
-                                        <button type="button" class="v2-glass-mode-btn" data-glass-btn="airy" onclick="window.hrmV2SetGlassMode('airy')" title="Airy Daylight Light Glass (Spatial V2)">
-                                            <i class="fa-solid fa-sun"></i><span>Airy Light</span>
-                                        </button>
-                                        <button type="button" class="v2-glass-mode-btn" data-glass-btn="deep" onclick="window.hrmV2SetGlassMode('deep')" title="Deep Architectural Backdrop Light Glass">
-                                            <i class="fa-solid fa-gem"></i><span>Deep Light</span>
-                                        </button>
-                                        <button type="button" class="v2-glass-mode-btn" data-glass-btn="dark" onclick="window.hrmV2SetGlassMode('dark')" title="Luminous Spatial Dark Glass">
-                                            <i class="fa-solid fa-moon"></i><span>Dark Glass</span>
-                                        </button>
-                                    </div>
-                                    <script>
-                                        window.hrmV2SetGlassMode = function (mode) {
-                                            if (mode !== 'airy' && mode !== 'deep' && mode !== 'dark') mode = 'airy';
-                                            document.documentElement.setAttribute('data-v2-glass', mode);
-                                            try { localStorage.setItem('tphl_hrm_v2_glass_mode', mode); } catch (e) {}
-                                            document.querySelectorAll('.v2-glass-mode-btn[data-glass-btn]').forEach(function (b) {
-                                                b.classList.toggle('active', b.getAttribute('data-glass-btn') === mode);
-                                            });
-                                        };
-                                        window.hrmV2SetGlassMode(document.documentElement.getAttribute('data-v2-glass') || 'airy');
-                                    </script>
-                                </li>
+                                    <li class="d-flex align-items-center">
+                                        <div class="v2-glass-switcher" role="group" aria-label="Glass Theme Mode">
+                                            <button type="button" class="v2-glass-mode-btn" data-glass-btn="airy" onclick="window.hrmV2SetGlassMode('airy')" title="Airy Daylight Light Glass (Spatial V2)">
+                                                <i class="fa-solid fa-sun"></i><span>Airy Light</span>
+                                            </button>
+                                            <button type="button" class="v2-glass-mode-btn" data-glass-btn="deep" onclick="window.hrmV2SetGlassMode('deep')" title="Deep Architectural Backdrop Light Glass">
+                                                <i class="fa-solid fa-gem"></i><span>Deep Light</span>
+                                            </button>
+                                            <button type="button" class="v2-glass-mode-btn" data-glass-btn="dark" onclick="window.hrmV2SetGlassMode('dark')" title="Luminous Spatial Dark Glass">
+                                                <i class="fa-solid fa-moon"></i><span>Dark Glass</span>
+                                            </button>
+                                        </div>
+                                        <script>
+                                            window.hrmV2SetGlassMode = function(mode) {
+                                                if (mode !== 'airy' && mode !== 'deep' && mode !== 'dark') mode = 'airy';
+                                                document.documentElement.setAttribute('data-v2-glass', mode);
+                                                try {
+                                                    localStorage.setItem('tphl_hrm_v2_glass_mode', mode);
+                                                } catch (e) {}
+                                                document.querySelectorAll('.v2-glass-mode-btn[data-glass-btn]').forEach(function(b) {
+                                                    b.classList.toggle('active', b.getAttribute('data-glass-btn') === mode);
+                                                });
+                                            };
+                                            window.hrmV2SetGlassMode(document.documentElement.getAttribute('data-v2-glass') || 'airy');
+                                        </script>
+                                    </li>
                                 <?php endif; ?>
                                 <li>
                                     <div class="nav-item p-relative">
-                                      
+
                                         <div class="lang__dropdown">
                                             <ul>
                                                 <li>
@@ -641,6 +746,13 @@
                                     ?>
                                     <li id="topbarNotificationItem" class="d-inline-block position-relative">
                                         <div class="nav-item p-relative">
+                                            <a id="topbarNotificationLink" href="<?= $GLOBALS['base_url'] ?>/notifications" title="Notifications" class="position-relative d-inline-block" style="padding: 6px 8px;">
+                                                <div class="notification__icon position-relative">
+                                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" stroke="#555555" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                                                        <path d="M13.73 21a2 2 0 0 1-3.46 0" stroke="#555555" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                                                    </svg>
+                                                    <span id="topbarNotificationBadge" class="badge bg-danger rounded-pill position-absolute" style="top: -4px; right: -6px; font-size: 10px; padding: 2px 5px; font-weight: 700; <?= $topbarUnreadNotifCount > 0 ? '' : 'display: none;' ?>"><?= $topbarUnreadNotifCount ?></span>
                                             <a id="topbarNotificationLink" href="<?= $GLOBALS['base_url'] ?>/notifications" title="Notifications" aria-label="Notifications" class="position-relative d-inline-flex align-items-center justify-content-center" style="padding: 6px 8px; text-decoration: none;">
                                                 <div class="notification__icon position-relative d-inline-flex align-items-center">
                                                     <i class="fa-regular fa-bell" style="font-size: 20px; color: #475569;"></i>
@@ -708,29 +820,29 @@
                                             </svg>
                                             Profile</a>
                                     </li>
-                                 
+
                                     <?php if (in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 5], true) || in_array((int)($_SESSION['user']['secondary_role_id'] ?? 0), [1, 3], true) || (function_exists('hasPermission') && hasPermission(['role & permission', 'User Manage', 'Add User']))): ?>
-                                    <li>
-                                        <a href="<?= $GLOBALS['base_url'] ?>/create-user"><svg width="18" height="18" viewBox="0 0 18 18"
-                                                fill="none" xmlns="http://www.w3.org/2000/svg">
-                                                <path
-                                                    d="M12.9224 9.03197C12.5765 8.86754 12.2235 8.7259 11.8644 8.60724C13.0275 7.73424 13.7812 6.34413 13.7812 4.78125C13.7812 2.14488 11.6364 0 8.99999 0C6.36359 0 4.21874 2.14488 4.21874 4.78125C4.21874 6.34585 4.97418 7.73734 6.13943 8.61016C5.07181 8.96165 4.07003 9.50858 3.19323 10.2298C1.58546 11.5522 0.4676 13.3969 0.0456193 15.4239C-0.0866386 16.059 0.0718107 16.7114 0.480256 17.2136C0.886698 17.7134 1.48938 18 2.13373 18H10.793C11.1813 18 11.4961 17.6852 11.4961 17.2969C11.4961 16.9086 11.1813 16.5938 10.793 16.5938H2.13373C1.83356 16.5938 1.65247 16.4262 1.57126 16.3264C1.43102 16.1539 1.37674 15.9295 1.42234 15.7105C2.15201 12.2056 5.24351 9.64527 8.8136 9.55892C8.87544 9.56131 8.93756 9.56251 8.99999 9.56251C9.06303 9.56251 9.12578 9.56128 9.18822 9.55885C10.2823 9.58452 11.3345 9.8342 12.3187 10.3021C12.6694 10.4687 13.0888 10.3196 13.2556 9.96885C13.4223 9.61813 13.2731 9.19868 12.9224 9.03197ZM9.17149 8.15193C9.11443 8.15091 9.05726 8.15039 8.99999 8.15039C8.94325 8.15039 8.88651 8.15095 8.82984 8.152C7.04759 8.06309 5.62499 6.58519 5.62499 4.78125C5.62499 2.92026 7.139 1.40625 8.99999 1.40625C10.861 1.40625 12.375 2.92026 12.375 4.78125C12.375 6.58474 10.9531 8.06236 9.17149 8.15193Z"
-                                                    fill="#7A7A7A" />
-                                                <path
-                                                    d="M17.2969 13.957H15.3633V12.0234C15.3633 11.6351 15.0485 11.3203 14.6602 11.3203C14.2718 11.3203 13.957 11.6351 13.957 12.0234V13.957H12.0234C11.6351 13.957 11.3203 14.2718 11.3203 14.6602C11.3203 15.0485 11.6351 15.3633 12.0234 15.3633H13.957V17.2969C13.957 17.6852 14.2718 18 14.6602 18C15.0485 18 15.3633 17.6852 15.3633 17.2969V15.3633H17.2969C17.6852 15.3633 18 15.0485 18 14.6602C18 14.2718 17.6852 13.957 17.2969 13.957Z"
-                                                    fill="#7A7A7A" />
-                                            </svg>
-                                            add acount
-                                        </a>
-                                    </li>
+                                        <li>
+                                            <a href="<?= $GLOBALS['base_url'] ?>/create-user"><svg width="18" height="18" viewBox="0 0 18 18"
+                                                    fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                    <path
+                                                        d="M12.9224 9.03197C12.5765 8.86754 12.2235 8.7259 11.8644 8.60724C13.0275 7.73424 13.7812 6.34413 13.7812 4.78125C13.7812 2.14488 11.6364 0 8.99999 0C6.36359 0 4.21874 2.14488 4.21874 4.78125C4.21874 6.34585 4.97418 7.73734 6.13943 8.61016C5.07181 8.96165 4.07003 9.50858 3.19323 10.2298C1.58546 11.5522 0.4676 13.3969 0.0456193 15.4239C-0.0866386 16.059 0.0718107 16.7114 0.480256 17.2136C0.886698 17.7134 1.48938 18 2.13373 18H10.793C11.1813 18 11.4961 17.6852 11.4961 17.2969C11.4961 16.9086 11.1813 16.5938 10.793 16.5938H2.13373C1.83356 16.5938 1.65247 16.4262 1.57126 16.3264C1.43102 16.1539 1.37674 15.9295 1.42234 15.7105C2.15201 12.2056 5.24351 9.64527 8.8136 9.55892C8.87544 9.56131 8.93756 9.56251 8.99999 9.56251C9.06303 9.56251 9.12578 9.56128 9.18822 9.55885C10.2823 9.58452 11.3345 9.8342 12.3187 10.3021C12.6694 10.4687 13.0888 10.3196 13.2556 9.96885C13.4223 9.61813 13.2731 9.19868 12.9224 9.03197ZM9.17149 8.15193C9.11443 8.15091 9.05726 8.15039 8.99999 8.15039C8.94325 8.15039 8.88651 8.15095 8.82984 8.152C7.04759 8.06309 5.62499 6.58519 5.62499 4.78125C5.62499 2.92026 7.139 1.40625 8.99999 1.40625C10.861 1.40625 12.375 2.92026 12.375 4.78125C12.375 6.58474 10.9531 8.06236 9.17149 8.15193Z"
+                                                        fill="#7A7A7A" />
+                                                    <path
+                                                        d="M17.2969 13.957H15.3633V12.0234C15.3633 11.6351 15.0485 11.3203 14.6602 11.3203C14.2718 11.3203 13.957 11.6351 13.957 12.0234V13.957H12.0234C11.6351 13.957 11.3203 14.2718 11.3203 14.6602C11.3203 15.0485 11.6351 15.3633 12.0234 15.3633H13.957V17.2969C13.957 17.6852 14.2718 18 14.6602 18C15.0485 18 15.3633 17.6852 15.3633 17.2969V15.3633H17.2969C17.6852 15.3633 18 15.0485 18 14.6602C18 14.2718 17.6852 13.957 17.2969 13.957Z"
+                                                        fill="#7A7A7A" />
+                                                </svg>
+                                                add acount
+                                            </a>
+                                        </li>
                                     <?php endif; ?>
-                                    <?php if(isset($_SESSION['user']['secondary_role_id']) && !empty($_SESSION['user']['secondary_role_id'])): ?>
-                                    <li>
-                                        <a href="<?= $GLOBALS['base_url'] ?>/switch-role">
-                                            <i class="fa-regular fa-user" style="font-size: 16px; margin-right: 8px; color: #7A7A7A;"></i>
-                                            Switch Role
-                                        </a>
-                                    </li>
+                                    <?php if (isset($_SESSION['user']['secondary_role_id']) && !empty($_SESSION['user']['secondary_role_id'])): ?>
+                                        <li>
+                                            <a href="<?= $GLOBALS['base_url'] ?>/switch-role">
+                                                <i class="fa-regular fa-user" style="font-size: 16px; margin-right: 8px; color: #7A7A7A;"></i>
+                                                Switch Role
+                                            </a>
+                                        </li>
                                     <?php endif; ?>
                                     <li>
 
