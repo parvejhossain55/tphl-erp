@@ -110,11 +110,28 @@ class Notification
             'lead_team_assigned'   => 'New Leads Assigned to Your Team',
             'lead_member_assigned' => 'New Lead Assigned to You',
             'lead_reassigned'      => 'Lead Reassigned to You',
+            'fr_submitted'         => 'Feature Requisition Pending Approval',
+            'fr_approved'          => 'Feature Requisition Approved',
+            'fr_approved_for_it'   => 'Feature Requisition Ready for IT Review & Assignment',
+            'fr_reviewed'          => 'Feature Requisition Reviewed',
+            'fr_changes_requested' => 'Changes Requested on Feature Requisition',
+            'fr_rejected'          => 'Feature Requisition Rejected',
+            'fr_reviewer_added'    => 'Added to Feature Requisition',
+            'fr_edited'            => 'Feature Requisition Updated',
+            'fr_comment'           => 'New Comment on Feature Requisition',
+            'fr_it_assigned'       => 'Assigned to Feature Requisition (IT)',
+            'fr_status_changed'    => 'Feature Requisition Status Updated',
+            'fr_uat_ready'         => 'Feature Ready for HOD UAT Sign-Off',
+            'fr_uat_signed_off'    => 'Feature UAT Signed Off & Deployed',
+            'fr_uat_gap'           => 'UAT Gap Reported on Feature Requisition',
         ];
         $actLower = strtolower($actionType);
         $isLead = (strtolower($module) === 'lead' || strpos($actLower, 'lead_') === 0);
-        $actionLabel = $actionLabels[$actLower] ?? ($isLead ? 'Lead Notification' : 'Task Notification');
-        $accentColor = ($actLower === 'task_deleted') ? '#dc2626' : '#006837';
+        $isFeatureReq = (strtolower($module) === 'feature_requisition' || strpos($actLower, 'fr_') === 0);
+        $actionLabel = $actionLabels[$actLower] ?? ($isFeatureReq ? 'Feature Requisition Update' : ($isLead ? 'Lead Notification' : 'Task Notification'));
+        $accentColor = in_array($actLower, ['task_deleted', 'fr_rejected', 'fr_changes_requested', 'fr_uat_gap'], true)
+            ? '#dc2626'
+            : ($actLower === 'fr_uat_ready' ? '#7c3aed' : '#006837');
 
         $actorName = !empty($_SESSION['user']['full_name']) ? trim((string)$_SESSION['user']['full_name']) : '';
         if ($actorName === '' && $actorId > 0) {
@@ -138,14 +155,14 @@ class Notification
             $protocol = $isHttps ? 'https://' : 'http://';
             $host = $_SERVER['HTTP_HOST'] ?? 'thepremiumhomesltd.com';
             $base = $GLOBALS['base_url'] ?? '';
-            if (!$isLead && $taskId !== null && $taskId > 0) {
+            if (!$isLead && !$isFeatureReq && $taskId !== null && $taskId > 0) {
                 $actionLink = $protocol . $host . $base . '/my-work-dashboard?task_id=' . $taskId;
             } elseif (!empty($targetUrl)) {
                 $actionLink = preg_match('#^https?://#i', $targetUrl)
                     ? $targetUrl
                     : ($protocol . $host . $base . '/' . ltrim($targetUrl, '/'));
             } else {
-                $actionLink = $protocol . $host . $base . ($isLead ? '/lead-lists' : '/notifications');
+                $actionLink = $protocol . $host . $base . ($isFeatureReq ? '/feature-requisitions' : ($isLead ? '/lead-lists' : '/notifications'));
             }
         }
 
@@ -165,15 +182,17 @@ class Notification
             return;
         }
 
-        $subject = '[TPHL ERP] ' . $actionLabel . ((!$isLead && $taskId) ? " (T-{$taskId})" : '');
+        $subject = '[TPHL ERP] ' . $actionLabel . ((!$isLead && !$isFeatureReq && $taskId) ? " (T-{$taskId})" : '');
         $safeAction = htmlspecialchars($actionLabel, ENT_QUOTES, 'UTF-8');
         $safeActor  = htmlspecialchars($actorName, ENT_QUOTES, 'UTF-8');
         $safeMsg    = htmlspecialchars($message, ENT_QUOTES, 'UTF-8');
         $timestamp  = date('d M Y, h:i A');
-        $btnLabel   = $isLead ? 'View Lead Details &rarr;' : 'View Task Details &rarr;';
-        $footerText = $isLead
-            ? 'This is an automated lead notification from TPHL ERP.'
-            : 'This is an automated task notification from TPHL ERP.';
+        $btnLabel   = $isFeatureReq ? 'View Feature Requisition &rarr;' : ($isLead ? 'View Lead Details &rarr;' : 'View Task Details &rarr;');
+        $footerText = $isFeatureReq
+            ? 'This is an automated feature requisition notification from TPHL ERP.'
+            : ($isLead
+                ? 'This is an automated lead notification from TPHL ERP.'
+                : 'This is an automated task notification from TPHL ERP.');
 
         $buttonHtml = $actionLink !== ''
             ? "<div style='text-align:center;margin:24px 0 8px;'>
