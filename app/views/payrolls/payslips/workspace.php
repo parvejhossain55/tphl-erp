@@ -1359,13 +1359,20 @@ window.executeDeleteProject = function(projId) {
         attachCalculations();
         
     
-            // Dynamic Sticky Header Calculation
+            // Dynamic Sticky Header Calculation (Glass-Theme Aware)
             setTimeout(function() {
-                var nav = document.querySelector('.header') || document.querySelector('.navbar') || document.querySelector('header') || document.getElementById('header');
-                var navHeight = nav ? nav.offsetHeight : 60;
-                
+                var isGlassPage = document.body.classList.contains('hrm-v2-glass');
+                var nav = document.querySelector('.app__header__area') || document.querySelector('.header') || document.querySelector('.navbar') || document.querySelector('header') || document.getElementById('header');
+                var navHeight = nav ? (nav.offsetHeight + (isGlassPage ? 18 : 0)) : (isGlassPage ? 88 : 60);
+
                 var style = document.createElement('style');
-                style.innerHTML = `
+                style.innerHTML = isGlassPage ? `
+                    .dataTables_scrollHead {
+                        position: sticky !important;
+                        top: ${navHeight}px !important;
+                        z-index: 15 !important;
+                    }
+                ` : `
                     .dataTables_scrollHead {
                         position: sticky !important;
                         top: ${navHeight}px !important;
