@@ -5,10 +5,42 @@ class CentralStatementV2 extends Model
     protected $db;
     private array $tableExistsCache = [];
     private array $validBranchCache = [];
+    private ?string $baseCollation = null;
 
     public function __construct($db)
     {
         $this->db = $db;
+    }
+
+    /**
+     * Detect the exact collation of core table `projects.name` so optional UNION ALL
+     * branches never fail with "Illegal mix of collations for operation 'UNION'" on live MySQL 8 / MariaDB.
+     */
+    private function getBaseCollation(): string
+    {
+        if ($this->baseCollation !== null) {
+            return $this->baseCollation;
+        }
+        $col = 'utf8mb4_unicode_ci';
+        $res = @$this->db->query("SHOW FULL COLUMNS FROM projects LIKE 'name'");
+        if ($res && ($row = $res->fetch_assoc()) && !empty($row['Collation'])) {
+            $candidate = $row['Collation'];
+            if (preg_match('/^[a-z0-9_]+$/i', $candidate)) {
+                $col = $candidate;
+            }
+        }
+        $this->baseCollation = $col;
+        return $col;
+    }
+
+    /**
+     * Wrap a string SQL expression to match the base UNION collation safely.
+     */
+    private function colExpr(string $expr): string
+    {
+        $col = $this->getBaseCollation();
+        $charset = explode('_', $col)[0] ?: 'utf8mb4';
+        return "CONVERT(($expr) USING {$charset}) COLLATE {$col}";
     }
 
     /**
@@ -550,18 +582,18 @@ class CentralStatementV2 extends Model
             $b11 = "
                 SELECT
                     DATE(COALESCE(poc.payment_at, poc.updated_at)) AS txn_date,
-                    'cash_out' AS flow_type,
-                    'project_other_cost' AS category_key,
-                    'Project Other Costs' AS category_label,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'project_other_cost'")} AS category_key,
+                    {$this->colExpr("'Project Other Costs'")} AS category_label,
                     COALESCE(poc.project_id, 0) AS project_id,
-                    CAST(COALESCE(p.name, 'General') AS CHAR) AS project_name,
+                    {$this->colExpr("COALESCE(p.name, 'General')")} AS project_name,
                     COALESCE(emp.office_branch_id, 0) AS branch_id,
-                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
-                    'cash' AS payment_mode,
-                    CAST(COALESCE(NULLIF(poc.payment_amount, 0), NULLIF(poc.approved_amount, 0), poc.request_amount) AS DECIMAL(16,2)) AS amount,
-                    COALESCE(NULLIF(CAST(poc.rcost_type AS CHAR), ''), CAST(emp.full_name AS CHAR), 'Project Other Cost') AS party_name,
-                    CONCAT('POC-', poc.id) AS reference_no,
-                    'project_other_costs' AS source_table,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr("'cash'")} AS payment_mode,
+                    CAST(COALESCE(NULLIF(poc.payment_amount, 0), NULLIF(poc.approved_amount, 0), poc.request_amount, 0) AS DECIMAL(16,2)) AS amount,
+                    {$this->colExpr("COALESCE(NULLIF(TRIM(u.full_name), ''), NULLIF(TRIM(poc.rcost_type), ''), 'Project Other Cost')")} AS party_name,
+                    {$this->colExpr("CONCAT('POC-', poc.id)")} AS reference_no,
+                    {$this->colExpr("'project_other_costs'")} AS source_table,
                     poc.id AS source_id
                 FROM project_other_costs poc
                 LEFT JOIN projects p ON poc.project_id = p.id
@@ -569,6 +601,7 @@ class CentralStatementV2 extends Model
                 LEFT JOIN employees emp ON u.employee_id = emp.id
                 LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
                 WHERE poc.status = 'paid'
+                  AND COALESCE(NULLIF(poc.payment_amount, 0), NULLIF(poc.approved_amount, 0), poc.request_amount, 0) > 0
                   AND DATE(COALESCE(poc.payment_at, poc.updated_at)) BETWEEN '$s' AND '$e'
             ";
             if ($this->isSqlBranchValid('project_other_costs', $sql . "\n UNION ALL \n" . $b11)) {
@@ -581,18 +614,18 @@ class CentralStatementV2 extends Model
             $b12 = "
                 SELECT
                     DATE(COALESCE(cpl.payment_date, cpl.created_at)) AS txn_date,
-                    'cash_out' AS flow_type,
-                    'labor_requisition' AS category_key,
-                    'SE Labor Bills' AS category_label,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'labor_requisition'")} AS category_key,
+                    {$this->colExpr("'SE Labor Bills'")} AS category_label,
                     COALESCE(clr.project_id, 0) AS project_id,
-                    CAST(COALESCE(p.name, 'General') AS CHAR) AS project_name,
+                    {$this->colExpr("COALESCE(p.name, 'General')")} AS project_name,
                     COALESCE(emp.office_branch_id, 0) AS branch_id,
-                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
-                    {$this->normalizePaymentModeSql('CAST(cpl.payment_method AS CHAR)')} AS payment_mode,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr($this->normalizePaymentModeSql('cpl.payment_method'))} AS payment_mode,
                     CAST(cpl.amount AS DECIMAL(16,2)) AS amount,
-                    COALESCE(CAST(emp.full_name AS CHAR), CAST(clr.labor_type AS CHAR), 'SE Labor Bill') AS party_name,
-                    COALESCE(NULLIF(CAST(clr.requisition_no AS CHAR), ''), CONCAT('LAB-', clr.id)) AS reference_no,
-                    'con_labor_payment_logs' AS source_table,
+                    {$this->colExpr("COALESCE(NULLIF(TRIM(u.full_name), ''), NULLIF(TRIM(emp.full_name), ''), NULLIF(TRIM(clr.labor_type), ''), 'SE Labor Bill')")} AS party_name,
+                    {$this->colExpr("CONCAT('LAB-', clr.id)")} AS reference_no,
+                    {$this->colExpr("'con_labor_payment_logs'")} AS source_table,
                     cpl.id AS source_id
                 FROM con_labor_payment_logs cpl
                 INNER JOIN con_labor_requisitions clr ON clr.id = cpl.requisition_id
@@ -610,18 +643,18 @@ class CentralStatementV2 extends Model
             $b12 = "
                 SELECT
                     DATE(COALESCE(clr.payment_date, clr.labor_disbursed_at, clr.updated_at)) AS txn_date,
-                    'cash_out' AS flow_type,
-                    'labor_requisition' AS category_key,
-                    'SE Labor Bills' AS category_label,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'labor_requisition'")} AS category_key,
+                    {$this->colExpr("'SE Labor Bills'")} AS category_label,
                     COALESCE(clr.project_id, 0) AS project_id,
-                    CAST(COALESCE(p.name, 'General') AS CHAR) AS project_name,
+                    {$this->colExpr("COALESCE(p.name, 'General')")} AS project_name,
                     COALESCE(emp.office_branch_id, 0) AS branch_id,
-                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
-                    {$this->normalizePaymentModeSql('CAST(clr.payment_method AS CHAR)')} AS payment_mode,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr($this->normalizePaymentModeSql('clr.payment_method'))} AS payment_mode,
                     CAST(COALESCE(NULLIF(clr.total_paid, 0), NULLIF(clr.paid_amount, 0), clr.approved_amount) AS DECIMAL(16,2)) AS amount,
-                    COALESCE(CAST(emp.full_name AS CHAR), CAST(clr.labor_type AS CHAR), 'SE Labor Bill') AS party_name,
-                    COALESCE(NULLIF(CAST(clr.requisition_no AS CHAR), ''), CONCAT('LAB-', clr.id)) AS reference_no,
-                    'con_labor_requisitions' AS source_table,
+                    {$this->colExpr("COALESCE(NULLIF(TRIM(u.full_name), ''), NULLIF(TRIM(emp.full_name), ''), NULLIF(TRIM(clr.labor_type), ''), 'SE Labor Bill')")} AS party_name,
+                    {$this->colExpr("CONCAT('LAB-', clr.id)")} AS reference_no,
+                    {$this->colExpr("'con_labor_requisitions'")} AS source_table,
                     clr.id AS source_id
                 FROM con_labor_requisitions clr
                 LEFT JOIN projects p ON clr.project_id = p.id
@@ -641,18 +674,18 @@ class CentralStatementV2 extends Model
             $b13 = "
                 SELECT
                     DATE(COALESCE(ads.approved_date, ads.updated_at)) AS txn_date,
-                    'cash_out' AS flow_type,
-                    'advance_salary' AS category_key,
-                    'Advance Salaries' AS category_label,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'advance_salary'")} AS category_key,
+                    {$this->colExpr("'Advance Salaries'")} AS category_label,
                     0 AS project_id,
-                    'General' AS project_name,
+                    {$this->colExpr("'General'")} AS project_name,
                     COALESCE(emp.office_branch_id, 0) AS branch_id,
-                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
-                    'bank' AS payment_mode,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr("'bank'")} AS payment_mode,
                     CAST(ads.amount AS DECIMAL(16,2)) AS amount,
-                    COALESCE(CAST(emp.full_name AS CHAR), 'Employee') AS party_name,
-                    CONCAT('ADV-', ads.id) AS reference_no,
-                    'advance_salaries' AS source_table,
+                    {$this->colExpr("COALESCE(emp.full_name, 'Employee')")} AS party_name,
+                    {$this->colExpr("CONCAT('ADV-', ads.id)")} AS reference_no,
+                    {$this->colExpr("'advance_salaries'")} AS source_table,
                     ads.id AS source_id
                 FROM advance_salaries ads
                 LEFT JOIN employees emp ON ads.employee_id = emp.id
@@ -670,18 +703,18 @@ class CentralStatementV2 extends Model
             $b14 = "
                 SELECT
                     DATE(COALESCE(pip.payment_date, pip.created_at)) AS txn_date,
-                    'cash_out' AS flow_type,
-                    'sales_incentive' AS category_key,
-                    'Sales Incentives' AS category_label,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'sales_incentive'")} AS category_key,
+                    {$this->colExpr("'Sales Incentives'")} AS category_label,
                     0 AS project_id,
-                    'General' AS project_name,
+                    {$this->colExpr("'General'")} AS project_name,
                     COALESCE(emp.office_branch_id, 0) AS branch_id,
-                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
-                    {$this->normalizePaymentModeSql('CAST(pip.payment_method AS CHAR)')} AS payment_mode,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr($this->normalizePaymentModeSql('pip.payment_method'))} AS payment_mode,
                     CAST(pip.payment_amount AS DECIMAL(16,2)) AS amount,
-                    COALESCE(CAST(u.full_name AS CHAR), CAST(emp.full_name AS CHAR), 'Sales Executive') AS party_name,
-                    COALESCE(NULLIF(CAST(pip.transaction_ref AS CHAR), ''), CONCAT('INC-', pip.id)) AS reference_no,
-                    'project_incentive_payments' AS source_table,
+                    {$this->colExpr("COALESCE(u.full_name, emp.full_name, 'Sales Executive')")} AS party_name,
+                    {$this->colExpr("COALESCE(NULLIF(pip.transaction_ref, ''), CONCAT('INC-', pip.id))")} AS reference_no,
+                    {$this->colExpr("'project_incentive_payments'")} AS source_table,
                     pip.id AS source_id
                 FROM project_incentive_payments pip
                 LEFT JOIN users u ON pip.user_id = u.id
@@ -699,18 +732,18 @@ class CentralStatementV2 extends Model
             $b15 = "
                 SELECT
                     DATE(COALESCE(crr.refunded_at, crr.updated_at, crr.created_at)) AS txn_date,
-                    'cash_out' AS flow_type,
-                    'client_refund' AS category_key,
-                    'Client Refunds' AS category_label,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'client_refund'")} AS category_key,
+                    {$this->colExpr("'Client Refunds'")} AS category_label,
                     COALESCE(NULLIF(crr.project_id, 0), NULLIF(lb.project_id, 0), 0) AS project_id,
-                    CAST(COALESCE(p.name, 'General') AS CHAR) AS project_name,
+                    {$this->colExpr("COALESCE(p.name, 'General')")} AS project_name,
                     COALESCE(emp.office_branch_id, 0) AS branch_id,
-                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
-                    {$this->normalizePaymentModeSql('CAST(crr.preferred_payment_method AS CHAR)')} AS payment_mode,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr($this->normalizePaymentModeSql('crr.preferred_payment_method'))} AS payment_mode,
                     CAST(crr.refund_amount AS DECIMAL(16,2)) AS amount,
-                    COALESCE(NULLIF(CAST(l.full_name AS CHAR), ''), NULLIF(CAST(crr.client_bank_account_name AS CHAR), ''), 'Client Refund') AS party_name,
-                    CONCAT('REF-', crr.id) AS reference_no,
-                    'client_refund_requests' AS source_table,
+                    {$this->colExpr("COALESCE(NULLIF(l.full_name, ''), NULLIF(crr.client_bank_account_name, ''), 'Client Refund')")} AS party_name,
+                    {$this->colExpr("CONCAT('REF-', crr.id)")} AS reference_no,
+                    {$this->colExpr("'client_refund_requests'")} AS source_table,
                     crr.id AS source_id
                 FROM client_refund_requests crr
                 LEFT JOIN lead_bookings lb ON crr.booking_id = lb.id
@@ -741,18 +774,18 @@ class CentralStatementV2 extends Model
             $b16 = "
                 SELECT
                     DATE(COALESCE(lbp.payment_date, lbp.created_at)) AS txn_date,
-                    'cash_out' AS flow_type,
-                    'land_bayana' AS category_key,
-                    'Land Bayana Payments' AS category_label,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'land_bayana'")} AS category_key,
+                    {$this->colExpr("'Land Bayana Payments'")} AS category_label,
                     COALESCE(la.project_id, 0) AS project_id,
-                    CAST(COALESCE(p.name, 'General') AS CHAR) AS project_name,
+                    {$this->colExpr("COALESCE(p.name, 'General')")} AS project_name,
                     COALESCE(emp.office_branch_id, 0) AS branch_id,
-                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
-                    {$this->normalizePaymentModeSql('CAST(lbp.payment_method AS CHAR)')} AS payment_mode,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr($this->normalizePaymentModeSql('lbp.payment_method'))} AS payment_mode,
                     CAST(lbp.payment_amount AS DECIMAL(16,2)) AS amount,
-                    COALESCE(NULLIF(CAST(p.name AS CHAR), ''), 'Land Bayana') AS party_name,
-                    COALESCE(NULLIF(TRIM(SUBSTRING_INDEX(CAST(lbp.transaction_no AS CHAR), '\n', 1)), ''), CONCAT('BAYANA-', lbp.id)) AS reference_no,
-                    'land_bayana_payments' AS source_table,
+                    {$this->colExpr("COALESCE(NULLIF(p.name, ''), 'Land Bayana')")} AS party_name,
+                    {$this->colExpr("COALESCE(NULLIF(TRIM(SUBSTRING_INDEX(lbp.transaction_no, '\n', 1)), ''), CONCAT('BAYANA-', lbp.id))")} AS reference_no,
+                    {$this->colExpr("'land_bayana_payments'")} AS source_table,
                     lbp.id AS source_id
                 FROM land_bayana_payments lbp
                 LEFT JOIN land_acquisitions la ON lbp.land_acquisition_id = la.id
@@ -773,18 +806,18 @@ class CentralStatementV2 extends Model
             $b17 = "
                 SELECT
                     DATE(COALESCE(opo.order_date, opo.updated_at, opo.created_at)) AS txn_date,
-                    'cash_out' AS flow_type,
-                    'office_procurement_assets' AS category_key,
-                    'Procurement & Assets' AS category_label,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'office_procurement_assets'")} AS category_key,
+                    {$this->colExpr("'Procurement & Assets'")} AS category_label,
                     0 AS project_id,
-                    'General' AS project_name,
+                    {$this->colExpr("'General'")} AS project_name,
                     COALESCE(emp.office_branch_id, 0) AS branch_id,
-                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
-                    'bank' AS payment_mode,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr("'bank'")} AS payment_mode,
                     CAST(opo.total_amount AS DECIMAL(16,2)) AS amount,
-                    COALESCE(NULLIF(CAST(opo.item_name AS CHAR), ''), 'Office Procurement Order') AS party_name,
-                    COALESCE(NULLIF(CAST(opo.opo_number AS CHAR), ''), CONCAT('OPO-', opo.id)) AS reference_no,
-                    'office_procurement_orders' AS source_table,
+                    {$this->colExpr("COALESCE(NULLIF(opo.item_name, ''), 'Office Procurement Order')")} AS party_name,
+                    {$this->colExpr("COALESCE(NULLIF(opo.opo_number, ''), CONCAT('OPO-', opo.id))")} AS reference_no,
+                    {$this->colExpr("'office_procurement_orders'")} AS source_table,
                     opo.id AS source_id
                 FROM office_procurement_orders opo
                 LEFT JOIN users u ON opo.created_by = u.id
