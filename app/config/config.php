@@ -101,8 +101,8 @@ if ($current_server == 2) {
         "smtp_from_name" => "TPHL ERP Notification",
     ];
 }
-
 // Production Serve
+
 if ($current_server == 3) {
     return [
         "db_host" => "127.0.0.1",
@@ -140,8 +140,9 @@ if ($current_server == 3) {
         "smtp_secure" => "ssl",
         "smtp_port" => 465,
     ];
-
 }
 
+// live backup database import in staging 
+//1// mysql -u root -p -e "DROP DATABASE IF EXISTS erp_staging_db; CREATE DATABASE erp_staging_db CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;"
 
-
+//2// mysql -u root -p erp_staging_db < /root/final_erp_db_backup.sql

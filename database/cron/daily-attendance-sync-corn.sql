@@ -1,0 +1,97 @@
+-- ============================================================================
+-- TPHL-ERP — HRM V2 LIVE VPS DEPLOYMENT & CRON RUNBOOK
+-- Target Server Path : /var/www/html/TPHL-ERP  (Staging: /var/www/staging/TPHL-ERP)
+-- Target Database    : final_erp_db  (User: final_erp_user)
+-- Server Timezone    : +06 (Asia/Dhaka)
+--
+-- IMPORTANT:
+--   1. This file is a step-by-step deployment guide (NOT a direct SQL dump).
+--   2. NEVER push or overwrite the live `public/uploads/` directory.
+--      `public/uploads/*` is ignored in `.gitignore` and PHP automatically
+--      creates `hrm_v2_punches`, `hrm_v2_requests`, and `hrm_v2_helpdesk`
+--      subfolders on demand without touching existing live images/files.
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- STEP 1: Take a Fresh Live Database Backup (Safety First)
+-- ----------------------------------------------------------------------------
+-- mkdir -p /root/backups
+-- mysqldump -u final_erp_user -p --single-transaction final_erp_db > /root/backups/final_erp_db_before_hrm_v2_$(date +%F_%H%M).sql
+
+-- ----------------------------------------------------------------------------
+-- STEP 2: Deploy Code Only (DO NOT touch or overwrite public/uploads/)
+-- ----------------------------------------------------------------------------
+-- Push local code from c:\xampp\htdocs\TPHL-ERP and pull on VPS:
+--   cd /var/www/html/TPHL-ERP
+--   git pull origin <your-branch>
+--
+-- Ensure existing live public/uploads directory stays writable for PHP
+-- (does NOT delete or overwrite any existing live files):
+--   chown -R www-data:www-data /var/www/html/TPHL-ERP/public/uploads
+--   chmod -R 775 /var/www/html/TPHL-ERP/public/uploads
+
+-- ----------------------------------------------------------------------------
+-- STEP 3: Run the Single Consolidated Master SQL Migration (Zero Data Loss)
+-- ----------------------------------------------------------------------------
+-- This single idempotent SQL file includes:
+--   - All 21 new `hrm_*` tables & 71+ additive columns
+--   - `HR Intern` role + all 27 `HRM V2:*` permissions & role_permissions
+--   - 6-stage Help Desk columns & status normalization
+--   - `meal_records.remarks`, attachment columns, `attendances.employee_id` backfill
+--   - Fractional half-day (0.5) DECIMAL(6,2) leave columns + `tipsoi_leave_id` UNIQUE key
+--   - Standard Leave Types alignment (Sick=14, Casual=10, Duty=0, LWP=60)
+--
+-- Run on VPS:
+--   mysql -u final_erp_user -p final_erp_db < /var/www/html/TPHL-ERP/database/migrations/2026_12_06_hrm_v2_full_live_deploy.sql
+--
+-- Expected Output:
+--   HRM V2 FULL DEPLOYMENT SQL COMPLETED SUCCESSFULLY!
+
+-- ----------------------------------------------------------------------------
+-- STEP 4: One-Time Full Tipsoi Leave Balance & Leave Approval History Import
+-- ----------------------------------------------------------------------------
+-- Imports all active employees' 2026 leave balances (Allocated / Used / Left)
+-- and complete historical leave applications with 2-step approver trails (~90s):
+--
+--   /usr/bin/php /var/www/html/TPHL-ERP/database/cron/sync_tipsoi_leaves.php
+
+-- ----------------------------------------------------------------------------
+-- STEP 5: Test Nightly In-House Attendance & Meal Sync Cron (Dry Run)
+-- ----------------------------------------------------------------------------
+--   /usr/bin/php /var/www/html/TPHL-ERP/database/cron/process_daily_attendance.php --dry-run
+--
+-- Expected Output:
+--   Dry-run OK: <N> active employees would be evaluated for YYYY-MM-DD -> YYYY-MM-DD.
+
+-- ----------------------------------------------------------------------------
+-- STEP 6: Configure Live Crontab Jobs (`crontab -e`)
+-- ----------------------------------------------------------------------------
+-- Open crontab editor:
+--   crontab -e
+--
+-- Add these 2 lines at the bottom (server timezone is already +06 Asia/Dhaka):
+--
+--   # 1. HRM V2 Nightly Auto-Roster (Absent/Off/Holiday/Leave) + Attendance-to-Meal Sync (Daily 11:05 PM BD)
+--   5 23 * * * /usr/bin/php /var/www/html/TPHL-ERP/database/cron/process_daily_attendance.php >> /var/log/tphl_hrm_v2_cron.log 2>&1
+--
+--   # 2. Tipsoi Leave Balances & Approval History Auto-Sync (Every 30 mins — remove when retiring Tipsoi)
+--   */30 * * * * /usr/bin/php /var/www/html/TPHL-ERP/database/cron/sync_tipsoi_leaves.php --pages=3 >> /var/log/tphl_tipsoi_leave_sync.log 2>&1
+--
+-- Verify saved cron jobs:
+--   crontab -l
+
+-- ----------------------------------------------------------------------------
+-- STEP 7: Post-Deploy Browser Verification Checklist
+-- ----------------------------------------------------------------------------
+-- 1. /hrm-v2/masters?tab=leave_types
+--      -> Delete or Deactivate unused legacy `Medical Leave` if not needed on live.
+-- 2. /hrm-v2/self-service
+--      -> Check My Attendance Donut, Work Hours (9h/day) Donut, Today Live Card,
+--         Leave Balances (Used/Allocated/Left), and Tab 4 Leave Approval Audit Trail.
+-- 3. /hrm-v2/attendance  &  /hrm-v2/my-team-attendance
+--      -> Check Date/Department/Employee filters, Employee-Wise & Dept-Wise reports.
+-- 4. /hrm-v2/meals  &  /hrm-v2/my-meals
+--      -> Check Meal ON/OFF, Visiting Branch switch, and Active Meal Report.
+-- 5. /hrm-v2/helpdesk  &  /hrm-v2/approvals
+--      -> Check 6-stage Help Desk workflow and HR Approval Hub.
+-- ============================================================================
