@@ -2248,6 +2248,9 @@
                 <!--End HRM CATEGORY -->
                 <?php endif; ?>
 
+                <!-- Dedicated HRM V2 Menu (Role & Permission Gated) -->
+                <?php require __DIR__ . '/hrm_v2_sidebar.php'; ?>
+
                 <!-- Meal Tracker Menu (Accessible to Admin, Operation, HR roles and Enrolled Employees) -->
                 <?php
                 $mealUserRoleId = (int)($_SESSION['user']['role_id'] ?? 0);

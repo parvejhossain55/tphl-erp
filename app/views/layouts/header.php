@@ -51,10 +51,31 @@
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.14.0-beta3/css/bootstrap-select.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <?php if (!empty($GLOBALS['hrm_v2_glass_page'])): ?>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/hrm-v2-glass.css?v=1.0.7">
+    <script>
+        (function () {
+            try {
+                var m = localStorage.getItem('tphl_hrm_v2_glass_mode') || 'airy';
+                if (m !== 'airy' && m !== 'deep' && m !== 'dark') m = 'airy';
+                document.documentElement.setAttribute('data-v2-glass', m);
+            } catch (e) {
+                document.documentElement.setAttribute('data-v2-glass', 'airy');
+            }
+        })();
+    </script>
+    <?php endif; ?>
 
 </head>
 
-<body class="body-area">
+<body class="body-area<?= !empty($GLOBALS['hrm_v2_glass_page']) ? ' hrm-v2-glass' : '' ?>">
+<?php if (!empty($GLOBALS['hrm_v2_glass_page'])): ?>
+<div class="v2-glass-wallpaper" aria-hidden="true"></div>
+<div class="v2-glass-veil" aria-hidden="true"></div>
+<?php endif; ?>
 
 <style>
   .wrap {
@@ -267,6 +288,32 @@
 
                         <div class="app__header-action">
                             <ul>
+                                <?php if (!empty($GLOBALS['hrm_v2_glass_page'])): ?>
+                                <li class="d-flex align-items-center">
+                                    <div class="v2-glass-switcher" role="group" aria-label="Glass Theme Mode">
+                                        <button type="button" class="v2-glass-mode-btn" data-glass-btn="airy" onclick="window.hrmV2SetGlassMode('airy')" title="Airy Daylight Light Glass (Spatial V2)">
+                                            <i class="fa-solid fa-sun"></i><span>Airy Light</span>
+                                        </button>
+                                        <button type="button" class="v2-glass-mode-btn" data-glass-btn="deep" onclick="window.hrmV2SetGlassMode('deep')" title="Deep Architectural Backdrop Light Glass">
+                                            <i class="fa-solid fa-gem"></i><span>Deep Light</span>
+                                        </button>
+                                        <button type="button" class="v2-glass-mode-btn" data-glass-btn="dark" onclick="window.hrmV2SetGlassMode('dark')" title="Luminous Spatial Dark Glass">
+                                            <i class="fa-solid fa-moon"></i><span>Dark Glass</span>
+                                        </button>
+                                    </div>
+                                    <script>
+                                        window.hrmV2SetGlassMode = function (mode) {
+                                            if (mode !== 'airy' && mode !== 'deep' && mode !== 'dark') mode = 'airy';
+                                            document.documentElement.setAttribute('data-v2-glass', mode);
+                                            try { localStorage.setItem('tphl_hrm_v2_glass_mode', mode); } catch (e) {}
+                                            document.querySelectorAll('.v2-glass-mode-btn[data-glass-btn]').forEach(function (b) {
+                                                b.classList.toggle('active', b.getAttribute('data-glass-btn') === mode);
+                                            });
+                                        };
+                                        window.hrmV2SetGlassMode(document.documentElement.getAttribute('data-v2-glass') || 'airy');
+                                    </script>
+                                </li>
+                                <?php endif; ?>
                                 <li>
                                     <div class="nav-item p-relative">
                                       

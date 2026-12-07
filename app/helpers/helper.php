@@ -186,7 +186,8 @@ function getRoleDashboardRoute(): string
         case 5: // Sales manager as sales team leader
             return 'sales-dashboard';
 
-        case 4: // HRM
+        case 4: // HRM / HR Head
+        case 41: // HR Executive
             return 'hrm-dashboard';
 
         case 6: // Accounts
@@ -253,6 +254,13 @@ function getRoleDashboardRoute(): string
             return 'sr-executive-dashboard';
 
         default:
+            $rName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+            if ($rName === 'hr executive' || $rName === 'hr' || $rName === 'hr head') {
+                return 'hrm-dashboard';
+            }
+            if ($rName === 'hr intern') {
+                return 'hrm-v2/hr-intern-dashboard';
+            }
             return 'employee-dashboard';
     }
 }
@@ -396,9 +404,11 @@ function checkDashboardAccess(string $route): void
 
         case 'hrm-dashboard':
             $allowed = $isManagement
-                || $hasActiveRole([4])
+                || $hasActiveRole([4, 41])
+                || $roleName === 'hr executive'
                 || (hasPermission('Hr Manage') && $roleId !== 9)
-                || hasPermission('HRM Management');
+                || hasPermission('HRM Management')
+                || hasPermission('HRM V2: HR Dashboard');
             break;
 
         case 'accounts-dashboard':

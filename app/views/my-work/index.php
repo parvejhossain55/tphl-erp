@@ -3445,7 +3445,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 // Update Browser URL state silently without page reload
                 params.delete('ajax');
-                const newUrl = `${baseUrl}/my-work-dashboard?${params.toString()}`;
+                const newUrl = `${window.location.pathname}?${params.toString()}`;
                 window.history.pushState(null, '', newUrl);
             }
         })
@@ -3524,7 +3524,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     exportBtn.href = `${baseUrl}/task-sheets-export?${data.export_query}`;
                 }
                 params.delete('ajax');
-                window.history.pushState(null, '', `${baseUrl}/my-work-dashboard?${params.toString()}`);
+                window.history.pushState(null, '', `${window.location.pathname}?${params.toString()}`);
             }
         })
         .catch(err => console.error('Previous task sheet fetch error:', err))
@@ -3857,7 +3857,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (selectedIds.length > 0) {
                 params.set('task_ids', selectedIds.join(','));
             }
-            window.location.href = `${baseUrl}/my-work-dashboard?${params.toString()}`;
+            window.location.href = `${window.location.pathname}?${params.toString()}`;
         });
     }
 
