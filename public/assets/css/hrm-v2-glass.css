@@ -357,6 +357,11 @@ body.hrm-v2-glass .app-sidebar {
     border-top-color: var(--v2-glass-border-top) !important;
     border-left-color: var(--v2-glass-border-left) !important;
     box-shadow: var(--v2-glass-shadow) !important;
+    z-index: 1040 !important;
+}
+
+body.hrm-v2-glass .app__offcanvas-overlay {
+    z-index: 1038 !important;
 }
 
 body.hrm-v2-glass .app-sidebar .main-sidebar-header {
@@ -417,31 +422,44 @@ body.hrm-v2-glass .app-sidebar .side-menu__angle {
     inset-inline-end: 12px !important;
 }
 
-body.hrm-v2-glass .app-sidebar .sidebar-menu.child1,
+/* Clean Right-Indented Submenu Hierarchy with Subtle Tree Guide Line */
+body.hrm-v2-glass .app-sidebar .sidebar-menu.child1 {
+    margin: 2px 8px 6px 22px !important;
+    padding: 2px 0 2px 6px !important;
+    width: auto !important;
+    max-width: calc(100% - 30px) !important;
+    border-inline-start: 1.5px solid var(--v2-divider) !important;
+}
+
 body.hrm-v2-glass .app-sidebar .sidebar-menu.child2,
 body.hrm-v2-glass .app-sidebar .sidebar-menu.child3 {
-    padding-left: 0 !important;
+    margin: 2px 4px 4px 14px !important;
+    padding: 2px 0 2px 6px !important;
+    width: auto !important;
+    max-width: calc(100% - 18px) !important;
+    border-inline-start: 1.5px solid var(--v2-divider) !important;
 }
 
 body.hrm-v2-glass .app-sidebar .sidebar-menu.child1 li,
 body.hrm-v2-glass .app-sidebar .sidebar-menu.child2 li,
 body.hrm-v2-glass .app-sidebar .sidebar-menu.child3 li {
-    padding-inline-start: 16px !important;
+    padding-inline-start: 0 !important;
 }
 
 body.hrm-v2-glass .app-sidebar .sidebar-menu.child1 .sidebar__menu-item,
 body.hrm-v2-glass .app-sidebar .sidebar-menu.child2 .sidebar__menu-item,
 body.hrm-v2-glass .app-sidebar .sidebar-menu.child3 .sidebar__menu-item {
-    width: calc(100% - 12px) !important;
-    max-width: calc(100% - 12px) !important;
-    margin: 2px 6px !important;
-    padding: 7px 10px 7px 14px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 2px 0 !important;
+    padding: 7px 10px 7px 22px !important;
+    font-size: 13px !important;
 }
 
 body.hrm-v2-glass .app-sidebar .sidebar-menu.child1 .sidebar__menu-item::before,
 body.hrm-v2-glass .app-sidebar .sidebar-menu.child2 .sidebar__menu-item::before,
 body.hrm-v2-glass .app-sidebar .sidebar-menu.child3 .sidebar__menu-item::before {
-    inset-inline-start: -4px !important;
+    inset-inline-start: 9px !important;
 }
 
 body.hrm-v2-glass .app-sidebar .sidebar__menu-label,
@@ -537,11 +555,22 @@ html[data-v2-glass="dark"] body.hrm-v2-glass .app-sidebar .dark-logo {
 /* Floating Glass Topbar */
 body.hrm-v2-glass .app__header__area {
     background: var(--v2-glass-nav) !important;
-    backdrop-filter: blur(18px) saturate(170%) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(170%) !important;
+    backdrop-filter: blur(24px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
     border: 1px solid var(--v2-glass-border) !important;
     border-top-color: var(--v2-glass-border-top) !important;
     box-shadow: var(--v2-glass-shadow) !important;
+    z-index: 1035 !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .app__header__area,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__header__area,
+html:not([data-v2-glass]) body.hrm-v2-glass .app__header__area {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.86) 0%, rgba(235, 246, 242, 0.78) 100%) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__header__area {
+    background: linear-gradient(135deg, rgba(10, 26, 20, 0.84) 0%, rgba(6, 18, 14, 0.78) 100%) !important;
 }
 
 html[data-v2-glass="dark"] body.hrm-v2-glass .app__header__area .header__title,
@@ -1602,7 +1631,7 @@ html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .table tbody td 
     color: #0A2018;
 }
 
-/* DataTables (Payroll Workplace & Reports) Crisp Readability on Glass */
+/* DataTables (Payroll Workplace & Reports) Crisp Frosted Glass Readability — Light, Deep & Dark */
 body.hrm-v2-glass .dataTables_wrapper .dataTables_info,
 body.hrm-v2-glass .dataTables_wrapper .dataTables_length,
 body.hrm-v2-glass .dataTables_wrapper .dataTables_filter,
@@ -1610,6 +1639,213 @@ body.hrm-v2-glass .dataTables_wrapper .dataTables_length label,
 body.hrm-v2-glass .dataTables_wrapper .dataTables_filter label {
     color: var(--v2-text-sec) !important;
     font-weight: 600 !important;
+}
+
+body.hrm-v2-glass .dataTables_wrapper .dataTables_length select,
+body.hrm-v2-glass .dataTables_wrapper .dataTables_filter input {
+    background: var(--v2-glass-input) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    color: var(--v2-text) !important;
+    border-radius: 10px !important;
+}
+
+/* Native Select Options Contrast in Dark Glass */
+html[data-v2-glass="dark"] body.hrm-v2-glass select option,
+html[data-v2-glass="dark"] body.hrm-v2-glass .form-select option {
+    background-color: #0c221b !important;
+    color: #F2FBF7 !important;
+}
+
+/* DataTables ScrollHead / ScrollBody / ScrollFoot (Payroll Workplace + All Wide Tables)
+   IMPORTANT: Keep .dataTables_scroll overflow: visible so sticky .dataTables_scrollHead
+   sticks to the viewport (not 88px down inside .dataTables_scroll)! */
+body.hrm-v2-glass .dataTables_scroll {
+    border-radius: 14px;
+    border: 1px solid var(--v2-glass-border-subtle);
+    overflow: visible !important;
+}
+
+body.hrm-v2-glass .dataTables_scrollHead {
+    border-radius: 13px 13px 0 0;
+}
+
+body.hrm-v2-glass .dataTables_scrollFoot {
+    border-radius: 0 0 13px 13px;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .dataTables_scrollHead,
+html[data-v2-glass="deep"] body.hrm-v2-glass .dataTables_scrollHead,
+html:not([data-v2-glass]) body.hrm-v2-glass .dataTables_scrollHead,
+html[data-v2-glass="airy"] body.hrm-v2-glass .dataTables_scrollHeadInner,
+html[data-v2-glass="deep"] body.hrm-v2-glass .dataTables_scrollHeadInner,
+html:not([data-v2-glass]) body.hrm-v2-glass .dataTables_scrollHeadInner,
+html[data-v2-glass="airy"] body.hrm-v2-glass .dataTables_scrollHead table,
+html[data-v2-glass="deep"] body.hrm-v2-glass .dataTables_scrollHead table,
+html:not([data-v2-glass]) body.hrm-v2-glass .dataTables_scrollHead table {
+    background: rgba(232, 245, 240, 0.96) !important;
+    backdrop-filter: blur(18px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .dataTables_scrollHead thead th,
+html[data-v2-glass="deep"] body.hrm-v2-glass .dataTables_scrollHead thead th,
+html:not([data-v2-glass]) body.hrm-v2-glass .dataTables_scrollHead thead th,
+html[data-v2-glass="airy"] body.hrm-v2-glass table.dataTable thead th,
+html[data-v2-glass="deep"] body.hrm-v2-glass table.dataTable thead th,
+html:not([data-v2-glass]) body.hrm-v2-glass table.dataTable thead th {
+    background: rgba(232, 245, 240, 0.96) !important;
+    color: #072017 !important;
+    border-bottom: 1.5px solid rgba(15, 107, 67, 0.24) !important;
+    border-right: 1px solid rgba(15, 107, 67, 0.10) !important;
+    font-weight: 700 !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass table.dataTable tbody tr,
+html[data-v2-glass="deep"] body.hrm-v2-glass table.dataTable tbody tr,
+html:not([data-v2-glass]) body.hrm-v2-glass table.dataTable tbody tr {
+    background: rgba(255, 255, 255, 0.72) !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass table.dataTable tbody tr:nth-child(even),
+html[data-v2-glass="deep"] body.hrm-v2-glass table.dataTable tbody tr:nth-child(even),
+html:not([data-v2-glass]) body.hrm-v2-glass table.dataTable tbody tr:nth-child(even) {
+    background: rgba(242, 249, 246, 0.68) !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass table.dataTable tbody tr:hover,
+html[data-v2-glass="deep"] body.hrm-v2-glass table.dataTable tbody tr:hover,
+html:not([data-v2-glass]) body.hrm-v2-glass table.dataTable tbody tr:hover {
+    background: rgba(255, 255, 255, 0.92) !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass table.dataTable tbody td,
+html[data-v2-glass="deep"] body.hrm-v2-glass table.dataTable tbody td,
+html:not([data-v2-glass]) body.hrm-v2-glass table.dataTable tbody td {
+    color: #061812 !important;
+    border-bottom: 1px solid rgba(15, 107, 67, 0.12) !important;
+    border-right: 1px solid rgba(15, 107, 67, 0.08) !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .dataTables_scrollFoot,
+html[data-v2-glass="deep"] body.hrm-v2-glass .dataTables_scrollFoot,
+html:not([data-v2-glass]) body.hrm-v2-glass .dataTables_scrollFoot,
+html[data-v2-glass="airy"] body.hrm-v2-glass table.dataTable tfoot td,
+html[data-v2-glass="deep"] body.hrm-v2-glass table.dataTable tfoot td,
+html:not([data-v2-glass]) body.hrm-v2-glass table.dataTable tfoot td {
+    background: rgba(224, 242, 235, 0.95) !important;
+    color: #061812 !important;
+    border-top: 1.5px solid rgba(15, 107, 67, 0.24) !important;
+    font-weight: 700 !important;
+}
+
+/* Dark Glass DataTables ScrollHead / Rows / Cells / Totals (ZERO White Header Slabs!) */
+html[data-v2-glass="dark"] body.hrm-v2-glass .dataTables_scrollHead,
+html[data-v2-glass="dark"] body.hrm-v2-glass .dataTables_scrollHeadInner,
+html[data-v2-glass="dark"] body.hrm-v2-glass .dataTables_scrollHead table {
+    background: rgba(10, 29, 23, 0.96) !important;
+    backdrop-filter: blur(20px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .dataTables_scrollHead thead th,
+html[data-v2-glass="dark"] body.hrm-v2-glass table.dataTable thead th {
+    background: rgba(10, 29, 23, 0.96) !important;
+    color: #E8F7F1 !important;
+    border-bottom: 1.5px solid rgba(123, 183, 179, 0.28) !important;
+    border-right: 1px solid rgba(123, 183, 179, 0.14) !important;
+    font-weight: 700 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass table.dataTable tbody tr {
+    background: rgba(9, 24, 19, 0.58) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass table.dataTable tbody tr:nth-child(even) {
+    background: rgba(14, 34, 27, 0.56) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass table.dataTable tbody tr:hover {
+    background: rgba(22, 50, 40, 0.76) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass table.dataTable tbody td {
+    color: #ECF8F2 !important;
+    border-bottom: 1px solid rgba(123, 183, 179, 0.14) !important;
+    border-right: 1px solid rgba(123, 183, 179, 0.10) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass table.dataTable tbody td .text-muted,
+html[data-v2-glass="dark"] body.hrm-v2-glass table.dataTable tbody td small {
+    color: #B4D3C7 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass table.dataTable tbody td input.form-control,
+html[data-v2-glass="dark"] body.hrm-v2-glass table.dataTable tbody td select.form-select {
+    background: rgba(4, 14, 11, 0.68) !important;
+    border: 1px solid rgba(123, 183, 179, 0.34) !important;
+    color: #FFFFFF !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .dataTables_scrollFoot,
+html[data-v2-glass="dark"] body.hrm-v2-glass .dataTables_scrollFootInner,
+html[data-v2-glass="dark"] body.hrm-v2-glass .dataTables_scrollFoot table,
+html[data-v2-glass="dark"] body.hrm-v2-glass table.dataTable tfoot td {
+    background: rgba(10, 34, 26, 0.95) !important;
+    color: #FFFFFF !important;
+    border-top: 1.5px solid rgba(46, 196, 134, 0.35) !important;
+    border-right: 1px solid rgba(123, 183, 179, 0.14) !important;
+    font-weight: 700 !important;
+}
+
+/* Payroll Workplace Notice Banner & Linked Meal Pill in Light / Dark Glass */
+html[data-v2-glass="airy"] body.hrm-v2-glass #tipsoiNoticeBanner,
+html[data-v2-glass="deep"] body.hrm-v2-glass #tipsoiNoticeBanner,
+html:not([data-v2-glass]) body.hrm-v2-glass #tipsoiNoticeBanner {
+    background: rgba(15, 118, 110, 0.12) !important;
+    border: 1px solid rgba(15, 118, 110, 0.28) !important;
+    color: #093D38 !important;
+}
+html[data-v2-glass="airy"] body.hrm-v2-glass #tipsoiNoticeBanner strong,
+html[data-v2-glass="deep"] body.hrm-v2-glass #tipsoiNoticeBanner strong,
+html:not([data-v2-glass]) body.hrm-v2-glass #tipsoiNoticeBanner strong {
+    color: #042824 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass #tipsoiNoticeBanner {
+    background: rgba(15, 118, 110, 0.24) !important;
+    border: 1px solid rgba(123, 183, 179, 0.36) !important;
+    color: #D8F5EE !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass #tipsoiNoticeBanner strong {
+    color: #FFFFFF !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass #tipsoiNoticeBanner i {
+    color: #34D399 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass [style*="background-color: #f0fdf4"] {
+    background-color: rgba(15, 107, 67, 0.26) !important;
+    border-color: rgba(46, 196, 134, 0.42) !important;
+    color: #A7F3D0 !important;
+}
+
+/* Reposition Payroll floating down-scroll circle so it NEVER overlaps Reset/Back buttons */
+body.hrm-v2-glass a[style*="top: 120px"][style*="right: 30px"] {
+    top: auto !important;
+    bottom: 78px !important;
+    right: 22px !important;
+    width: 44px !important;
+    height: 44px !important;
+    font-size: 18px !important;
+    background: var(--v2-glass-modal) !important;
+    border: 2px solid #0f6b43 !important;
+    color: #0f6b43 !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass a[style*="top: 120px"][style*="right: 30px"] {
+    border-color: #34D399 !important;
+    color: #34D399 !important;
 }
 
 body.hrm-v2-glass .dataTables_wrapper .dataTables_paginate .paginate_button {
@@ -1635,6 +1871,768 @@ body.hrm-v2-glass .bd-theme-toggler,
 body.hrm-v2-glass .theme__switcher,
 body.hrm-v2-glass .theme-mode-switcher {
     display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   SHARED V1 PLUGIN & ERP WIDGET GLASS INTEGRATION (Select2, SweetAlert2,
+   Input Groups, Breadcrumbs, Mobile Bottom-Sheet Modals)
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .breadcrumb__wrapper {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(18px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 16px !important;
+    padding: 12px 18px !important;
+    margin-bottom: 16px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+}
+
+body.hrm-v2-glass .breadcrumb__wrapper .breadcrumb__title,
+body.hrm-v2-glass .breadcrumb__wrapper .breadcrumb-item,
+body.hrm-v2-glass .breadcrumb__wrapper .breadcrumb-item a {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .input-group-text {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    color: var(--v2-text-sec) !important;
+}
+
+/* Select2 Glass Dropdowns */
+body.hrm-v2-glass .select2-container--default .select2-selection--single,
+body.hrm-v2-glass .select2-container--default .select2-selection--multiple {
+    background: var(--v2-glass-input) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    border-radius: 11px !important;
+    min-height: 38px !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .select2-container--default .select2-selection--single .select2-selection__rendered {
+    color: var(--v2-text) !important;
+    line-height: 36px !important;
+}
+
+body.hrm-v2-glass .select2-dropdown {
+    background: var(--v2-glass-modal) !important;
+    backdrop-filter: blur(22px) saturate(185%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(185%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+    overflow: hidden;
+}
+
+body.hrm-v2-glass .select2-results__option {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .select2-container--default .select2-results__option--highlighted[aria-selected] {
+    background: #0f6b43 !important;
+    color: #ffffff !important;
+}
+
+/* SweetAlert2 Glass Modal */
+body.hrm-v2-glass .swal2-popup {
+    background: var(--v2-glass-modal) !important;
+    backdrop-filter: blur(26px) saturate(185%) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(185%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-radius: 20px !important;
+    color: var(--v2-text) !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+}
+
+body.hrm-v2-glass .swal2-title,
+body.hrm-v2-glass .swal2-html-container {
+    color: var(--v2-text) !important;
+}
+
+/* Mobile Bottom-Sheet Modals (<= 767.98px) */
+@media (max-width: 767.98px) {
+    body.hrm-v2-glass .modal-dialog {
+        margin: auto 0 0 0 !important;
+        max-width: 100% !important;
+        min-height: 100%;
+        display: flex;
+        align-items: flex-end;
+    }
+    body.hrm-v2-glass .modal-content {
+        border-radius: 22px 22px 0 0 !important;
+        max-height: 90dvh;
+        overflow-y: auto;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   PHASE 2+: EXISTING V1 HR PAGES CRYSTAL GLASS ADAPTATION
+   Covers HR Dashboard, Employee Directory/Profile, My Profile, Departments,
+   Designations, Holidays, Shifts, Day Off & Letter Templates across all 3 modes
+   -------------------------------------------------------------------------- */
+
+/* Neutralize hardcoded white surfaces inside Glass pages */
+body.hrm-v2-glass .app__slide-wrapper .card.bg-white,
+body.hrm-v2-glass .app__slide-wrapper .card__wrapper.bg-white,
+body.hrm-v2-glass .app__slide-wrapper .card-header.bg-white,
+body.hrm-v2-glass .app__slide-wrapper .bg-white.rounded-4,
+body.hrm-v2-glass .app__slide-wrapper .bg-white.rounded-3,
+body.hrm-v2-glass .app__slide-wrapper .card__wrapper[style*="rgba(255,255,255"] {
+    background: var(--v2-glass-card) !important;
+    border-color: var(--v2-glass-border) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .card-header.bg-white {
+    background: var(--v2-glass-sub) !important;
+    border-bottom: 1px solid var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .btn-white,
+body.hrm-v2-glass .app__slide-wrapper .btn.bg-white,
+body.hrm-v2-glass .app__slide-wrapper .btn-light {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+/* Strict 2-Color Brand Primary Buttons (TPHL Deep Emerald) */
+body.hrm-v2-glass .app__slide-wrapper .btn-primary,
+body.hrm-v2-glass .modal-content .btn-primary {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: rgba(255, 255, 255, 0.30) !important;
+    color: #ffffff !important;
+    box-shadow: 0 6px 16px rgba(15, 107, 67, 0.26);
+}
+
+body.hrm-v2-glass .app__slide-wrapper .btn-primary:hover,
+body.hrm-v2-glass .modal-content .btn-primary:hover {
+    filter: brightness(1.06);
+    box-shadow: 0 8px 22px rgba(15, 107, 67, 0.36);
+}
+
+body.hrm-v2-glass .app__slide-wrapper .btn-outline-primary,
+body.hrm-v2-glass .modal-content .btn-outline-primary {
+    border-color: rgba(15, 107, 67, 0.55) !important;
+    color: var(--v2-emerald) !important;
+    background: var(--v2-glass-sub) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .btn-outline-primary:hover,
+body.hrm-v2-glass .app__slide-wrapper .btn-outline-primary.active,
+body.hrm-v2-glass .modal-content .btn-outline-primary:hover {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: #0f6b43 !important;
+    color: #ffffff !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .btn-outline-primary {
+    color: #6EE7B7 !important;
+    border-color: rgba(46, 196, 134, 0.55) !important;
+}
+
+body.hrm-v2-glass .bd-badge.bg-primary {
+    background-color: #0f6b43 !important;
+    color: #ffffff !important;
+}
+
+/* Dark/Light Adaptive Typography (prevents invisible .text-dark in Dark Glass) */
+body.hrm-v2-glass .app__slide-wrapper .text-dark,
+body.hrm-v2-glass .app__slide-wrapper .text-black,
+body.hrm-v2-glass .app__slide-wrapper .card__heading-title,
+body.hrm-v2-glass .app__slide-wrapper .user-name,
+body.hrm-v2-glass .app__slide-wrapper .profile-name,
+body.hrm-v2-glass .app__slide-wrapper .form__input-title label,
+body.hrm-v2-glass .modal-content .text-dark,
+body.hrm-v2-glass .modal-content .form__input-title label {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .profile-role,
+body.hrm-v2-glass .app__slide-wrapper .card__sub-title,
+body.hrm-v2-glass .app__slide-wrapper .employee-id {
+    color: var(--v2-text-sec) !important;
+}
+
+/* Employee Directory KPI Cards (.stat-kpi-card) — Strict 2-Color TPHL Theme Harmony */
+body.hrm-v2-glass .app__slide-wrapper .stat-kpi-card {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 16px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .stat-kpi-card:hover {
+    background: var(--v2-glass-card-hover) !important;
+    border-color: var(--v2-glass-border-hi) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .stat-kpi-card.is-active {
+    border: 2px solid #0f6b43 !important;
+    box-shadow: 0 0 0 3px rgba(15, 107, 67, 0.20), var(--v2-glass-shadow) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .stat-kpi-title,
+body.hrm-v2-glass .app__slide-wrapper .stat-kpi-sub {
+    color: var(--v2-text-muted) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .stat-kpi-val {
+    color: var(--v2-text) !important;
+}
+
+/* Harmonize KPI Icons & Primary Text strictly to TPHL Emerald + Sage Teal (+ Red only for Inactive/Resign) */
+body.hrm-v2-glass .stat-theme-total .stat-kpi-icon,
+body.hrm-v2-glass .stat-theme-active .stat-kpi-icon {
+    background: rgba(15, 107, 67, 0.14) !important;
+    color: #0f6b43 !important;
+    border: 1px solid rgba(15, 107, 67, 0.22);
+}
+
+body.hrm-v2-glass .stat-theme-join .stat-kpi-icon {
+    background: rgba(15, 118, 110, 0.14) !important;
+    color: #0f766e !important;
+    border: 1px solid rgba(15, 118, 110, 0.24);
+}
+
+body.hrm-v2-glass .stat-theme-inactive .stat-kpi-icon,
+body.hrm-v2-glass .stat-theme-resign .stat-kpi-icon {
+    background: rgba(220, 38, 38, 0.12) !important;
+    color: #dc2626 !important;
+    border: 1px solid rgba(220, 38, 38, 0.24);
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .stat-theme-total .stat-kpi-icon,
+html[data-v2-glass="dark"] body.hrm-v2-glass .stat-theme-active .stat-kpi-icon {
+    background: rgba(46, 196, 134, 0.18) !important;
+    color: #34D399 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .stat-theme-join .stat-kpi-icon {
+    background: rgba(123, 183, 179, 0.18) !important;
+    color: #7BB7B3 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .stat-theme-inactive .stat-kpi-icon,
+html[data-v2-glass="dark"] body.hrm-v2-glass .stat-theme-resign .stat-kpi-icon {
+    background: rgba(239, 68, 68, 0.20) !important;
+    color: #FCA5A5 !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .text-primary,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .text-primary,
+html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .text-primary {
+    color: #0f6b43 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .text-primary {
+    color: #34D399 !important;
+}
+
+/* Fix Stacking Context for Filter Bars with Search Suggestions / Dropdowns
+   (Floats ABOVE sibling cards & sticky tables, stays cleanly BELOW fixed Topbar z-1035 & Modals z-1055!) */
+body.hrm-v2-glass .app__slide-wrapper form .card__wrapper,
+body.hrm-v2-glass .app__slide-wrapper .card__wrapper:has(.dropdown-menu),
+body.hrm-v2-glass .app__slide-wrapper .card:has(.dropdown-menu),
+body.hrm-v2-glass .app__slide-wrapper .card__wrapper:focus-within,
+body.hrm-v2-glass .app__slide-wrapper .card:focus-within {
+    position: relative !important;
+    z-index: 40 !important;
+    overflow: visible !important;
+}
+
+/* Cap in-page sticky table headers below filter dropdowns (40) and fixed Topbar (1035),
+   with crisp 96%-opaque frosted surface so scrolled rows NEVER bleed through behind column titles! */
+body.hrm-v2-glass .app__slide-wrapper .sticky-top,
+body.hrm-v2-glass .app__slide-wrapper thead.sticky-top,
+body.hrm-v2-glass .app__slide-wrapper .table-responsive thead[style*="sticky"] {
+    z-index: 12 !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper thead.sticky-top th,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper thead.sticky-top th,
+html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper thead.sticky-top th,
+html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .table-responsive thead[style*="sticky"] th,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .table-responsive thead[style*="sticky"] th,
+html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .table-responsive thead[style*="sticky"] th,
+html[data-v2-glass="airy"] body.hrm-v2-glass .attendance-scrollable thead th,
+html[data-v2-glass="deep"] body.hrm-v2-glass .attendance-scrollable thead th,
+html:not([data-v2-glass]) body.hrm-v2-glass .attendance-scrollable thead th {
+    background: rgba(238, 247, 243, 0.97) !important;
+    color: #0B261C !important;
+    border-bottom: 1px solid rgba(15, 107, 67, 0.20) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper thead.sticky-top th,
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .table-responsive thead[style*="sticky"] th,
+html[data-v2-glass="dark"] body.hrm-v2-glass .attendance-scrollable thead th {
+    background: rgba(11, 28, 23, 0.97) !important;
+    color: #E2F4EC !important;
+    border-bottom: 1px solid rgba(123, 183, 179, 0.25) !important;
+}
+
+body.hrm-v2-glass #employeeGridView,
+body.hrm-v2-glass #employeeTableView {
+    position: relative;
+    z-index: 1;
+}
+
+body.hrm-v2-glass #employeeSuggestions {
+    z-index: 500 !important;
+    background: var(--v2-glass-modal) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    box-shadow: 0 16px 38px rgba(4, 24, 18, 0.22) !important;
+}
+
+/* Crisp High-Contrast Action Buttons (View / Edit / Delete / Secondary) matching TPHL Brand Theme */
+body.hrm-v2-glass .app__slide-wrapper .btn-outline-theme-border {
+    background: rgba(15, 107, 67, 0.11) !important;
+    border: 1.5px solid rgba(15, 107, 67, 0.44) !important;
+    color: #045430 !important;
+    font-weight: 700 !important;
+    border-radius: 10px !important;
+    padding: 6px 14px !important;
+    transition: all 0.18s ease !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .btn-outline-theme-border:hover {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: #0f6b43 !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(15, 107, 67, 0.28) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .btn-outline-theme-border.delete {
+    background: rgba(220, 38, 38, 0.10) !important;
+    border: 1.5px solid rgba(220, 38, 38, 0.42) !important;
+    color: #B91C1C !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .btn-outline-theme-border.delete:hover {
+    background: #dc2626 !important;
+    border-color: #dc2626 !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(220, 38, 38, 0.28) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .btn-outline-theme-border {
+    background: rgba(46, 196, 134, 0.14) !important;
+    border-color: rgba(46, 196, 134, 0.48) !important;
+    color: #6EE7B7 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .btn-outline-theme-border.delete {
+    background: rgba(239, 68, 68, 0.16) !important;
+    border-color: rgba(248, 113, 113, 0.50) !important;
+    color: #FCA5A5 !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .btn-secondary {
+    background: #0f6b43 !important;
+    border-color: #0f6b43 !important;
+    color: #ffffff !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .btn-outline-secondary {
+    background: var(--v2-glass-sub) !important;
+    border: 1.5px solid rgba(15, 107, 67, 0.34) !important;
+    color: var(--v2-text) !important;
+    font-weight: 600 !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .btn-outline-secondary:hover {
+    background: rgba(15, 107, 67, 0.14) !important;
+    border-color: #0f6b43 !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .btn-outline-danger {
+    background: rgba(220, 38, 38, 0.08) !important;
+    border: 1.5px solid rgba(220, 38, 38, 0.42) !important;
+    color: #B91C1C !important;
+    font-weight: 600 !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .btn-outline-danger:hover {
+    background: #dc2626 !important;
+    color: #ffffff !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .btn-outline-danger {
+    color: #FCA5A5 !important;
+    border-color: rgba(248, 113, 113, 0.48) !important;
+}
+
+/* Employee Card Typography & Social Circles (TPHL Brand Contrast) */
+body.hrm-v2-glass .employee__meta h4 a {
+    color: var(--v2-text) !important;
+    font-weight: 700 !important;
+}
+
+body.hrm-v2-glass .employee__meta p {
+    color: var(--v2-text-sec) !important;
+}
+
+body.hrm-v2-glass .common-social a {
+    background: rgba(15, 107, 67, 0.12) !important;
+    border: 1px solid rgba(15, 107, 67, 0.28) !important;
+    color: #0f6b43 !important;
+}
+
+body.hrm-v2-glass .common-social a:hover {
+    background: #0f6b43 !important;
+    color: #ffffff !important;
+    border-color: #0f6b43 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .common-social a {
+    background: rgba(46, 196, 134, 0.16) !important;
+    border-color: rgba(46, 196, 134, 0.34) !important;
+    color: #6EE7B7 !important;
+}
+
+/* HR Dashboard Sticky Attendance Header & Calendar / Holidays Glass */
+body.hrm-v2-glass .attendance-scrollable thead th,
+body.hrm-v2-glass .v2-att-scrollable thead th {
+    background: var(--v2-thead-bg) !important;
+    color: var(--v2-text-sec) !important;
+    box-shadow: inset 0 -1px 0 var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .cal-cell {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border-subtle) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .cal-cell.today {
+    background: #0f6b43 !important;
+    color: #ffffff !important;
+    border-color: #0f6b43 !important;
+}
+
+body.hrm-v2-glass .cal-title,
+body.hrm-v2-glass .section-title-holiday {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .cal-day-label,
+body.hrm-v2-glass .legend-item {
+    color: var(--v2-text-sec) !important;
+}
+
+body.hrm-v2-glass .holiday-item {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border-subtle) !important;
+    border-radius: 12px !important;
+    color: var(--v2-text) !important;
+}
+
+/* Dropdown Menus & Autocomplete Suggestions */
+body.hrm-v2-glass .dropdown-menu {
+    background: var(--v2-glass-modal) !important;
+    backdrop-filter: blur(22px) saturate(185%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(185%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .dropdown-menu .dropdown-item {
+    color: var(--v2-text) !important;
+    border-radius: 8px;
+}
+
+body.hrm-v2-glass .dropdown-menu .dropdown-item:hover,
+body.hrm-v2-glass .dropdown-menu .dropdown-item.active {
+    background: rgba(15, 107, 67, 0.16) !important;
+    color: var(--v2-text) !important;
+}
+
+/* Holiday Modal Employee Row Cards & Action Table Icons */
+body.hrm-v2-glass .emp-row-card {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border-subtle) !important;
+    color: var(--v2-text) !important;
+    border-radius: 10px !important;
+}
+
+body.hrm-v2-glass .emp-row-card.is-checked {
+    background: rgba(15, 107, 67, 0.16) !important;
+    border-color: #0f6b43 !important;
+}
+
+body.hrm-v2-glass .table__icon {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    border-radius: 9px !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .table__icon.edit:hover {
+    background: #0f6b43 !important;
+    color: #ffffff !important;
+    border-color: #0f6b43 !important;
+}
+
+body.hrm-v2-glass .table__icon.delete:hover {
+    background: #dc2626 !important;
+    color: #ffffff !important;
+    border-color: #dc2626 !important;
+}
+
+/* Responsive Employee Profile & Form Polish on Mobile */
+@media (max-width: 767.98px) {
+    body.hrm-v2-glass .personal-info-wrapper li {
+        flex-direction: column;
+        gap: 2px;
+    }
+    body.hrm-v2-glass .breadcrumb__wrapper {
+        padding: 10px 14px !important;
+    }
+    body.hrm-v2-glass .breadcrumb__btn .btn {
+        width: 100%;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .stat-kpi-card {
+        padding: 12px 13px !important;
+        gap: 10px !important;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .stat-kpi-val {
+        font-size: 18px !important;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   PHASES 3–5: ATTENDANCE, LEAVE, TIPSOI REPORTS, PAYROLL, MEAL TRACKER,
+   ATS RECRUITMENT, TASK/MY WORK & USER MANAGEMENT GLASS + RESPONSIVE RULES
+   -------------------------------------------------------------------------- */
+
+/* Neutralize inline pastel gradient & white card footers/headers inside Glass */
+body.hrm-v2-glass .app__slide-wrapper .card-footer.bg-white,
+body.hrm-v2-glass .app__slide-wrapper .card-footer {
+    background: var(--v2-glass-sub) !important;
+    border-top: 1px solid var(--v2-divider) !important;
+    color: var(--v2-text-sec) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .card[style*="linear-gradient"] {
+    background: var(--v2-glass-card) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+}
+
+/* Phase 3: Interactive Stats Cards (Tipsoi Attendance, Leave, Requests, Employees) */
+body.hrm-v2-glass .app__slide-wrapper .stats-card {
+    background: var(--v2-glass-card) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 16px !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .stats-card.active-filter {
+    background: var(--v2-glass-card-hover) !important;
+    border: 2px solid #0f6b43 !important;
+    box-shadow: 0 0 0 3px rgba(15, 107, 67, 0.22), var(--v2-glass-shadow) !important;
+}
+
+/* Harmonize Tipsoi/Report Icon Circles & Accent Borders to Strict TPHL Palette */
+body.hrm-v2-glass .app__slide-wrapper .border-primary {
+    border-color: #0f6b43 !important;
+}
+body.hrm-v2-glass .app__slide-wrapper .border-info {
+    border-color: #0f766e !important;
+}
+body.hrm-v2-glass .app__slide-wrapper .bg-light-primary,
+body.hrm-v2-glass .app__slide-wrapper .bg-light-success {
+    background-color: rgba(15, 107, 67, 0.14) !important;
+}
+body.hrm-v2-glass .app__slide-wrapper .bg-light-info {
+    background-color: rgba(15, 118, 110, 0.14) !important;
+}
+body.hrm-v2-glass .app__slide-wrapper .bg-light-warning {
+    background-color: rgba(217, 119, 6, 0.15) !important;
+}
+body.hrm-v2-glass .app__slide-wrapper .bg-light-danger {
+    background-color: rgba(220, 38, 38, 0.14) !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .text-primary-dark,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .text-primary-dark,
+html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .text-primary-dark,
+html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .text-success-dark,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .text-success-dark,
+html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .text-success-dark {
+    color: #046939 !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .text-info,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .text-info,
+html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .text-info,
+html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .text-info-dark,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .text-info-dark,
+html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .text-info-dark {
+    color: #0f766e !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .text-warning-dark,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .text-warning-dark,
+html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .text-warning-dark {
+    color: #b45309 !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .text-danger-dark,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .text-danger-dark,
+html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .text-danger-dark {
+    color: #c81e1e !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .text-primary-dark,
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .text-success-dark {
+    color: #34d399 !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .text-info,
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .text-info-dark {
+    color: #7bb7b3 !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .text-warning-dark {
+    color: #fbbf24 !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .text-danger-dark {
+    color: #f87171 !important;
+}
+
+/* Badges & Light Pills on Frosted Glass */
+body.hrm-v2-glass .app__slide-wrapper .badge.bg-light,
+body.hrm-v2-glass .app__slide-wrapper .badge.bg-white {
+    background: var(--v2-glass-sub) !important;
+    color: var(--v2-text) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+}
+
+/* Phase 4: Payroll Reports Tab Cards & Meal Tracker Widgets */
+body.hrm-v2-glass .app__slide-wrapper .pr-tab-card,
+body.hrm-v2-glass .app__slide-wrapper .stat-widget {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 16px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .pr-tab-card.active {
+    background: var(--v2-glass-card-hover) !important;
+    border: 1.5px solid #0f6b43 !important;
+    box-shadow: 0 0 0 2px rgba(15, 107, 67, 0.22), var(--v2-glass-shadow) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .pr-tab-card.active::after {
+    background: #0f6b43 !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .meal-badge-consumed {
+    background-color: rgba(15, 107, 67, 0.16) !important;
+    color: #045c32 !important;
+    border-color: rgba(15, 107, 67, 0.34) !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .meal-badge-consumed {
+    background-color: rgba(46, 196, 134, 0.20) !important;
+    color: #6ee7b7 !important;
+    border-color: rgba(46, 196, 134, 0.40) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .meal-badge-skipped {
+    background-color: rgba(220, 38, 38, 0.14) !important;
+    color: #b91c1c !important;
+    border-color: rgba(220, 38, 38, 0.34) !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .meal-badge-skipped {
+    background-color: rgba(239, 68, 68, 0.22) !important;
+    color: #fca5a5 !important;
+    border-color: rgba(248, 113, 113, 0.42) !important;
+}
+
+/* Phase 5: Bootstrap Pagination (ATS Tracker, Employee Lists, Logs) */
+body.hrm-v2-glass .pagination .page-link {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    color: var(--v2-text) !important;
+    border-radius: 9px !important;
+    margin: 0 2px;
+    font-weight: 600;
+}
+
+body.hrm-v2-glass .pagination .page-item.active .page-link,
+body.hrm-v2-glass .pagination .page-link:hover {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: #0f6b43 !important;
+    color: #ffffff !important;
+}
+
+body.hrm-v2-glass .pagination .page-item.disabled .page-link {
+    opacity: 0.48;
+    background: var(--v2-glass-sub) !important;
+    color: var(--v2-text-muted) !important;
+}
+
+/* Global Multi-Device Responsive Safeguards (PC 1920px, Laptop 1366x768, Tablet & Mobile) */
+@media (max-width: 991.98px) {
+    body.hrm-v2-glass .app__slide-wrapper .btn-group {
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .container-fluid.px-4 {
+        padding-left: 8px !important;
+        padding-right: 8px !important;
+    }
+}
+
+@media (max-width: 767.98px) {
+    body.hrm-v2-glass .app__slide-wrapper .pagination {
+        flex-wrap: wrap;
+        justify-content: center;
+        row-gap: 6px;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .stats-card {
+        padding: 14px !important;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .stats-card h2 {
+        font-size: 1.4rem !important;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .dataTables_wrapper .dataTables_length,
+    body.hrm-v2-glass .app__slide-wrapper .dataTables_wrapper .dataTables_filter {
+        text-align: left !important;
+        width: 100% !important;
+        margin-bottom: 8px;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .dataTables_wrapper .dataTables_filter input {
+        width: 100% !important;
+        margin-left: 0 !important;
+        margin-top: 4px;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .dataTables_wrapper .dataTables_paginate {
+        text-align: center !important;
+        margin-top: 10px;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .pr-tab-card {
+        padding: 12px 13px !important;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .card-header .d-flex,
+    body.hrm-v2-glass .app__slide-wrapper .card-footer .d-flex {
+        flex-wrap: wrap;
+    }
 }
 
 /* Print Safety */

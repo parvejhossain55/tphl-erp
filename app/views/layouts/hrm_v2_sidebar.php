@@ -3,12 +3,18 @@
  * TPHL-ERP (V1) — Dedicated "HRM V2" Sidebar Menu Partial
  * Uses V1's existing RBAC permissions (permissions + role_permissions) and layout styling.
  */
+// Temporarily hidden from sidebar menu (set to true when ready to re-enable HRM V2 menu)
+$hrmV2SidebarVisible = false;
+if (!$hrmV2SidebarVisible) {
+    return;
+}
+
 if (!function_exists('hrmV2Can')) {
     $v2Helper = dirname(__DIR__, 2) . '/helpers/hrm_v2_helper.php';
     if (file_exists($v2Helper)) {
         require_once $v2Helper;
     }
-}
+} 
 if (!function_exists('hrmV2Can')) {
     return;
 }

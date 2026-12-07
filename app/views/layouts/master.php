@@ -38,6 +38,39 @@ if (!function_exists('isMenuOpenAlways')) {
 
 if (!isset($page_title)) $page_title = "Blank";
 
+// Phase 0: Route-Based Opt-In Spatial Glassmorphism (Zero-Breakage Rollout)
+if (empty($GLOBALS['hrm_v2_glass_page'])) {
+    $glassCfgFile = dirname(__DIR__, 2) . '/config/glass_routes.php';
+    if (is_file($glassCfgFile)) {
+        $glassCfg = require $glassCfgFile;
+        $resolvedGlassRoute = trim((string) $current_route, '/');
+        if ($resolvedGlassRoute === '' && !empty($_GET['url'])) {
+            $resolvedGlassRoute = trim((string) $_GET['url'], '/');
+        }
+        if ($resolvedGlassRoute === '' && !empty($_SERVER['REQUEST_URI'])) {
+            $reqPath = (string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+            $basePath = (string) parse_url((string) ($GLOBALS['base_url'] ?? ''), PHP_URL_PATH);
+            if ($basePath !== '' && stripos($reqPath, $basePath) === 0) {
+                $reqPath = substr($reqPath, strlen($basePath));
+            }
+            $resolvedGlassRoute = trim($reqPath, '/');
+        }
+        $resolvedGlassRoute = strtolower($resolvedGlassRoute);
+        $glassExact = $glassCfg['exact'] ?? [];
+        $glassPrefixes = $glassCfg['prefixes'] ?? [];
+        if ($resolvedGlassRoute !== '' && in_array($resolvedGlassRoute, $glassExact, true)) {
+            $GLOBALS['hrm_v2_glass_page'] = true;
+        } else {
+            foreach ($glassPrefixes as $gPrefix) {
+                if ($gPrefix !== '' && strpos($resolvedGlassRoute, $gPrefix) === 0) {
+                    $GLOBALS['hrm_v2_glass_page'] = true;
+                    break;
+                }
+            }
+        }
+    }
+}
+
 require __DIR__ . "/header.php";
 
 if (!empty($show_breadcrumb) && $show_breadcrumb === true) {
