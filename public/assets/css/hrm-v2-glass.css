@@ -239,6 +239,9 @@ html[data-v2-glass="dark"] {
    -------------------------------------------------------------------------- */
 html[data-v2-glass] {
     background-color: var(--v2-canvas-bg);
+    overflow-x: hidden;
+    max-width: 100%;
+    overscroll-behavior-x: none;
 }
 
 body.hrm-v2-glass {
@@ -247,6 +250,9 @@ body.hrm-v2-glass {
     font-family: var(--v2-font-body);
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
+    overflow-x: hidden !important;
+    max-width: 100vw !important;
+    overscroll-behavior-x: none;
 }
 
 body.hrm-v2-glass .v2-glass-wallpaper,
@@ -1073,34 +1079,86 @@ body.hrm-v2-glass .modal-footer {
     }
 }
 
-/* Native-App Mobile View (<= 767.98px) */
+/* Native-App Mobile View (<= 767.98px) — Rock-Solid Zero Horizontal Shift */
 @media (max-width: 767.98px) {
+    body.hrm-v2-glass .page__full-wrapper,
+    body.hrm-v2-glass .page__body-wrapper {
+        left: 0 !important;
+        right: 0 !important;
+        inset-inline-start: 0 !important;
+        inset-inline-end: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        box-sizing: border-box !important;
+        overflow-x: clip !important;
+    }
     body.hrm-v2-glass .app__header__area {
         top: 8px !important;
-        inset-inline-start: 8px !important;
-        width: calc(100% - 16px) !important;
+        left: 10px !important;
+        right: 10px !important;
+        inset-inline-start: 10px !important;
+        width: calc(100% - 20px) !important;
+        max-width: calc(100% - 20px) !important;
         border-radius: 16px !important;
         padding: 4px 10px !important;
+        box-sizing: border-box !important;
     }
     body.hrm-v2-glass .page__body-wrapper {
-        padding: 4px 10px 36px 10px !important;
-        top: 76px !important;
+        padding: 4px 12px 36px 12px !important;
+        top: 74px !important;
+    }
+    body.hrm-v2-glass .app__slide-wrapper {
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+        overflow-x: clip !important;
+    }
+    body.hrm-v2-glass .app__slide-wrapper > .container-fluid {
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .row {
+        --bs-gutter-x: 12px !important;
+        margin-left: -6px !important;
+        margin-right: -6px !important;
+        row-gap: 12px;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .row > [class*="col"] {
+        padding-left: 6px !important;
+        padding-right: 6px !important;
     }
     body.hrm-v2-glass .app__header-inner {
         gap: 6px !important;
-        min-height: 52px !important;
+        min-height: 50px !important;
+        width: 100% !important;
     }
     body.hrm-v2-glass .app__header-left {
         min-width: 0;
         flex: 1 1 auto;
         gap: 8px !important;
     }
+    body.hrm-v2-glass .app__header-right {
+        flex-shrink: 0 !important;
+        gap: 6px !important;
+    }
+    body.hrm-v2-glass .app__header-action ul {
+        gap: 6px !important;
+        align-items: center !important;
+    }
+    /* Hide desktop-only fullscreen button & empty lang wrapper on mobile so topbar breathes cleanly */
+    body.hrm-v2-glass .app__header-action li:has(a[onclick*="toggleFullScreen"]),
+    body.hrm-v2-glass .app__header-action li:has(.lang__dropdown) {
+        display: none !important;
+    }
     body.hrm-v2-glass .app__header__area .header__title {
-        font-size: clamp(13.5px, 3.8vw, 17px) !important;
+        font-size: clamp(13.5px, 3.8vw, 16px) !important;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        max-width: 160px;
+        max-width: 135px;
         margin: 0 !important;
     }
     body.hrm-v2-glass .app__header__area .header__title img {
@@ -1613,22 +1671,170 @@ html:not([data-v2-glass]) body.hrm-v2-glass .att-bar-wrap {
     background: rgba(15, 107, 67, 0.13) !important;
 }
 
-/* Crisp Table Row Frosting on Light & Deep Glass (prevents dark photo leaves dimming table cell text) */
+/* Crisp Table Row Frosting on Light, Deep & Dark Glass
+   Overrides Bootstrap 5 --bs-table-accent-bg inset box-shadow & white td defaults globally! */
+body.hrm-v2-glass .app__slide-wrapper .card-body {
+    background: transparent !important;
+    color: var(--v2-text);
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .table > :not(caption) > * > *,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .table > :not(caption) > * > *,
+html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .table > :not(caption) > * > * {
+    box-shadow: none !important;
+    background-color: transparent !important;
+}
+
 html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .table tbody tr,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .table tbody tr,
 html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .table tbody tr {
-    background: rgba(255, 255, 255, 0.62) !important;
+    background: rgba(255, 255, 255, 0.66) !important;
     color: #061812 !important;
+}
+html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .table tbody tr:nth-child(even),
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .table tbody tr:nth-child(even),
+html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .table tbody tr:nth-child(even) {
+    background: rgba(242, 249, 246, 0.62) !important;
 }
 html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .table tbody tr:hover,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .table tbody tr:hover,
 html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .table tbody tr:hover {
-    background: rgba(255, 255, 255, 0.84) !important;
+    background: rgba(255, 255, 255, 0.88) !important;
 }
 html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .table tbody td,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .table tbody td,
 html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .table tbody td {
     color: #0A2018;
+    border-color: rgba(15, 107, 67, 0.12) !important;
+}
+
+/* Dark Glass: ALL Bootstrap Tables (.table, .table-striped, .table-hover) — ZERO White Rows! */
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .table {
+    --bs-table-bg: transparent !important;
+    --bs-table-accent-bg: transparent !important;
+    --bs-table-striped-bg: transparent !important;
+    --bs-table-hover-bg: transparent !important;
+    --bs-table-color: #ECF8F2 !important;
+    --bs-table-striped-color: #ECF8F2 !important;
+    --bs-table-hover-color: #FFFFFF !important;
+    --bs-table-border-color: rgba(123, 183, 179, 0.16) !important;
+    color: #ECF8F2 !important;
+    border-color: rgba(123, 183, 179, 0.16) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .table > :not(caption) > * > * {
+    box-shadow: none !important;
+    background-color: transparent !important;
+    border-color: rgba(123, 183, 179, 0.15) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .table thead th {
+    background: rgba(10, 29, 23, 0.96) !important;
+    color: #E8F7F1 !important;
+    border-bottom: 1.5px solid rgba(123, 183, 179, 0.28) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .table tbody tr {
+    background: rgba(9, 24, 19, 0.56) !important;
+    color: #ECF8F2 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .table tbody tr:nth-child(even) {
+    background: rgba(14, 34, 27, 0.54) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .table tbody tr:hover {
+    background: rgba(22, 50, 40, 0.76) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .table tbody td {
+    color: #ECF8F2 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .table tbody td .text-muted,
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .table tbody td small {
+    color: #B4D3C7 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .table tbody td .text-dark,
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .table tbody td strong,
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .table tbody td .fw-bold {
+    color: #FFFFFF !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .text-success-custom,
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .card-title.text-success-custom,
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .text-success {
+    color: #34D399 !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .text-success-custom,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .text-success-custom,
+html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .text-success-custom {
+    color: #046939 !important;
+}
+
+/* ApexCharts SVG Labels & Donut Center Numbers (Crisp in Light, Deep & Dark Glass!) */
+html[data-v2-glass="airy"] body.hrm-v2-glass .apexcharts-datalabel-value,
+html[data-v2-glass="deep"] body.hrm-v2-glass .apexcharts-datalabel-value,
+html:not([data-v2-glass]) body.hrm-v2-glass .apexcharts-datalabel-value {
+    fill: #061812 !important;
+    font-weight: 800 !important;
+}
+html[data-v2-glass="airy"] body.hrm-v2-glass .apexcharts-datalabel-label,
+html[data-v2-glass="deep"] body.hrm-v2-glass .apexcharts-datalabel-label,
+html:not([data-v2-glass]) body.hrm-v2-glass .apexcharts-datalabel-label {
+    fill: #28453B !important;
+    font-weight: 600 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .apexcharts-datalabel-value {
+    fill: #FFFFFF !important;
+    font-weight: 800 !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .apexcharts-datalabel-label {
+    fill: #CBE2DA !important;
+    font-weight: 600 !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .apexcharts-text,
+html[data-v2-glass="dark"] body.hrm-v2-glass .apexcharts-xaxis-label,
+html[data-v2-glass="dark"] body.hrm-v2-glass .apexcharts-yaxis-label,
+html[data-v2-glass="dark"] body.hrm-v2-glass .apexcharts-legend-text {
+    fill: #DCE8E3 !important;
+    color: #DCE8E3 !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .apexcharts-tooltip {
+    background: rgba(10, 26, 20, 0.94) !important;
+    border: 1px solid rgba(123, 183, 179, 0.30) !important;
+    color: #F2FBF7 !important;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45) !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .apexcharts-tooltip-title {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-bottom: 1px solid rgba(123, 183, 179, 0.20) !important;
+    color: #FFFFFF !important;
+}
+
+/* Birthday Banner Crisp Readability in Dark Glass */
+html[data-v2-glass="dark"] body.hrm-v2-glass .birthday-card {
+    background: rgba(15, 34, 28, 0.74) !important;
+    border: 1px solid rgba(251, 191, 36, 0.34) !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .birthday-label {
+    color: #FBBF24 !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .birthday-name {
+    color: #F2FBF7 !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .birthday-name span {
+    color: #34D399 !important;
+    font-weight: 700 !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .text-danger {
+    color: #F87171 !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .text-warning {
+    color: #FBBF24 !important;
 }
 
 /* DataTables (Payroll Workplace & Reports) Crisp Frosted Glass Readability — Light, Deep & Dark */
@@ -2585,6 +2791,41 @@ body.hrm-v2-glass .pagination .page-item.disabled .page-link {
     opacity: 0.48;
     background: var(--v2-glass-sub) !important;
     color: var(--v2-text-muted) !important;
+}
+
+/* Phase 5B: Site Manage, Requisitions, Procurement & Schedule Notice Cards in Crystal Glass */
+body.hrm-v2-glass .app__slide-wrapper .mgmt-schedule-notice-card,
+body.hrm-v2-glass .app__slide-wrapper .transport-details-box,
+body.hrm-v2-glass .modal-content .transport-details-box {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-radius: 14px !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .transport-purpose-box,
+body.hrm-v2-glass .modal-content .transport-purpose-box {
+    background: var(--v2-glass-input) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .mgmt-notice-title,
+body.hrm-v2-glass .app__slide-wrapper .pagetitle h3,
+body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb .page-title {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .mgmt-notice-subtitle,
+body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb .breadcrumb-item,
+body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb .breadcrumb-item a {
+    color: var(--v2-text-sec) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .mgmt-slot-box {
+    background: rgba(255, 255, 255, 0.06) !important;
+    border-color: rgba(123, 183, 179, 0.24) !important;
+    color: #E2F4EC !important;
 }
 
 /* Global Multi-Device Responsive Safeguards (PC 1920px, Laptop 1366x768, Tablet & Mobile) */

@@ -36,6 +36,16 @@ return [
         'team-performance-v2/member/',
         'edit-user/',
         'show-user/',
+
+        // Phase 5B: Remaining HR-Visible Global & Site Manage Parameterized Routes
+        'view-requisition/',
+        'office-procurement/order/',
+        'office-procurement/cst/',
+        'office-procurement/vendors/',
+        'asset-extra-purchases/view/',
+        'project-other-costs/review/',
+        'fund-requisitions/view/',
+        'feature-requisitions/',
     ],
     'exact' => [
         // -----------------------------------------------------------------
@@ -144,5 +154,20 @@ return [
         'create-user',
         'user-lists',
         'user-activity-log',
+
+        // -----------------------------------------------------------------
+        // Phase 5B: Remaining HR-Visible Site Manage, Requisitions & Global Menus
+        // -----------------------------------------------------------------
+        'site-settings',
+        'flat-purchase-rules',
+        'requisition-lists',
+        'create-requisition',
+        'office-procurement/orders',
+        'office-procurement/vendors',
+        'asset-extra-purchases',
+        'project-other-costs',
+        'project-other-costs/create',
+        'fund-requisitions',
+        'feature-requisitions',
     ],
 ];

@@ -113,7 +113,7 @@
                     <div class="card__icon bg-success-light text-success" style="background: rgba(25, 135, 84, 0.1); color: #198754; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;"><i class="fa-solid fa-users"></i></div>
                     <div class="card__title-wrap">
                         <h6 class="card__sub-title mb-1 text-muted fs-11">ERP Employees</h6>
-                        <h4 class="card__title text-success mb-0" id="cardErpCount" style="color: #198754 !important; font-weight: 700;"><?= $totalEmployees ?? 0 ?></h4>
+                        <h4 class="card__title text-success mb-0" id="cardErpCount" style="font-weight: 700;"><?= $totalEmployees ?? 0 ?></h4>
                     </div>
                 </div>
             </div>
@@ -126,7 +126,7 @@
                     <div class="card__icon bg-success-light text-success" style="background: rgba(25, 135, 84, 0.1); color: #198754; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;"><i class="fa-solid fa-users-line"></i></div>
                     <div class="card__title-wrap">
                         <h6 class="card__sub-title mb-1 text-muted fs-11">Tipsoi Employees</h6>
-                        <h4 class="card__title text-success mb-0" id="cardTipsoiCount" style="color: #198754 !important; font-weight: 700;">0</h4>
+                        <h4 class="card__title text-success mb-0" id="cardTipsoiCount" style="font-weight: 700;">0</h4>
                     </div>
                 </div>
             </div>
@@ -139,7 +139,7 @@
                     <div class="card__icon bg-success-light text-success" style="background: rgba(25, 135, 84, 0.1); color: #198754; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;"><i class="fa-solid fa-user-check"></i></div>
                     <div class="card__title-wrap">
                         <h6 class="card__sub-title mb-1 text-muted fs-11">Present</h6>
-                        <h4 class="card__title text-success mb-0" id="cardPresentCount" style="color: #198754 !important; font-weight: 700;">0</h4>
+                        <h4 class="card__title text-success mb-0" id="cardPresentCount" style="font-weight: 700;">0</h4>
                     </div>
                 </div>
             </div>
@@ -188,7 +188,7 @@
     <!-- DEPARTMENT WISE ATTENDANCE DONUTS CAROUSEL -->
     <div class="card custom-card shadow-xs mb-4 border-top border-4 border-success-custom">
         <div class="card-header py-3 border-bottom d-flex justify-content-between align-items-center bg-white">
-            <h5 class="card-title fw-bold mb-0 text-success-custom fs-14" style="color: #198754 !important;">DEPARTMENT WISE ATTENDANCE</h5>
+            <h5 class="card-title fw-bold mb-0 text-success-custom fs-14">DEPARTMENT WISE ATTENDANCE</h5>
             <div class="d-flex gap-2">
                 <button class="btn btn-sm btn-light border" id="scrollLeftBtn" style="border-radius: 50%; width: 32px; height: 32px; padding: 0;">
                     <i class="fa-solid fa-angle-left"></i>
@@ -220,7 +220,7 @@
         <div class="card-header py-3 border-bottom bg-white">
             <div class="row g-2 align-items-center">
                 <div class="col-md-4 col-12">
-                    <h5 class="card-title fw-bold mb-0 text-success-custom fs-14" style="color: #198754 !important;">Today's Attendance List</h5>
+                    <h5 class="card-title fw-bold mb-0 text-success-custom fs-14">Today's Attendance List</h5>
                 </div>
                 <!-- Search bar inside header for compact UI -->
                 <div class="col-md-4 col-6">
