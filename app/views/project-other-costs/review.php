@@ -219,15 +219,49 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                                         ৳ <?= number_format($request['approved_amount'], 2) ?>
                                         <div class="mt-1">
                                             <?php
+                                            $isUnder10k = ((float)($request['approved_amount'] ?? $request['request_amount']) <= 10000.01);
+                                            $mgmtById   = (int)($request['management_apporved_by_id'] ?? 0);
+                                            $qcById     = (int)($request['qc_audit_approved_id'] ?? 0);
+                                            $opHeadById = (int)($ahInfo['op_head_by'] ?? 0);
+                                            $ahById     = (int)($ahInfo['approved_by_id'] ?? $ahInfo['accounts_head_by'] ?? 0);
+                                            $mgmtNote   = trim((string)($request['management_apporved_note'] ?? ''));
+                                            $ahNote     = trim((string)($ahInfo['approval_note'] ?? ''));
+                                            $isSyncedFromAccountsHead = ($mgmtNote !== '' && (
+                                                stripos($mgmtNote, 'Approved by Accounts Head') !== false ||
+                                                ($ahNote !== '' && strcasecmp($mgmtNote, $ahNote) === 0 && !empty($ahInfo['is_accounts_head_approved']))
+                                            ));
+                                            $isQcMgmtOverride = stripos($request['qc_audit_note'] ?? '', 'Management Override') !== false;
+                                            $isDistinctMgmtUser = $mgmtById > 0
+                                                && !$isSyncedFromAccountsHead
+                                                && stripos($request['mgmt_name'] ?? '', 'accounts') === false
+                                                && ($ahById <= 0 || $mgmtById !== $ahById)
+                                                && ($qcById <= 0 || $mgmtById !== $qcById || $isQcMgmtOverride)
+                                                && ($opHeadById <= 0 || $mgmtById !== $opHeadById)
+                                                && (empty($ahInfo['op_head_name']) || strtolower(trim($request['mgmt_name'] ?? '')) !== strtolower(trim($ahInfo['op_head_name'] ?? '')));
+
                                             $approvedByText = 'N/A';
-                                            if (!empty($request['management_apporved_by_id']) && stripos($request['mgmt_name'] ?? '', 'accounts') === false) {
-                                                $approvedByText = $request['mgmt_name'];
-                                            } elseif (!empty($ahInfo['op_head_name']) && !empty($ahInfo['is_op_head_approved'])) {
-                                                $approvedByText = $ahInfo['op_head_name'] . (!empty($ahInfo['op_head_designation']) ? ' (' . $ahInfo['op_head_designation'] . ')' : '');
-                                            } elseif (!empty($request['mgmt_name'])) {
-                                                $approvedByText = $request['mgmt_name'];
-                                            } elseif (!empty($request['qc_name'])) {
-                                                $approvedByText = $request['qc_name'];
+                                            if ($isUnder10k) {
+                                                if (!empty($ahInfo['is_accounts_head_approved']) && !empty($ahInfo['approved_by_name'])) {
+                                                    $approvedByText = $ahInfo['approved_by_name'] . (!empty($ahInfo['approved_by_designation']) ? ' (' . $ahInfo['approved_by_designation'] . ')' : '');
+                                                } elseif (!empty($ahInfo['is_op_head_approved']) && !empty($ahInfo['op_head_name'])) {
+                                                    $approvedByText = $ahInfo['op_head_name'] . (!empty($ahInfo['op_head_designation']) ? ' (' . $ahInfo['op_head_designation'] . ')' : '');
+                                                } elseif ($isDistinctMgmtUser && !empty($request['mgmt_name'])) {
+                                                    $approvedByText = $request['mgmt_name'];
+                                                } elseif (!empty($request['qc_name'])) {
+                                                    $approvedByText = $request['qc_name'];
+                                                }
+                                            } else {
+                                                if ($isDistinctMgmtUser && !empty($request['mgmt_name'])) {
+                                                    $approvedByText = $request['mgmt_name'];
+                                                } elseif (!empty($ahInfo['is_accounts_head_approved']) && !empty($ahInfo['approved_by_name'])) {
+                                                    $approvedByText = $ahInfo['approved_by_name'] . (!empty($ahInfo['approved_by_designation']) ? ' (' . $ahInfo['approved_by_designation'] . ')' : '');
+                                                } elseif (!empty($ahInfo['is_op_head_approved']) && !empty($ahInfo['op_head_name'])) {
+                                                    $approvedByText = $ahInfo['op_head_name'] . (!empty($ahInfo['op_head_designation']) ? ' (' . $ahInfo['op_head_designation'] . ')' : '');
+                                                } elseif (!empty($request['mgmt_name'])) {
+                                                    $approvedByText = $request['mgmt_name'];
+                                                } elseif (!empty($request['qc_name'])) {
+                                                    $approvedByText = $request['qc_name'];
+                                                }
                                             }
                                             ?>
                                             <small class="text-muted fw-normal" style="font-size: 0.75rem;">
@@ -478,8 +512,23 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
 
                             <?php
                             $isUnder10k = ((float)($request['approved_amount'] ?? $request['request_amount']) <= 10000.01);
-                            $isDistinctMgmtUser = !empty($request['management_apporved_by_id']) 
+                            $mgmtById   = (int)($request['management_apporved_by_id'] ?? 0);
+                            $qcById     = (int)($request['qc_audit_approved_id'] ?? 0);
+                            $opHeadById = (int)($ahInfo['op_head_by'] ?? 0);
+                            $ahById     = (int)($ahInfo['approved_by_id'] ?? $ahInfo['accounts_head_by'] ?? 0);
+                            $mgmtNote   = trim((string)($request['management_apporved_note'] ?? ''));
+                            $ahNote     = trim((string)($ahInfo['approval_note'] ?? ''));
+                            $isSyncedFromAccountsHead = ($mgmtNote !== '' && (
+                                stripos($mgmtNote, 'Approved by Accounts Head') !== false ||
+                                ($ahNote !== '' && strcasecmp($mgmtNote, $ahNote) === 0 && !empty($ahInfo['is_accounts_head_approved']))
+                            ));
+                            $isQcMgmtOverride = stripos($request['qc_audit_note'] ?? '', 'Management Override') !== false;
+                            $isDistinctMgmtUser = $mgmtById > 0
+                                && !$isSyncedFromAccountsHead
                                 && stripos($request['mgmt_name'] ?? '', 'accounts') === false
+                                && ($ahById <= 0 || $mgmtById !== $ahById)
+                                && ($qcById <= 0 || $mgmtById !== $qcById || $isQcMgmtOverride)
+                                && ($opHeadById <= 0 || $mgmtById !== $opHeadById)
                                 && (empty($ahInfo['op_head_name']) || strtolower(trim($request['mgmt_name'] ?? '')) !== strtolower(trim($ahInfo['op_head_name'] ?? '')));
                             ?>
                             <?php if (!$isUnder10k || $isDistinctMgmtUser): ?>
