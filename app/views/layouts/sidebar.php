@@ -360,9 +360,23 @@
     $sidebarPendingPOCount = 0;
     $sidebarPendingPOCostsCount = 0;
     $sidebarPendingProcurementCount = 0;
+    $sidebarPendingFeatureReqCount = 0;
     if (isset($db) && isset($_SESSION['user']['id'])) {
         $sidebarUserId = (int) $_SESSION['user']['id'];
         $sidebarRoleId = (int) ($_SESSION['user']['role_id'] ?? 0);
+        try {
+            if (!class_exists('FeatureRequisition')) {
+                $frModelPath = dirname(dirname(__DIR__)) . '/models/FeatureRequisition.php';
+                if (file_exists($frModelPath)) {
+                    require_once $frModelPath;
+                }
+            }
+            if (class_exists('FeatureRequisition')) {
+                $sidebarPendingFeatureReqCount = (new FeatureRequisition($db))->getActionableBadgeCount($sidebarUserId, $_SESSION['user'] ?? null);
+            }
+        } catch (Throwable $e) {
+            $sidebarPendingFeatureReqCount = 0;
+        }
 
         try {
             // Pending Project Other Costs awaiting action
@@ -4731,6 +4745,20 @@
                                 <?= $sidebarPendingProcurementCount ?>
                             </span>
                         <?php endif; ?>
+                    </a>
+                </li>
+
+                <!-- Feature Requisitions (Company-Wide Software Feature Intake & Approval) -->
+                <li class="slide <?= isActive('feature-requisitions', $current_route) ?>">
+                    <a href="<?= $GLOBALS['base_url'] ?>/feature-requisitions"
+                        class="sidebar__menu-item <?= isActive('feature-requisitions', $current_route) ?>">
+                        <div class="side-menu__icon"><i class="fa-solid fa-lightbulb"></i></div>
+                        <span class="sidebar__menu-label">Feature Requisitions</span>
+                        <span id="frSidebarBadge" class="badge bg-danger rounded-pill ms-auto me-2"
+                            style="font-size: 10px; padding: 2px 6px; <?= (!empty($sidebarPendingFeatureReqCount) && $sidebarPendingFeatureReqCount > 0) ? '' : 'display:none;' ?>"
+                            title="Feature Requisitions Requiring Your Action">
+                            <?= (int)($sidebarPendingFeatureReqCount ?? 0) ?>
+                        </span>
                     </a>
                 </li>
 

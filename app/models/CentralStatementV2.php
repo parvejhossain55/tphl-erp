@@ -5,10 +5,42 @@ class CentralStatementV2 extends Model
     protected $db;
     private array $tableExistsCache = [];
     private array $validBranchCache = [];
+    private ?string $baseCollation = null;
 
     public function __construct($db)
     {
         $this->db = $db;
+    }
+
+    /**
+     * Detect the exact collation of core table `projects.name` so optional UNION ALL
+     * branches never fail with "Illegal mix of collations for operation 'UNION'" on live MySQL 8 / MariaDB.
+     */
+    private function getBaseCollation(): string
+    {
+        if ($this->baseCollation !== null) {
+            return $this->baseCollation;
+        }
+        $col = 'utf8mb4_unicode_ci';
+        $res = @$this->db->query("SHOW FULL COLUMNS FROM projects LIKE 'name'");
+        if ($res && ($row = $res->fetch_assoc()) && !empty($row['Collation'])) {
+            $candidate = $row['Collation'];
+            if (preg_match('/^[a-z0-9_]+$/i', $candidate)) {
+                $col = $candidate;
+            }
+        }
+        $this->baseCollation = $col;
+        return $col;
+    }
+
+    /**
+     * Wrap a string SQL expression to match the base UNION collation safely.
+     */
+    private function colExpr(string $expr): string
+    {
+        $col = $this->getBaseCollation();
+        $charset = explode('_', $col)[0] ?: 'utf8mb4';
+        return "CONVERT(($expr) USING {$charset}) COLLATE {$col}";
     }
 
     /**
@@ -132,7 +164,14 @@ class CentralStatementV2 extends Model
                 SELECT MAX(DATE(COALESCE(payment_at, updated_at))) AS d FROM project_other_costs WHERE status = 'paid'
             ";
         }
-        if ($this->tableExists('con_labor_requisitions')) {
+        if ($this->tableExists('con_labor_payment_logs')) {
+            $q .= "
+                UNION ALL
+                SELECT MIN(DATE(COALESCE(payment_date, created_at))) AS d FROM con_labor_payment_logs WHERE amount > 0
+                UNION ALL
+                SELECT MAX(DATE(COALESCE(payment_date, created_at))) AS d FROM con_labor_payment_logs WHERE amount > 0
+            ";
+        } elseif ($this->tableExists('con_labor_requisitions')) {
             $q .= "
                 UNION ALL
                 SELECT MIN(DATE(COALESCE(payment_date, labor_disbursed_at, updated_at))) AS d FROM con_labor_requisitions WHERE status IN ('paid', 'partially_paid', 'labor_disbursed')
@@ -154,6 +193,30 @@ class CentralStatementV2 extends Model
                 SELECT MIN(DATE(COALESCE(payment_date, created_at))) AS d FROM project_incentive_payments
                 UNION ALL
                 SELECT MAX(DATE(COALESCE(payment_date, created_at))) AS d FROM project_incentive_payments
+            ";
+        }
+        if ($this->tableExists('client_refund_requests')) {
+            $q .= "
+                UNION ALL
+                SELECT MIN(DATE(COALESCE(refunded_at, updated_at, created_at))) AS d FROM client_refund_requests WHERE status = 'refunded'
+                UNION ALL
+                SELECT MAX(DATE(COALESCE(refunded_at, updated_at, created_at))) AS d FROM client_refund_requests WHERE status = 'refunded'
+            ";
+        }
+        if ($this->tableExists('land_bayana_payments')) {
+            $q .= "
+                UNION ALL
+                SELECT MIN(DATE(COALESCE(payment_date, created_at))) AS d FROM land_bayana_payments WHERE payment_amount > 0
+                UNION ALL
+                SELECT MAX(DATE(COALESCE(payment_date, created_at))) AS d FROM land_bayana_payments WHERE payment_amount > 0
+            ";
+        }
+        if ($this->tableExists('office_procurement_orders')) {
+            $q .= "
+                UNION ALL
+                SELECT MIN(DATE(COALESCE(order_date, updated_at, created_at))) AS d FROM office_procurement_orders WHERE status IN ('paid', 'completed')
+                UNION ALL
+                SELECT MAX(DATE(COALESCE(order_date, updated_at, created_at))) AS d FROM office_procurement_orders WHERE status IN ('paid', 'completed')
             ";
         }
         $q .= "
@@ -196,6 +259,8 @@ class CentralStatementV2 extends Model
             'labor_requisition' => ['label' => 'SE Labor Bills', 'type' => 'cash_out'],
             'advance_salary' => ['label' => 'Advance Salaries', 'type' => 'cash_out'],
             'sales_incentive' => ['label' => 'Sales Incentives', 'type' => 'cash_out'],
+            'client_refund' => ['label' => 'Client Refunds', 'type' => 'cash_out'],
+            'land_bayana' => ['label' => 'Land Bayana Payments', 'type' => 'cash_out'],
         ];
     }
 
@@ -517,18 +582,18 @@ class CentralStatementV2 extends Model
             $b11 = "
                 SELECT
                     DATE(COALESCE(poc.payment_at, poc.updated_at)) AS txn_date,
-                    'cash_out' AS flow_type,
-                    'project_other_cost' AS category_key,
-                    'Project Other Costs' AS category_label,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'project_other_cost'")} AS category_key,
+                    {$this->colExpr("'Project Other Costs'")} AS category_label,
                     COALESCE(poc.project_id, 0) AS project_id,
-                    CAST(COALESCE(p.name, 'General') AS CHAR) AS project_name,
+                    {$this->colExpr("COALESCE(p.name, 'General')")} AS project_name,
                     COALESCE(emp.office_branch_id, 0) AS branch_id,
-                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
-                    'cash' AS payment_mode,
-                    CAST(COALESCE(NULLIF(poc.payment_amount, 0), NULLIF(poc.approved_amount, 0), poc.request_amount) AS DECIMAL(16,2)) AS amount,
-                    COALESCE(NULLIF(CAST(poc.rcost_type AS CHAR), ''), CAST(emp.full_name AS CHAR), 'Project Other Cost') AS party_name,
-                    CONCAT('POC-', poc.id) AS reference_no,
-                    'project_other_costs' AS source_table,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr("'cash'")} AS payment_mode,
+                    CAST(COALESCE(NULLIF(poc.payment_amount, 0), NULLIF(poc.approved_amount, 0), poc.request_amount, 0) AS DECIMAL(16,2)) AS amount,
+                    {$this->colExpr("COALESCE(NULLIF(TRIM(u.full_name), ''), NULLIF(TRIM(poc.rcost_type), ''), 'Project Other Cost')")} AS party_name,
+                    {$this->colExpr("CONCAT('POC-', poc.id)")} AS reference_no,
+                    {$this->colExpr("'project_other_costs'")} AS source_table,
                     poc.id AS source_id
                 FROM project_other_costs poc
                 LEFT JOIN projects p ON poc.project_id = p.id
@@ -536,6 +601,7 @@ class CentralStatementV2 extends Model
                 LEFT JOIN employees emp ON u.employee_id = emp.id
                 LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
                 WHERE poc.status = 'paid'
+                  AND COALESCE(NULLIF(poc.payment_amount, 0), NULLIF(poc.approved_amount, 0), poc.request_amount, 0) > 0
                   AND DATE(COALESCE(poc.payment_at, poc.updated_at)) BETWEEN '$s' AND '$e'
             ";
             if ($this->isSqlBranchValid('project_other_costs', $sql . "\n UNION ALL \n" . $b11)) {
@@ -543,23 +609,52 @@ class CentralStatementV2 extends Model
             }
         }
 
-        // 12. SE Labor Bills (paid / partially_paid / labor_disbursed)
-        if ($this->tableExists('con_labor_requisitions')) {
+        // 12. SE Labor Bills — prefer con_labor_payment_logs (per-installment dates, matches CentralPaymentReport 1:1)
+        if ($this->tableExists('con_labor_payment_logs') && $this->tableExists('con_labor_requisitions')) {
+            $b12 = "
+                SELECT
+                    DATE(COALESCE(cpl.payment_date, cpl.created_at)) AS txn_date,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'labor_requisition'")} AS category_key,
+                    {$this->colExpr("'SE Labor Bills'")} AS category_label,
+                    COALESCE(clr.project_id, 0) AS project_id,
+                    {$this->colExpr("COALESCE(p.name, 'General')")} AS project_name,
+                    COALESCE(emp.office_branch_id, 0) AS branch_id,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr($this->normalizePaymentModeSql('cpl.payment_method'))} AS payment_mode,
+                    CAST(cpl.amount AS DECIMAL(16,2)) AS amount,
+                    {$this->colExpr("COALESCE(NULLIF(TRIM(u.full_name), ''), NULLIF(TRIM(emp.full_name), ''), NULLIF(TRIM(clr.labor_type), ''), 'SE Labor Bill')")} AS party_name,
+                    {$this->colExpr("CONCAT('LAB-', clr.id)")} AS reference_no,
+                    {$this->colExpr("'con_labor_payment_logs'")} AS source_table,
+                    cpl.id AS source_id
+                FROM con_labor_payment_logs cpl
+                INNER JOIN con_labor_requisitions clr ON clr.id = cpl.requisition_id
+                LEFT JOIN projects p ON clr.project_id = p.id
+                LEFT JOIN users u ON clr.requested_by = u.id
+                LEFT JOIN employees emp ON u.employee_id = emp.id
+                LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
+                WHERE cpl.amount > 0
+                  AND DATE(COALESCE(cpl.payment_date, cpl.created_at)) BETWEEN '$s' AND '$e'
+            ";
+            if ($this->isSqlBranchValid('con_labor_payment_logs', $sql . "\n UNION ALL \n" . $b12)) {
+                $sql .= "\n UNION ALL \n" . $b12;
+            }
+        } elseif ($this->tableExists('con_labor_requisitions')) {
             $b12 = "
                 SELECT
                     DATE(COALESCE(clr.payment_date, clr.labor_disbursed_at, clr.updated_at)) AS txn_date,
-                    'cash_out' AS flow_type,
-                    'labor_requisition' AS category_key,
-                    'SE Labor Bills' AS category_label,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'labor_requisition'")} AS category_key,
+                    {$this->colExpr("'SE Labor Bills'")} AS category_label,
                     COALESCE(clr.project_id, 0) AS project_id,
-                    CAST(COALESCE(p.name, 'General') AS CHAR) AS project_name,
+                    {$this->colExpr("COALESCE(p.name, 'General')")} AS project_name,
                     COALESCE(emp.office_branch_id, 0) AS branch_id,
-                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
-                    {$this->normalizePaymentModeSql('CAST(clr.payment_method AS CHAR)')} AS payment_mode,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr($this->normalizePaymentModeSql('clr.payment_method'))} AS payment_mode,
                     CAST(COALESCE(NULLIF(clr.total_paid, 0), NULLIF(clr.paid_amount, 0), clr.approved_amount) AS DECIMAL(16,2)) AS amount,
-                    COALESCE(CAST(emp.full_name AS CHAR), CAST(clr.labor_type AS CHAR), 'SE Labor Bill') AS party_name,
-                    COALESCE(NULLIF(CAST(clr.requisition_no AS CHAR), ''), CONCAT('LAB-', clr.id)) AS reference_no,
-                    'con_labor_requisitions' AS source_table,
+                    {$this->colExpr("COALESCE(NULLIF(TRIM(u.full_name), ''), NULLIF(TRIM(emp.full_name), ''), NULLIF(TRIM(clr.labor_type), ''), 'SE Labor Bill')")} AS party_name,
+                    {$this->colExpr("CONCAT('LAB-', clr.id)")} AS reference_no,
+                    {$this->colExpr("'con_labor_requisitions'")} AS source_table,
                     clr.id AS source_id
                 FROM con_labor_requisitions clr
                 LEFT JOIN projects p ON clr.project_id = p.id
@@ -579,18 +674,18 @@ class CentralStatementV2 extends Model
             $b13 = "
                 SELECT
                     DATE(COALESCE(ads.approved_date, ads.updated_at)) AS txn_date,
-                    'cash_out' AS flow_type,
-                    'advance_salary' AS category_key,
-                    'Advance Salaries' AS category_label,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'advance_salary'")} AS category_key,
+                    {$this->colExpr("'Advance Salaries'")} AS category_label,
                     0 AS project_id,
-                    'General' AS project_name,
+                    {$this->colExpr("'General'")} AS project_name,
                     COALESCE(emp.office_branch_id, 0) AS branch_id,
-                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
-                    'bank' AS payment_mode,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr("'bank'")} AS payment_mode,
                     CAST(ads.amount AS DECIMAL(16,2)) AS amount,
-                    COALESCE(CAST(emp.full_name AS CHAR), 'Employee') AS party_name,
-                    CONCAT('ADV-', ads.id) AS reference_no,
-                    'advance_salaries' AS source_table,
+                    {$this->colExpr("COALESCE(emp.full_name, 'Employee')")} AS party_name,
+                    {$this->colExpr("CONCAT('ADV-', ads.id)")} AS reference_no,
+                    {$this->colExpr("'advance_salaries'")} AS source_table,
                     ads.id AS source_id
                 FROM advance_salaries ads
                 LEFT JOIN employees emp ON ads.employee_id = emp.id
@@ -608,18 +703,18 @@ class CentralStatementV2 extends Model
             $b14 = "
                 SELECT
                     DATE(COALESCE(pip.payment_date, pip.created_at)) AS txn_date,
-                    'cash_out' AS flow_type,
-                    'sales_incentive' AS category_key,
-                    'Sales Incentives' AS category_label,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'sales_incentive'")} AS category_key,
+                    {$this->colExpr("'Sales Incentives'")} AS category_label,
                     0 AS project_id,
-                    'General' AS project_name,
+                    {$this->colExpr("'General'")} AS project_name,
                     COALESCE(emp.office_branch_id, 0) AS branch_id,
-                    CAST(COALESCE(ob.name, 'General') AS CHAR) AS branch_name,
-                    {$this->normalizePaymentModeSql('CAST(pip.payment_method AS CHAR)')} AS payment_mode,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr($this->normalizePaymentModeSql('pip.payment_method'))} AS payment_mode,
                     CAST(pip.payment_amount AS DECIMAL(16,2)) AS amount,
-                    COALESCE(CAST(u.full_name AS CHAR), CAST(emp.full_name AS CHAR), 'Sales Executive') AS party_name,
-                    COALESCE(NULLIF(CAST(pip.transaction_ref AS CHAR), ''), CONCAT('INC-', pip.id)) AS reference_no,
-                    'project_incentive_payments' AS source_table,
+                    {$this->colExpr("COALESCE(u.full_name, emp.full_name, 'Sales Executive')")} AS party_name,
+                    {$this->colExpr("COALESCE(NULLIF(pip.transaction_ref, ''), CONCAT('INC-', pip.id))")} AS reference_no,
+                    {$this->colExpr("'project_incentive_payments'")} AS source_table,
                     pip.id AS source_id
                 FROM project_incentive_payments pip
                 LEFT JOIN users u ON pip.user_id = u.id
@@ -629,6 +724,120 @@ class CentralStatementV2 extends Model
             ";
             if ($this->isSqlBranchValid('project_incentive_payments', $sql . "\n UNION ALL \n" . $b14)) {
                 $sql .= "\n UNION ALL \n" . $b14;
+            }
+        }
+
+        // 15. Client Refunds (refunded directly without an already-counted cashout_payments row)
+        if ($this->tableExists('client_refund_requests')) {
+            $b15 = "
+                SELECT
+                    DATE(COALESCE(crr.refunded_at, crr.updated_at, crr.created_at)) AS txn_date,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'client_refund'")} AS category_key,
+                    {$this->colExpr("'Client Refunds'")} AS category_label,
+                    COALESCE(NULLIF(crr.project_id, 0), NULLIF(lb.project_id, 0), 0) AS project_id,
+                    {$this->colExpr("COALESCE(p.name, 'General')")} AS project_name,
+                    COALESCE(emp.office_branch_id, 0) AS branch_id,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr($this->normalizePaymentModeSql('crr.preferred_payment_method'))} AS payment_mode,
+                    CAST(crr.refund_amount AS DECIMAL(16,2)) AS amount,
+                    {$this->colExpr("COALESCE(NULLIF(l.full_name, ''), NULLIF(crr.client_bank_account_name, ''), 'Client Refund')")} AS party_name,
+                    {$this->colExpr("CONCAT('REF-', crr.id)")} AS reference_no,
+                    {$this->colExpr("'client_refund_requests'")} AS source_table,
+                    crr.id AS source_id
+                FROM client_refund_requests crr
+                LEFT JOIN lead_bookings lb ON crr.booking_id = lb.id
+                LEFT JOIN leads l ON COALESCE(crr.lead_id, lb.lead_id) = l.id
+                LEFT JOIN projects p ON COALESCE(NULLIF(crr.project_id, 0), NULLIF(lb.project_id, 0)) = p.id
+                LEFT JOIN users u ON COALESCE(crr.approved_by, crr.requested_by) = u.id
+                LEFT JOIN employees emp ON u.employee_id = emp.id
+                LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
+                WHERE crr.status = 'refunded'
+                  AND crr.refund_amount > 0
+                  AND (
+                      crr.cashout_request_id IS NULL
+                      OR crr.cashout_request_id = 0
+                      OR NOT EXISTS (
+                          SELECT 1 FROM cashout_payments cp_chk
+                          WHERE cp_chk.cashout_request_id = crr.cashout_request_id
+                      )
+                  )
+                  AND DATE(COALESCE(crr.refunded_at, crr.updated_at, crr.created_at)) BETWEEN '$s' AND '$e'
+            ";
+            if ($this->isSqlBranchValid('client_refund_requests', $sql . "\n UNION ALL \n" . $b15)) {
+                $sql .= "\n UNION ALL \n" . $b15;
+            }
+        }
+
+        // 16. Land Bayana Payments
+        if ($this->tableExists('land_bayana_payments')) {
+            $b16 = "
+                SELECT
+                    DATE(COALESCE(lbp.payment_date, lbp.created_at)) AS txn_date,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'land_bayana'")} AS category_key,
+                    {$this->colExpr("'Land Bayana Payments'")} AS category_label,
+                    COALESCE(la.project_id, 0) AS project_id,
+                    {$this->colExpr("COALESCE(p.name, 'General')")} AS project_name,
+                    COALESCE(emp.office_branch_id, 0) AS branch_id,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr($this->normalizePaymentModeSql('lbp.payment_method'))} AS payment_mode,
+                    CAST(lbp.payment_amount AS DECIMAL(16,2)) AS amount,
+                    {$this->colExpr("COALESCE(NULLIF(p.name, ''), 'Land Bayana')")} AS party_name,
+                    {$this->colExpr("COALESCE(NULLIF(TRIM(SUBSTRING_INDEX(lbp.transaction_no, '\n', 1)), ''), CONCAT('BAYANA-', lbp.id))")} AS reference_no,
+                    {$this->colExpr("'land_bayana_payments'")} AS source_table,
+                    lbp.id AS source_id
+                FROM land_bayana_payments lbp
+                LEFT JOIN land_acquisitions la ON lbp.land_acquisition_id = la.id
+                LEFT JOIN projects p ON la.project_id = p.id
+                LEFT JOIN users u ON lbp.created_by = u.id
+                LEFT JOIN employees emp ON u.employee_id = emp.id
+                LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
+                WHERE lbp.payment_amount > 0
+                  AND DATE(COALESCE(lbp.payment_date, lbp.created_at)) BETWEEN '$s' AND '$e'
+            ";
+            if ($this->isSqlBranchValid('land_bayana_payments', $sql . "\n UNION ALL \n" . $b16)) {
+                $sql .= "\n UNION ALL \n" . $b16;
+            }
+        }
+
+        // 17. Office Procurement Orders (standalone paid orders not already counted in project_extra_assets)
+        if ($this->tableExists('office_procurement_orders')) {
+            $b17 = "
+                SELECT
+                    DATE(COALESCE(opo.order_date, opo.updated_at, opo.created_at)) AS txn_date,
+                    {$this->colExpr("'cash_out'")} AS flow_type,
+                    {$this->colExpr("'office_procurement_assets'")} AS category_key,
+                    {$this->colExpr("'Procurement & Assets'")} AS category_label,
+                    0 AS project_id,
+                    {$this->colExpr("'General'")} AS project_name,
+                    COALESCE(emp.office_branch_id, 0) AS branch_id,
+                    {$this->colExpr("COALESCE(ob.name, 'General')")} AS branch_name,
+                    {$this->colExpr("'bank'")} AS payment_mode,
+                    CAST(opo.total_amount AS DECIMAL(16,2)) AS amount,
+                    {$this->colExpr("COALESCE(NULLIF(opo.item_name, ''), 'Office Procurement Order')")} AS party_name,
+                    {$this->colExpr("COALESCE(NULLIF(opo.opo_number, ''), CONCAT('OPO-', opo.id))")} AS reference_no,
+                    {$this->colExpr("'office_procurement_orders'")} AS source_table,
+                    opo.id AS source_id
+                FROM office_procurement_orders opo
+                LEFT JOIN users u ON opo.created_by = u.id
+                LEFT JOIN employees emp ON u.employee_id = emp.id
+                LEFT JOIN office_branches ob ON emp.office_branch_id = ob.id
+                WHERE opo.status IN ('paid', 'completed')
+                  AND opo.total_amount > 0
+                  AND (
+                      opo.extra_purchase_id IS NULL
+                      OR opo.extra_purchase_id = 0
+                      OR NOT EXISTS (
+                          SELECT 1 FROM project_extra_assets pea_chk
+                          WHERE pea_chk.id = opo.extra_purchase_id
+                            AND (pea_chk.payment_status = 'paid' OR pea_chk.overall_status = 'paid')
+                      )
+                  )
+                  AND DATE(COALESCE(opo.order_date, opo.updated_at, opo.created_at)) BETWEEN '$s' AND '$e'
+            ";
+            if ($this->isSqlBranchValid('office_procurement_orders', $sql . "\n UNION ALL \n" . $b17)) {
+                $sql .= "\n UNION ALL \n" . $b17;
             }
         }
 
@@ -1283,6 +1492,49 @@ class CentralStatementV2 extends Model
         $whereSql = $this->buildWhereClause($filters);
         $limit = max(1, min(5000, $limit));
 
+        // Exact purpose/category breakdown & totals across ALL matching pending rows
+        $summarySql = "
+            SELECT
+                flow_type,
+                category_key,
+                category_label,
+                COUNT(*) AS txn_count,
+                COALESCE(SUM(amount), 0) AS total_amount,
+                COALESCE(SUM(CASE WHEN payment_mode = 'bank' THEN amount ELSE 0 END), 0) AS bank_amount,
+                COALESCE(SUM(CASE WHEN payment_mode = 'cash' THEN amount ELSE 0 END), 0) AS cash_amount
+            FROM ($pvSql) evt
+            WHERE $whereSql
+            GROUP BY flow_type, category_key, category_label
+            ORDER BY total_amount DESC
+        ";
+        $purposeBreakdown = [];
+        $totalIn = 0.0;
+        $totalBank = 0.0;
+        $totalCash = 0.0;
+        $totalCount = 0;
+        $sumRes = $this->db->query($summarySql);
+        if ($sumRes) {
+            while ($sr = $sumRes->fetch_assoc()) {
+                $amt = (float)$sr['total_amount'];
+                $cnt = (int)$sr['txn_count'];
+                $bAmt = (float)$sr['bank_amount'];
+                $cAmt = (float)$sr['cash_amount'];
+                $totalIn += $amt;
+                $totalBank += $bAmt;
+                $totalCash += $cAmt;
+                $totalCount += $cnt;
+                $purposeBreakdown[] = [
+                    'flow_type' => $sr['flow_type'],
+                    'category_key' => $sr['category_key'],
+                    'category_label' => $sr['category_label'],
+                    'txn_count' => $cnt,
+                    'total_amount' => $amt,
+                    'bank_amount' => $bAmt,
+                    'cash_amount' => $cAmt,
+                ];
+            }
+        }
+
         $sql = "
             SELECT *
             FROM ($pvSql) evt
@@ -1292,17 +1544,21 @@ class CentralStatementV2 extends Model
         ";
         $res = $this->db->query($sql);
         $rows = [];
-        $totalIn = 0.0;
         if ($res) {
             while ($r = $res->fetch_assoc()) {
-                $totalIn += (float)$r['amount'];
                 $rows[] = $r;
             }
         }
         return [
             'rows' => $rows,
-            'total_in' => $totalIn,
+            'purpose_breakdown' => $purposeBreakdown,
+            'total_in' => round($totalIn, 2),
             'total_out' => 0.0,
+            'net_total' => round($totalIn, 2),
+            'total_bank' => round($totalBank, 2),
+            'total_cash' => round($totalCash, 2),
+            'total_count' => $totalCount,
+            'shown_count' => count($rows),
             'count' => count($rows),
         ];
     }
@@ -1316,6 +1572,56 @@ class CentralStatementV2 extends Model
         $whereSql = $this->buildWhereClause($filters);
         $limit = max(1, min(5000, $limit));
 
+        // Exact purpose/category breakdown & grand totals across ALL matching rows (not truncated by LIMIT)
+        $summarySql = "
+            SELECT
+                flow_type,
+                category_key,
+                category_label,
+                COUNT(*) AS txn_count,
+                COALESCE(SUM(amount), 0) AS total_amount,
+                COALESCE(SUM(CASE WHEN payment_mode = 'bank' THEN amount ELSE 0 END), 0) AS bank_amount,
+                COALESCE(SUM(CASE WHEN payment_mode = 'cash' THEN amount ELSE 0 END), 0) AS cash_amount
+            FROM ($unionSql) evt
+            WHERE $whereSql
+            GROUP BY flow_type, category_key, category_label
+            ORDER BY flow_type ASC, total_amount DESC
+        ";
+        $purposeBreakdown = [];
+        $totalIn = 0.0;
+        $totalOut = 0.0;
+        $totalBank = 0.0;
+        $totalCash = 0.0;
+        $totalCount = 0;
+        $sumRes = $this->db->query($summarySql);
+        if ($sumRes) {
+            while ($sr = $sumRes->fetch_assoc()) {
+                $amt = (float)$sr['total_amount'];
+                $cnt = (int)$sr['txn_count'];
+                $bAmt = (float)$sr['bank_amount'];
+                $cAmt = (float)$sr['cash_amount'];
+                if ($sr['flow_type'] === 'cash_in') {
+                    $totalIn += $amt;
+                    $totalBank += $bAmt;
+                    $totalCash += $cAmt;
+                } else {
+                    $totalOut += $amt;
+                    $totalBank -= $bAmt;
+                    $totalCash -= $cAmt;
+                }
+                $totalCount += $cnt;
+                $purposeBreakdown[] = [
+                    'flow_type' => $sr['flow_type'],
+                    'category_key' => $sr['category_key'],
+                    'category_label' => $sr['category_label'],
+                    'txn_count' => $cnt,
+                    'total_amount' => $amt,
+                    'bank_amount' => $bAmt,
+                    'cash_amount' => $cAmt,
+                ];
+            }
+        }
+
         $sql = "
             SELECT *
             FROM ($unionSql) evt
@@ -1325,23 +1631,21 @@ class CentralStatementV2 extends Model
         ";
         $res = $this->db->query($sql);
         $rows = [];
-        $totalIn = 0.0;
-        $totalOut = 0.0;
         if ($res) {
             while ($r = $res->fetch_assoc()) {
-                $amt = (float)$r['amount'];
-                if ($r['flow_type'] === 'cash_in') {
-                    $totalIn += $amt;
-                } else {
-                    $totalOut += $amt;
-                }
                 $rows[] = $r;
             }
         }
         return [
             'rows' => $rows,
-            'total_in' => $totalIn,
-            'total_out' => $totalOut,
+            'purpose_breakdown' => $purposeBreakdown,
+            'total_in' => round($totalIn, 2),
+            'total_out' => round($totalOut, 2),
+            'net_total' => round($totalIn - $totalOut, 2),
+            'total_bank' => round($totalBank, 2),
+            'total_cash' => round($totalCash, 2),
+            'total_count' => $totalCount,
+            'shown_count' => count($rows),
             'count' => count($rows),
         ];
     }

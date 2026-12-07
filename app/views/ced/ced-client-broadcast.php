@@ -1,5 +1,5 @@
 <?php
-$page_title           = $page_title ?? 'CED Client SMS & Email Broadcast';
+$page_title           = $page_title ?? 'CED Client SMS, Email & WhatsApp Broadcast';
 $page                 = 'CED';
 $show_breadcrumb      = true;
 $base_url             = $base_url ?? ($GLOBALS['base_url'] ?? '');
@@ -7,6 +7,9 @@ $projectsList         = $projects_list ?? [];
 $agentsList           = $agents_list ?? [];
 $projectAgentMap      = $project_agent_map ?? [];
 $globalSmsTesting     = !empty($global_sms_testing);
+$wacloudConfigured    = !empty($wacloud_configured);
+$wacloudTesting       = !empty($wacloud_testing);
+$wacloudInstanceId    = $wacloud_instance_id ?? '';
 $preselectedProjectId = (int)($preselected_project_id ?? 0);
 $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
 ?>
@@ -552,13 +555,20 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
 }
 
 /* Delivery Logs Modal Table */
+#cbDetailsModal .modal-body {
+    overflow: auto;
+}
 .cb-logs-table {
     width: 100%;
+    min-width: 1020px;
     font-size: 12px;
     border-collapse: collapse;
     margin-bottom: 0;
 }
 .cb-logs-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
     background: #f8fafc;
     color: #475569;
     font-weight: 600;
@@ -689,8 +699,8 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
                 <i class="fa-solid fa-paper-plane"></i>
             </div>
             <div>
-                <h4 class="cb-header-title">CED Client SMS &amp; Email Broadcast</h4>
-                <p class="cb-header-sub">Filter clients by project, due status, or upcoming EMI and dispatch personalized SMS &amp; Email</p>
+                <h4 class="cb-header-title">CED Client SMS, Email &amp; WhatsApp Broadcast</h4>
+                <p class="cb-header-sub">Filter clients by project, due status, or upcoming EMI and dispatch personalized SMS, WhatsApp &amp; Email</p>
             </div>
         </div>
         <div class="cb-header-actions">
@@ -707,6 +717,12 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
         <div class="alert alert-warning d-flex align-items-center py-2 px-3 mb-3 small rounded-3">
             <i class="fa-solid fa-flask me-2"></i>
             <div><strong>Global SMS Testing Mode is ON</strong> in system config. SMS dispatches will be logged as <code>skipped_testing</code> without calling the Automas gateway.</div>
+        </div>
+    <?php endif; ?>
+    <?php if ($wacloudTesting): ?>
+        <div class="alert alert-info d-flex align-items-center py-2 px-3 mb-3 small rounded-3">
+            <i class="fa-brands fa-whatsapp me-2"></i>
+            <div><strong>WACloud Testing Mode is ON</strong> in <code>app/config/wacloud.php</code>. WhatsApp dispatches will be logged as <code>skipped_testing</code> without calling WACloud API.</div>
         </div>
     <?php endif; ?>
 
@@ -836,15 +852,17 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
                     <div class="cb-kpi-body">
                         <div class="cb-kpi-label">Selected Clients</div>
                         <div class="cb-kpi-val text-primary" id="kpiSelectedClients">0</div>
-                        <div class="cb-kpi-sub" id="kpiSelectedValidInfo">Valid SMS: 0 &middot; Valid Email: 0</div>
+                        <div class="cb-kpi-sub" id="kpiSelectedValidInfo">Valid SMS: 0 &middot; WA: 0 &middot; Email: 0</div>
                     </div>
                 </div>
                 <div class="cb-kpi">
                     <div class="cb-kpi-icon teal"><i class="fa-solid fa-address-book"></i></div>
                     <div class="cb-kpi-body">
-                        <div class="cb-kpi-label">Valid Phone / Email</div>
+                        <div class="cb-kpi-label">Valid SMS / WA / Email</div>
                         <div class="cb-kpi-val">
                             <span style="color:var(--cb-brand);" id="kpiValidPhone">0</span>
+                            <span class="text-muted fs-6 fw-normal">/</span>
+                            <span style="color:#16a34a;" id="kpiValidWa">0</span>
                             <span class="text-muted fs-6 fw-normal">/</span>
                             <span class="text-primary" id="kpiValidEmail">0</span>
                         </div>
@@ -871,6 +889,7 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
                         <div class="d-flex flex-wrap gap-1">
                             <button type="button" class="cb-btn-subtle" id="cbSelectAllBtn">Select All</button>
                             <button type="button" class="cb-btn-subtle" id="cbSelectValidSmsBtn">Valid SMS</button>
+                            <button type="button" class="cb-btn-subtle" id="cbSelectValidWaBtn">Valid WA</button>
                             <button type="button" class="cb-btn-subtle" id="cbSelectValidEmailBtn">Valid Email</button>
                             <button type="button" class="cb-btn-subtle" id="cbClearSelectBtn">Clear</button>
                         </div>
@@ -927,18 +946,21 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
                             <input type="text" id="cbCampaignTitle" class="form-control form-control-sm" placeholder="e.g. Nov EMI Reminder - Project X">
                         </div>
 
-                        <!-- Channel Selector -->
+                        <!-- Channel Selector (Multi-Select Toggle) -->
                         <div class="mb-3">
-                            <label class="cb-filter-label">Send Channel</label>
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="cb-filter-label mb-0">Send Channel</label>
+                                <small class="text-muted" style="font-size:10.5px;">Select one or more</small>
+                            </div>
                             <div class="cb-segmented" role="group">
                                 <button type="button" class="cb-channel-btn active" data-channel="sms">
-                                    <i class="fa-solid fa-comment-sms me-1"></i>SMS Only
+                                    <i class="fa-solid fa-comment-sms me-1"></i>SMS
+                                </button>
+                                <button type="button" class="cb-channel-btn" data-channel="whatsapp">
+                                    <i class="fa-brands fa-whatsapp me-1"></i>WhatsApp
                                 </button>
                                 <button type="button" class="cb-channel-btn" data-channel="email">
-                                    <i class="fa-solid fa-envelope me-1"></i>Email Only
-                                </button>
-                                <button type="button" class="cb-channel-btn" data-channel="both">
-                                    <i class="fa-solid fa-paper-plane me-1"></i>Both
+                                    <i class="fa-solid fa-envelope me-1"></i>Email
                                 </button>
                             </div>
                         </div>
@@ -967,6 +989,45 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
                             </div>
                             <textarea id="cbSmsMessage" rows="4" class="form-control form-control-sm"
                                       placeholder="Dear {client_name}, ... - TPHL"></textarea>
+                        </div>
+
+                        <!-- WhatsApp Input -->
+                        <div id="cbWhatsappSection" class="mb-3 d-none">
+                            <?php if (!$wacloudConfigured && !$wacloudTesting): ?>
+                                <div class="alert alert-warning py-1 px-2 mb-2 small" style="font-size:11.5px;">
+                                    <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                                    WACloud API key is not configured yet in <code>app/config/wacloud.php</code>.
+                                </div>
+                            <?php endif; ?>
+                            <div class="mb-2">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="cb-filter-label mb-0" for="cbWaInstanceSelect">
+                                        <i class="fa-brands fa-whatsapp text-success me-1"></i>WhatsApp Sender Account <span class="text-danger">*</span>
+                                    </label>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span id="cbWaDevicesBadge" class="badge bg-light text-muted border" style="font-size:10px;">Not loaded</span>
+                                        <button type="button" id="cbRefreshWaDevicesBtn" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:11px; color:var(--cb-brand);" title="Refresh connected WhatsApp accounts">
+                                            <i class="fa-solid fa-rotate"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <select id="cbWaInstanceSelect" class="form-select form-select-sm">
+                                    <option value="">-- Select WhatsApp Sender Account --</option>
+                                </select>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="cb-filter-label mb-0" for="cbWhatsappMessage">
+                                    WhatsApp Message
+                                </label>
+                                <div class="d-flex align-items-center gap-2">
+                                    <button type="button" id="cbCopySmsToWaBtn" class="btn btn-link btn-sm p-0 text-decoration-none" style="font-size:11px; color:var(--cb-brand);">
+                                        <i class="fa-regular fa-copy me-1"></i>Copy from SMS
+                                    </button>
+                                    <small id="cbWaCounter" class="text-muted" style="font-size:11px;">0 chars</small>
+                                </div>
+                            </div>
+                            <textarea id="cbWhatsappMessage" rows="4" class="form-control form-control-sm"
+                                      placeholder="Dear {client_name}, ... (Supports BD & international numbers)"></textarea>
                         </div>
 
                         <!-- Email Input -->
@@ -1029,6 +1090,7 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
                                 <th>Mode</th>
                                 <th class="text-end">Clients</th>
                                 <th class="text-center">SMS (Sent / Fail)</th>
+                                <th class="text-center">WA (Sent / Fail)</th>
                                 <th class="text-center">Email (Sent / Fail)</th>
                                 <th class="text-center">Skipped</th>
                                 <th>Status</th>
@@ -1039,7 +1101,7 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
                         </thead>
                         <tbody id="cbHistoryTbody">
                             <tr>
-                                <td colspan="12" class="text-center py-4 text-muted">Click Refresh or open this tab to load history.</td>
+                                <td colspan="13" class="text-center py-4 text-muted">Click Refresh or open this tab to load history.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -1126,22 +1188,18 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
                 <div class="progress mb-3" style="height:18px;">
                     <div id="cbProgBar" class="progress-bar progress-bar-striped progress-bar-animated bg-success" style="width:0%"></div>
                 </div>
-                <div style="display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px;" class="text-center small">
+                <div style="display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px;" class="text-center small">
                     <div class="border rounded p-2">
-                        <div class="text-muted" style="font-size:10px;">SMS SENT</div>
-                        <div class="fw-bold text-success fs-6" id="cbProgSmsSent">0</div>
+                        <div class="text-muted" style="font-size:10px;">SMS SENT / FAIL</div>
+                        <div class="fw-bold fs-6"><span class="text-success" id="cbProgSmsSent">0</span> / <span class="text-danger" id="cbProgSmsFail">0</span></div>
                     </div>
                     <div class="border rounded p-2">
-                        <div class="text-muted" style="font-size:10px;">SMS FAIL</div>
-                        <div class="fw-bold text-danger fs-6" id="cbProgSmsFail">0</div>
+                        <div class="text-muted" style="font-size:10px;">WA SENT / FAIL</div>
+                        <div class="fw-bold fs-6"><span class="text-success" id="cbProgWaSent">0</span> / <span class="text-danger" id="cbProgWaFail">0</span></div>
                     </div>
                     <div class="border rounded p-2">
-                        <div class="text-muted" style="font-size:10px;">EMAIL SENT</div>
-                        <div class="fw-bold text-success fs-6" id="cbProgEmailSent">0</div>
-                    </div>
-                    <div class="border rounded p-2">
-                        <div class="text-muted" style="font-size:10px;">EMAIL FAIL</div>
-                        <div class="fw-bold text-danger fs-6" id="cbProgEmailFail">0</div>
+                        <div class="text-muted" style="font-size:10px;">EMAIL SENT / FAIL</div>
+                        <div class="fw-bold fs-6"><span class="text-success" id="cbProgEmailSent">0</span> / <span class="text-danger" id="cbProgEmailFail">0</span></div>
                     </div>
                 </div>
                 <div id="cbProgNote" class="mt-2 small text-muted text-center"></div>
@@ -1176,24 +1234,22 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
                 </button>
             </div>
             <div class="modal-body p-0">
-                <div class="table-responsive">
-                    <table class="cb-logs-table">
-                        <thead>
-                            <tr>
-                                <th style="width:42px;">#</th>
-                                <th>Client / Flat</th>
-                                <th>Project</th>
-                                <th>Channel</th>
-                                <th>Recipient</th>
-                                <th>Status</th>
-                                <th>Message Preview</th>
-                                <th>Gateway / Reason</th>
-                                <th class="text-end">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="cbDetailsTbody"></tbody>
-                    </table>
-                </div>
+                <table class="cb-logs-table">
+                    <thead>
+                        <tr>
+                            <th style="width:42px;">#</th>
+                            <th>Client / Flat</th>
+                            <th>Project</th>
+                            <th>Channel</th>
+                            <th>Recipient</th>
+                            <th>Status</th>
+                            <th>Message Preview</th>
+                            <th>Gateway / Reason</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cbDetailsTbody"></tbody>
+                </table>
             </div>
         </div>
     </div>
@@ -1205,9 +1261,20 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
     const projectAgentMap = <?= json_encode($projectAgentMap) ?>;
     let clientsData = [];
     let selectedIds = new Set();
-    let activeChannel = 'sms';
+    let activeChannels = new Set(['sms']);
     let lastFocusedInput = null;
     let debounceTimer = null;
+
+    function getChannelString() {
+        const order = ['sms', 'whatsapp', 'email'];
+        return order.filter(ch => activeChannels.has(ch)).join(',');
+    }
+
+    function getChannelDisplayLabel() {
+        const map = { sms: 'SMS', whatsapp: 'WhatsApp', email: 'Email' };
+        const order = ['sms', 'whatsapp', 'email'].filter(ch => activeChannels.has(ch));
+        return order.map(ch => map[ch]).join(' + ') || 'Message';
+    }
 
     function syncAgentFromSelectedProjects() {
         const agentEl = document.getElementById('cbAgentId');
@@ -1253,10 +1320,11 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
     });
 
     const smsEl   = document.getElementById('cbSmsMessage');
+    const waEl    = document.getElementById('cbWhatsappMessage');
     const subjEl  = document.getElementById('cbEmailSubject');
     const bodyEl  = document.getElementById('cbEmailBody');
 
-    [smsEl, subjEl, bodyEl].forEach(el => {
+    [smsEl, waEl, subjEl, bodyEl].forEach(el => {
         if (!el) return;
         el.addEventListener('focus', () => { lastFocusedInput = el; });
     });
@@ -1293,26 +1361,123 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
     }
     smsEl.addEventListener('input', updateSmsCounter);
 
+    function updateWaCounter() {
+        const len = (waEl.value || '').length;
+        const el = document.getElementById('cbWaCounter');
+        if (el) el.textContent = `${len} chars`;
+    }
+    if (waEl) waEl.addEventListener('input', updateWaCounter);
+
+    const copySmsToWaBtn = document.getElementById('cbCopySmsToWaBtn');
+    if (copySmsToWaBtn) {
+        copySmsToWaBtn.addEventListener('click', function() {
+            if (!smsEl.value.trim()) {
+                Swal.fire({ title: 'SMS Empty', text: 'Write an SMS message first to copy it into WhatsApp.', icon: 'info', confirmButtonColor: '#0d5c3a' });
+                return;
+            }
+            waEl.value = smsEl.value;
+            updateWaCounter();
+            waEl.focus();
+        });
+    }
+
     function updateSendButtonLabel() {
         const count = selectedIds.size;
         const sendBtn = document.getElementById('cbBtnSend');
         const lbl = document.getElementById('cbBtnSendLabel');
-        const channelLabel = activeChannel === 'sms' ? 'SMS' : (activeChannel === 'email' ? 'Email' : 'SMS & Email');
+        const channelLabel = getChannelDisplayLabel();
         sendBtn.disabled = (count === 0);
         lbl.textContent = count > 0
             ? `Send ${channelLabel} to ${count} Client${count > 1 ? 's' : ''}`
             : `Send ${channelLabel} (0 selected)`;
     }
 
-    // Channel toggle
+    let waDevicesLoaded = false;
+
+    async function loadWaDevices(force = false) {
+        if (waDevicesLoaded && !force) return;
+        const sel   = document.getElementById('cbWaInstanceSelect');
+        const badge = document.getElementById('cbWaDevicesBadge');
+        if (!sel || !badge) return;
+
+        const prevVal = sel.value;
+        badge.className = 'badge bg-light text-muted border';
+        badge.textContent = 'Loading...';
+        sel.innerHTML = '<option value="">Loading WhatsApp accounts...</option>';
+
+        try {
+            const resp = await fetch(baseUrl + '/ced-client-broadcast/wa-devices', {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            const res = await resp.json();
+            if (!res.success) {
+                waDevicesLoaded = false;
+                badge.className = 'badge bg-danger-subtle text-danger border';
+                badge.textContent = 'Error';
+                sel.innerHTML = `<option value="">-- ${escHtml(res.message || 'Could not load accounts')} --</option>`;
+                return;
+            }
+
+            waDevicesLoaded = true;
+            const devices = res.devices || [];
+            const connCnt = Number(res.connected_count || 0);
+            const totCnt  = Number(res.total_count || devices.length);
+
+            badge.className = connCnt > 0
+                ? 'badge bg-success-subtle text-success border'
+                : 'badge bg-danger-subtle text-danger border';
+            badge.textContent = `${connCnt}/${totCnt} Connected`;
+
+            let optsHtml = '<option value="">-- Select WhatsApp Sender Account --</option>';
+            const connectedIds = [];
+            devices.forEach(d => {
+                const labelParts = [];
+                if (d.phone) labelParts.push(d.phone);
+                if (d.name) labelParts.push(d.name);
+                if (!labelParts.length) labelParts.push(d.instance_id);
+                const statusTag = d.connected ? 'Connected' : (d.status || 'Disconnected');
+                if (d.connected) connectedIds.push(d.instance_id);
+                optsHtml += `<option value="${escHtml(d.instance_id)}" ${d.connected ? '' : 'disabled'}>${escHtml(labelParts.join(' — '))} (${escHtml(statusTag)})</option>`;
+            });
+            sel.innerHTML = optsHtml;
+
+            if (prevVal && connectedIds.includes(prevVal)) {
+                sel.value = prevVal;
+            } else if (connectedIds.length === 1) {
+                sel.value = connectedIds[0];
+            }
+        } catch (err) {
+            waDevicesLoaded = false;
+            badge.className = 'badge bg-danger-subtle text-danger border';
+            badge.textContent = 'Network Error';
+            sel.innerHTML = '<option value="">-- Failed to load WhatsApp accounts --</option>';
+        }
+    }
+
+    const refreshWaBtn = document.getElementById('cbRefreshWaDevicesBtn');
+    if (refreshWaBtn) {
+        refreshWaBtn.addEventListener('click', () => loadWaDevices(true));
+    }
+
+    // Channel multi-select toggle (at least one channel remains active)
     document.querySelectorAll('.cb-channel-btn').forEach(btn => {
         btn.addEventListener('click', function() {
-            document.querySelectorAll('.cb-channel-btn').forEach(b => b.classList.remove('active'));
-            this.classList.add('active');
-            activeChannel = this.dataset.channel;
+            const ch = this.dataset.channel;
+            if (activeChannels.has(ch)) {
+                if (activeChannels.size === 1) return; // keep at least 1 active
+                activeChannels.delete(ch);
+                this.classList.remove('active');
+            } else {
+                activeChannels.add(ch);
+                this.classList.add('active');
+            }
 
-            document.getElementById('cbSmsSection').classList.toggle('d-none', activeChannel === 'email');
-            document.getElementById('cbEmailSection').classList.toggle('d-none', activeChannel === 'sms');
+            document.getElementById('cbSmsSection').classList.toggle('d-none', !activeChannels.has('sms'));
+            document.getElementById('cbWhatsappSection').classList.toggle('d-none', !activeChannels.has('whatsapp'));
+            document.getElementById('cbEmailSection').classList.toggle('d-none', !activeChannels.has('email'));
+            if (activeChannels.has('whatsapp')) {
+                loadWaDevices(false);
+            }
             updateSendButtonLabel();
         });
     });
@@ -1323,7 +1488,9 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
             const tag = this.dataset.tag;
             let target = lastFocusedInput;
             if (!target || target.closest('.d-none')) {
-                target = (activeChannel === 'email') ? bodyEl : smsEl;
+                if (activeChannels.has('sms')) target = smsEl;
+                else if (activeChannels.has('whatsapp')) target = waEl;
+                else target = bodyEl;
             }
             const start = target.selectionStart ?? target.value.length;
             const end   = target.selectionEnd ?? target.value.length;
@@ -1331,6 +1498,7 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
             target.focus();
             target.selectionStart = target.selectionEnd = start + tag.length;
             if (target === smsEl) updateSmsCounter();
+            if (target === waEl) updateWaCounter();
         });
     });
 
@@ -1357,9 +1525,11 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
         const p = presets[this.value];
         if (!p) return;
         smsEl.value = p.sms;
+        if (waEl) waEl.value = p.body;
         subjEl.value = p.subject;
         bodyEl.value = p.body;
         updateSmsCounter();
+        updateWaCounter();
     });
 
     function getSelectedProjectIds() {
@@ -1382,17 +1552,18 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
     }
 
     function updateSelectedCounters() {
-        let selCount = 0, validSms = 0, validEmail = 0;
+        let selCount = 0, validSms = 0, validWa = 0, validEmail = 0;
         clientsData.forEach(c => {
             if (selectedIds.has(c.booking_id)) {
                 selCount++;
                 if (c.phone_valid) validSms++;
+                if (c.whatsapp_valid) validWa++;
                 if (c.email_valid) validEmail++;
             }
         });
         document.getElementById('kpiSelectedClients').textContent = selCount;
         document.getElementById('kpiSelectedValidInfo').innerHTML =
-            `Valid SMS: ${validSms} &middot; Valid Email: ${validEmail}`;
+            `Valid SMS: ${validSms} &middot; WA: ${validWa} &middot; Email: ${validEmail}`;
 
         const master = document.getElementById('cbMasterCheck');
         if (clientsData.length === 0) {
@@ -1456,7 +1627,9 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
             const checked = selectedIds.has(c.booking_id);
             const phoneBadge = c.phone_valid
                 ? `<span style="color:var(--cb-brand);"><i class="fa-solid fa-circle-check me-1"></i>${escHtml(c.normalized_phone)}</span>`
-                : `<span class="text-danger"><i class="fa-solid fa-circle-xmark me-1"></i>${c.phone ? escHtml(c.phone) + ' (Invalid)' : 'No Phone'}</span>`;
+                : (c.whatsapp_valid
+                    ? `<span class="text-danger"><i class="fa-solid fa-circle-xmark me-1"></i>${escHtml(c.phone)} (SMS Invalid)</span> <span class="badge" style="background:#dcfce7; color:#15803d; font-size:9.5px;" title="Valid for WhatsApp: +${escHtml(c.whatsapp_normalized)}"><i class="fa-brands fa-whatsapp me-1"></i>WA OK</span>`
+                    : `<span class="text-danger"><i class="fa-solid fa-circle-xmark me-1"></i>${c.phone ? escHtml(c.phone) + ' (Invalid)' : 'No Phone'}</span>`);
             const emailBadge = c.email_valid
                 ? `<span class="text-primary"><i class="fa-solid fa-envelope-circle-check me-1"></i>${escHtml(c.email)}</span>`
                 : `<span class="text-muted"><i class="fa-regular fa-envelope me-1"></i>${c.email ? escHtml(c.email) + ' (Invalid)' : 'No Email'}</span>`;
@@ -1557,6 +1730,7 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
             const s = res.summary || {};
             document.getElementById('kpiTotalClients').textContent = s.total || 0;
             document.getElementById('kpiValidPhone').textContent   = s.valid_phone || 0;
+            document.getElementById('kpiValidWa').textContent      = s.valid_whatsapp || 0;
             document.getElementById('kpiValidEmail').textContent   = s.valid_email || 0;
             document.getElementById('kpiTotalDue').textContent     = fmtMoney(s.total_due_sum || 0);
 
@@ -1608,6 +1782,10 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
         selectedIds = new Set(clientsData.filter(c => c.phone_valid).map(c => c.booking_id));
         renderClients();
     });
+    document.getElementById('cbSelectValidWaBtn').addEventListener('click', () => {
+        selectedIds = new Set(clientsData.filter(c => c.whatsapp_valid).map(c => c.booking_id));
+        renderClients();
+    });
     document.getElementById('cbSelectValidEmailBtn').addEventListener('click', () => {
         selectedIds = new Set(clientsData.filter(c => c.email_valid).map(c => c.booking_id));
         renderClients();
@@ -1650,7 +1828,7 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
 
         let html = '';
 
-        if (activeChannel === 'sms' || activeChannel === 'both') {
+        if (activeChannels.has('sms')) {
             const renderedSms = renderSampleClient(smsEl.value.trim() || '(SMS message is empty)', sample);
             const len = renderedSms.length;
             const isUni = /[^\x00-\x7F]/.test(renderedSms);
@@ -1677,7 +1855,31 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
             `;
         }
 
-        if (activeChannel === 'email' || activeChannel === 'both') {
+        if (activeChannels.has('whatsapp')) {
+            const renderedWa = renderSampleClient((waEl ? waEl.value.trim() : '') || '(WhatsApp message is empty)', sample);
+            const waTo = sample.whatsapp_valid ? ('+' + sample.whatsapp_normalized) : 'No valid WhatsApp number';
+            html += `
+                <div class="cb-prev-section-title">
+                    <span><i class="fa-brands fa-whatsapp me-1" style="color:#16a34a;"></i>WhatsApp Preview</span>
+                    <span class="badge bg-light text-dark border fw-normal">${renderedWa.length} chars &middot; WACloud</span>
+                </div>
+                <div class="cb-sms-phone-card" style="background:#efeae2; border-color:#d1fae5;">
+                    <div class="cb-sms-phone-top" style="background:#075e54; color:#fff; border-radius:8px 8px 0 0; margin:-12px -12px 10px -12px; padding:8px 12px;">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="cb-sms-sender-avatar" style="background:#25d366; color:#fff;"><i class="fa-brands fa-whatsapp"></i></span>
+                            <div>
+                                <div class="fw-bold text-white" style="line-height:1.1;">The Premium Homes Ltd</div>
+                                <div style="font-size:10.5px; opacity:0.85;">To: ${escHtml(waTo)}</div>
+                            </div>
+                        </div>
+                        <span style="font-size:11px; opacity:0.85;">Just now</span>
+                    </div>
+                    <div class="cb-sms-bubble" style="background:#d9fdd3; color:#111b21; white-space:pre-wrap;">${escHtml(renderedWa)}</div>
+                </div>
+            `;
+        }
+
+        if (activeChannels.has('email')) {
             const renderedSubj = renderSampleClient(subjEl.value.trim() || '(No Subject)', sample);
             const renderedBody = renderSampleClient(bodyEl.value.trim() || '(Email body is empty)', sample);
             const year = new Date().getFullYear();
@@ -1759,9 +1961,11 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
         pctEl.textContent = '0%';
         lblEl.textContent = `Processing ${totalJobs} job(s)...`;
         closeBtn.classList.add('d-none');
-        noteEl.textContent = isTesting ? 'Dry-Run / Testing Mode ON — no real SMS or Email will be sent.' : 'Please keep this tab open until dispatch finishes.';
+        noteEl.textContent = isTesting ? 'Dry-Run / Testing Mode ON — no real SMS, WhatsApp or Email will be sent.' : 'Please keep this tab open until dispatch finishes.';
         document.getElementById('cbProgSmsSent').textContent   = '0';
         document.getElementById('cbProgSmsFail').textContent   = '0';
+        document.getElementById('cbProgWaSent').textContent    = '0';
+        document.getElementById('cbProgWaFail').textContent    = '0';
         document.getElementById('cbProgEmailSent').textContent = '0';
         document.getElementById('cbProgEmailFail').textContent = '0';
 
@@ -1801,8 +2005,17 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
 
                 document.getElementById('cbProgSmsSent').textContent   = res.sms_sent || 0;
                 document.getElementById('cbProgSmsFail').textContent   = res.sms_failed || 0;
+                document.getElementById('cbProgWaSent').textContent    = res.whatsapp_sent || 0;
+                document.getElementById('cbProgWaFail').textContent    = res.whatsapp_failed || 0;
                 document.getElementById('cbProgEmailSent').textContent = res.email_sent || 0;
                 document.getElementById('cbProgEmailFail').textContent = res.email_failed || 0;
+
+                if (res.rate_limited && !res.done) {
+                    const waitSec = Math.max(3, Number(res.retry_after || 5));
+                    lblEl.textContent = `WACloud rate limit reached — pausing ${waitSec}s before resuming...`;
+                    await new Promise(r => setTimeout(r, waitSec * 1000));
+                    continue;
+                }
 
                 if (res.done || res.processed_in_batch === 0) {
                     done = true;
@@ -1854,30 +2067,60 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
                 noticeEl.style.background = '#fef2f2';
                 noticeEl.style.border = '1px solid #fecaca';
                 noticeEl.style.color = '#991b1b';
-                noticeEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation mt-1"></i><div><strong>Live Mode</strong> — Real SMS / Email will be dispatched to the selected clients immediately.</div>';
+                noticeEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation mt-1"></i><div><strong>Live Mode</strong> — Real SMS / WhatsApp / Email will be dispatched to the selected clients immediately.</div>';
             }
 
-            const cards = [
-                { label: 'Channel', val: opts.channel.toUpperCase(), color: '#0d5c3a' },
-                { label: 'Selected Clients', val: opts.selectedCount, color: '#0f172a' },
+            const metaRows = [
+                {
+                    icon: 'fa-solid fa-tower-broadcast',
+                    label: 'Channels',
+                    val: opts.channelLabel || opts.channel.toUpperCase(),
+                    color: '#0d5c3a'
+                }
+            ];
+            if (opts.needWa && opts.waSenderLabel) {
+                metaRows.push({
+                    icon: 'fa-brands fa-whatsapp',
+                    label: 'WA Account',
+                    val: opts.waSenderLabel,
+                    color: '#075e54'
+                });
+            }
+
+            const numCards = [
+                { label: 'Selected Clients', val: opts.selectedCount, color: '#0f172a' }
             ];
             if (opts.needSms) {
-                cards.push({ label: 'Valid SMS', val: opts.validSms, color: '#15803d' });
+                numCards.push({ label: 'Valid SMS', val: opts.validSms, color: '#15803d' });
+            }
+            if (opts.needWa) {
+                numCards.push({ label: 'Valid WA', val: opts.validWa, color: '#16a34a' });
             }
             if (opts.needEmail) {
-                cards.push({ label: 'Valid Email', val: opts.validEmail, color: '#1d4ed8' });
+                numCards.push({ label: 'Valid Email', val: opts.validEmail, color: '#1d4ed8' });
             }
             if (opts.skippedEst > 0) {
-                cards.push({ label: 'Skipped (Invalid)', val: opts.skippedEst, color: '#b45309' });
+                numCards.push({ label: 'Skipped', val: opts.skippedEst, color: '#b45309' });
             }
 
-            statsEl.style.gridTemplateColumns = `repeat(${Math.min(cards.length, 4)}, minmax(0, 1fr))`;
-            statsEl.innerHTML = cards.map(c => `
-                <div class="border rounded-3 p-2 text-center bg-light">
-                    <div class="text-muted text-uppercase fw-semibold" style="font-size:10px; letter-spacing:0.4px;">${escHtml(c.label)}</div>
-                    <div class="fw-bold fs-6 mt-1" style="color:${c.color};">${escHtml(c.val)}</div>
+            const metaHtml = metaRows.map(m => `
+                <div class="border rounded-3 px-3 py-2 bg-light d-flex align-items-center justify-content-between gap-2" style="grid-column:1 / -1;">
+                    <span class="text-muted text-uppercase fw-semibold text-nowrap" style="font-size:10.5px; letter-spacing:0.4px;">
+                        <i class="${m.icon} me-1" style="color:${m.color};"></i>${escHtml(m.label)}
+                    </span>
+                    <span class="fw-bold text-end" style="font-size:12.5px; color:${m.color}; word-break:break-word;">${escHtml(m.val)}</span>
                 </div>
             `).join('');
+
+            const numHtml = numCards.map(c => `
+                <div class="border rounded-3 p-2 text-center bg-light">
+                    <div class="text-muted text-uppercase fw-semibold" style="font-size:10px; letter-spacing:0.4px;">${escHtml(c.label)}</div>
+                    <div class="fw-bold fs-5 mt-1" style="color:${c.color};">${escHtml(c.val)}</div>
+                </div>
+            `).join('');
+
+            statsEl.style.gridTemplateColumns = `repeat(${Math.min(numCards.length, 4)}, minmax(0, 1fr))`;
+            statsEl.innerHTML = metaHtml + numHtml;
 
             let resolved = false;
             const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
@@ -1913,12 +2156,27 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
             return;
         }
 
-        const needSms   = (activeChannel === 'sms' || activeChannel === 'both');
-        const needEmail = (activeChannel === 'email' || activeChannel === 'both');
+        const needSms   = activeChannels.has('sms');
+        const needWa    = activeChannels.has('whatsapp');
+        const needEmail = activeChannels.has('email');
+
+        const waInstEl = document.getElementById('cbWaInstanceSelect');
+        const waInstanceId = waInstEl ? waInstEl.value.trim() : '';
+        const waSenderLabel = (waInstEl && waInstEl.selectedIndex > 0) ? waInstEl.options[waInstEl.selectedIndex].text : '';
 
         if (needSms && !smsEl.value.trim()) {
             Swal.fire({ title: 'SMS Required', text: 'Please write your SMS message.', icon: 'warning', confirmButtonColor: '#0d5c3a' });
             smsEl.focus();
+            return;
+        }
+        if (needWa && !waInstanceId) {
+            Swal.fire({ title: 'WhatsApp Account Required', text: 'Please select a connected WhatsApp sender account.', icon: 'warning', confirmButtonColor: '#0d5c3a' });
+            if (waInstEl) waInstEl.focus();
+            return;
+        }
+        if (needWa && (!waEl || !waEl.value.trim())) {
+            Swal.fire({ title: 'WhatsApp Message Required', text: 'Please write your WhatsApp message.', icon: 'warning', confirmButtonColor: '#0d5c3a' });
+            if (waEl) waEl.focus();
             return;
         }
         if (needEmail && (!subjEl.value.trim() || !bodyEl.value.trim())) {
@@ -1927,22 +2185,29 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
         }
 
         const isTesting = false;
-        let validSms = 0, validEmail = 0, skippedEst = 0;
+        let validSms = 0, validWa = 0, validEmail = 0, skippedEst = 0;
         clientsData.forEach(c => {
             if (selectedIds.has(c.booking_id)) {
                 if (c.phone_valid) validSms++;
                 else if (needSms) skippedEst++;
+                if (c.whatsapp_valid) validWa++;
+                else if (needWa) skippedEst++;
                 if (c.email_valid) validEmail++;
                 else if (needEmail) skippedEst++;
             }
         });
 
+        const channelStr = getChannelString();
         const confirmed = await showBroadcastConfirmModal({
-            channel: activeChannel,
+            channel: channelStr,
+            channelLabel: getChannelDisplayLabel(),
             selectedCount: selectedIds.size,
             needSms,
+            needWa,
             needEmail,
             validSms,
+            validWa,
+            waSenderLabel,
             validEmail,
             skippedEst,
             isTesting
@@ -1956,9 +2221,11 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
         try {
             const fd = new FormData();
             fd.append('campaign_title', document.getElementById('cbCampaignTitle').value.trim());
-            fd.append('channel', activeChannel);
+            fd.append('channel', channelStr);
             fd.append('booking_ids', Array.from(selectedIds).join(','));
             fd.append('sms_message', smsEl.value.trim());
+            fd.append('whatsapp_message', waEl ? waEl.value.trim() : '');
+            fd.append('whatsapp_instance_id', waInstanceId);
             fd.append('email_subject', subjEl.value.trim());
             fd.append('email_body', bodyEl.value.trim());
             fd.append('include_secondary_contacts', document.getElementById('cbIncludeSecondary').checked ? '1' : '0');
@@ -2022,7 +2289,7 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
 
     function loadHistory() {
         const tbody = document.getElementById('cbHistoryTbody');
-        tbody.innerHTML = '<tr><td colspan="12" class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-1"></i>Loading history...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="13" class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-1"></i>Loading history...</td></tr>';
 
         fetch(baseUrl + '/ced-client-broadcast/history', {
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -2030,25 +2297,27 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
         .then(r => r.json())
         .then(res => {
             if (!res.success || !res.campaigns || !res.campaigns.length) {
-                tbody.innerHTML = '<tr><td colspan="12" class="text-center py-4 text-muted">No broadcast campaigns found yet.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="13" class="text-center py-4 text-muted">No broadcast campaigns found yet.</td></tr>';
                 return;
             }
 
             let html = '';
             res.campaigns.forEach(c => {
-                const totalFail = (c.sms_failed_count || 0) + (c.email_failed_count || 0);
+                const totalFail = (c.sms_failed_count || 0) + (c.whatsapp_failed_count || 0) + (c.email_failed_count || 0);
                 const skipped = c.skipped_count || 0;
                 const skippedHtml = skipped > 0
                     ? `<button type="button" class="badge bg-warning text-dark border-0 cb-view-skipped" data-id="${c.id}" style="cursor:pointer;" title="View skipped clients for manual follow-up">${skipped} Manual</button>`
                     : '<span class="text-muted">0</span>';
+                const chLabel = String(c.channel || '').replace(/,/g, ' + ').toUpperCase();
                 html += `
                     <tr>
                         <td>#${c.id}</td>
                         <td class="fw-semibold">${escHtml(c.campaign_title || 'Untitled')}</td>
-                        <td><span class="badge bg-light text-dark border text-uppercase">${escHtml(c.channel)}</span></td>
+                        <td><span class="badge bg-light text-dark border text-uppercase">${escHtml(chLabel)}</span></td>
                         <td>${c.is_testing ? '<span class="badge bg-warning text-dark">Testing</span>' : '<span class="badge" style="background:#e8f5e9;color:#0d5c3a;">Live</span>'}</td>
                         <td class="text-end">${c.total_clients}</td>
                         <td class="text-center"><span class="text-success fw-semibold">${c.sms_sent_count}</span> / <span class="text-danger">${c.sms_failed_count}</span></td>
+                        <td class="text-center"><span class="text-success fw-semibold">${c.whatsapp_sent_count || 0}</span> / <span class="text-danger">${c.whatsapp_failed_count || 0}</span></td>
                         <td class="text-center"><span class="text-success fw-semibold">${c.email_sent_count}</span> / <span class="text-danger">${c.email_failed_count}</span></td>
                         <td class="text-center">${skippedHtml}</td>
                         <td>${statusBadgeHtml(c.status)}</td>
@@ -2074,7 +2343,7 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
             });
         })
         .catch(() => {
-            tbody.innerHTML = '<tr><td colspan="12" class="text-center py-4 text-danger">Failed to load history.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="13" class="text-center py-4 text-danger">Failed to load history.</td></tr>';
         });
     }
 
@@ -2133,12 +2402,15 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
             const fullMsg = l.rendered_message || '';
             const preview = fullMsg.substring(0, 95) + (fullMsg.length > 95 ? '...' : '');
             const cleanDigits = String(l.recipient_contact || '').replace(/[^\d]/g, '');
-            const waUrl = (l.channel === 'sms' && cleanDigits.length >= 7)
+            const waUrl = ((l.channel === 'sms' || l.channel === 'whatsapp') && cleanDigits.length >= 7)
                 ? `https://wa.me/${cleanDigits}?text=${encodeURIComponent(fullMsg)}`
                 : '';
             const gwRaw = l.gateway_response || '';
             const gwNice = formatGatewayResponse(gwRaw);
             const canMarkManual = (l.status === 'skipped_invalid' || l.status === 'failed');
+            const chBadge = l.channel === 'whatsapp'
+                ? '<span class="badge" style="background:#dcfce7; color:#15803d; font-size:10px;"><i class="fa-brands fa-whatsapp me-1"></i>WA</span>'
+                : `<span class="badge bg-light text-dark border text-uppercase" style="font-size:10px;">${escHtml(l.channel)}</span>`;
 
             html += `
                 <tr>
@@ -2148,7 +2420,7 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
                         <div class="text-muted" style="font-size:10.5px;">${escHtml(l.flat_name)}</div>
                     </td>
                     <td class="text-nowrap">${escHtml(l.project_name || '')}</td>
-                    <td><span class="badge bg-light text-dark border text-uppercase" style="font-size:10px;">${escHtml(l.channel)}</span></td>
+                    <td>${chBadge}</td>
                     <td class="text-nowrap fw-medium">${escHtml(l.recipient_contact)}</td>
                     <td>
                         ${statusBadgeHtml(l.status)}
@@ -2195,7 +2467,7 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
                 try {
                     const fd = new FormData();
                     fd.append('log_id', logId);
-                    fd.append('method', channel === 'email' ? 'Manual Email' : 'Manual SMS');
+                    fd.append('method', channel === 'email' ? 'Manual Email' : (channel === 'whatsapp' ? 'WhatsApp' : 'Manual SMS'));
 
                     const resp = await fetch(baseUrl + '/ced-client-broadcast/mark-manual', {
                         method: 'POST',
@@ -2298,7 +2570,7 @@ $preselectedAgentId   = (int)($preselected_agent_id ?? 0);
     async function retryFailedCampaign(campaignId, isTesting) {
         const ok = await Swal.fire({
             title: 'Retry Failed Recipients?',
-            text: `Re-dispatch all failed SMS/Email jobs in Campaign #${campaignId}?`,
+            text: `Re-dispatch all failed SMS/WhatsApp/Email jobs in Campaign #${campaignId}?`,
             icon: 'question',
             showCancelButton: true,
             confirmButtonText: 'Yes, Retry',

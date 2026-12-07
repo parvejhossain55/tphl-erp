@@ -3633,6 +3633,72 @@ class AccountClient extends Model
     }
 
     /**
+     * Safely restore parent EMI's due_emi_amount when a settlement is rejected, trashed, or deleted.
+     * Caps restored due at max(0, per_emi_amount - parent.amount) and syncs emi_schedules.
+     */
+    public function restoreParentEmiDueSafely($bookingId, $parentId, $settlementAmount)
+    {
+        $bookingId = (int) $bookingId;
+        $parentId = (int) $parentId;
+        $settlementAmount = max(0.0, (float) $settlementAmount);
+        if ($parentId <= 0 || $settlementAmount <= 0) {
+            return;
+        }
+
+        $pStmt = $this->db->prepare("SELECT amount, due_emi_amount FROM lead_payments WHERE id = ? AND booking_id = ? LIMIT 1");
+        if (!$pStmt) {
+            return;
+        }
+        $pStmt->bind_param("ii", $parentId, $bookingId);
+        $pStmt->execute();
+        $parentRow = $pStmt->get_result()->fetch_assoc();
+        $pStmt->close();
+
+        if (!$parentRow) {
+            return;
+        }
+
+        $parentAmount = (float) ($parentRow['amount'] ?? 0);
+        $currentDue   = (float) ($parentRow['due_emi_amount'] ?? 0);
+        $newDue       = round($currentDue + $settlementAmount, 2);
+
+        $summary      = $this->getPaymentSummaryByBookingId($bookingId);
+        $perEmiAmount = (float) ($summary['per_emi_amount'] ?? 0);
+        if ($perEmiAmount > 0) {
+            $maxAllowedDue = max(0.0, round($perEmiAmount - $parentAmount, 2));
+            $newDue = min($newDue, $maxAllowedDue);
+        }
+
+        $newStatus = ($newDue > 0) ? 'partially_paid' : 'paid';
+
+        $updLp = $this->db->prepare("
+            UPDATE lead_payments
+            SET due_emi_amount = ?,
+                payment_status = ?
+            WHERE id = ? AND booking_id = ?
+        ");
+        if (!$updLp) {
+            throw new Exception("Failed to prepare parent EMI due restore: " . $this->db->error);
+        }
+        $updLp->bind_param("dsii", $newDue, $newStatus, $parentId, $bookingId);
+        if (!$updLp->execute()) {
+            throw new Exception("Failed to restore parent EMI due: " . $updLp->error);
+        }
+        $updLp->close();
+
+        $updSched = $this->db->prepare("
+            UPDATE emi_schedules
+            SET due_emi_amount = ?
+            WHERE lead_payment_id = ? AND lead_booking_id = ?
+        ");
+        if ($updSched) {
+            $updSched->bind_param("dii", $newDue, $parentId, $bookingId);
+            $updSched->execute();
+            $updSched->close();
+        }
+    }
+
+    /**
      * Delete a transaction and its associated EMI schedule row.
      * Renumbers remaining EMI schedules to eliminate gaps.
      */
@@ -3645,7 +3711,7 @@ class AccountClient extends Model
             $bookingId = (int) $bookingId;
 
             // Verify the payment exists and belongs to this booking
-            $chk = $this->db->prepare("SELECT id, payment_type, settlement_type, parent_payment_id, amount, verification_status FROM lead_payments WHERE id = ? AND booking_id = ?");
+            $chk = $this->db->prepare("SELECT id, payment_type, settlement_type, parent_payment_id, amount, verification_status, is_trashed FROM lead_payments WHERE id = ? AND booking_id = ?");
             $chk->bind_param("ii", $paymentId, $bookingId);
             $chk->execute();
             $row = $chk->get_result()->fetch_assoc();
@@ -3659,22 +3725,9 @@ class AccountClient extends Model
             $isSettlement = ($paymentType === 'emi_due_settlement' || $settlementType === 'emi_due_settlement' || !empty($row['parent_payment_id']));
 
             // 0. If deleting a settlement, restore the parent EMI's outstanding due
-            // Only restore if the settlement was NOT rejected (because rejection already restores it)
-            if ($isSettlement && !empty($row['parent_payment_id']) && $row['verification_status'] !== 'rejected') {
-                $parentId = (int) $row['parent_payment_id'];
-                $settlementAmount = (float) $row['amount'];
-
-                // Restore due_emi_amount on parent and set status back to partially_paid
-                $restoreStmt = $this->db->prepare("
-                    UPDATE lead_payments 
-                    SET due_emi_amount = due_emi_amount + ?, 
-                        payment_status = 'partially_paid'
-                    WHERE id = ? AND booking_id = ?
-                ");
-                $restoreStmt->bind_param("dii", $settlementAmount, $parentId, $bookingId);
-                if (!$restoreStmt->execute()) {
-                    throw new Exception("Failed to restore parent EMI due: " . $restoreStmt->error);
-                }
+            // Only restore if NOT already rejected or trashed (prevents double-restore)
+            if ($isSettlement && !empty($row['parent_payment_id']) && $row['verification_status'] !== 'rejected' && empty($row['is_trashed'])) {
+                $this->restoreParentEmiDueSafely($bookingId, (int) $row['parent_payment_id'], (float) $row['amount']);
             }
 
             // 1. Delete associated emi_schedule row (if EMI and not a settlement)
@@ -3841,6 +3894,7 @@ class AccountClient extends Model
                 es.due_date as emi_due_date,
                 es.status as emi_status,
                 es.service_fee as emi_service_fee,
+                pesi.is_active as emi_is_active,
                 CASE 
                     WHEN lp.settlement_type = 'emi_due_settlement' AND parent_es.emi_no IS NOT NULL 
                     THEN CONCAT(parent_es.emi_no, 
@@ -3852,18 +3906,20 @@ class AccountClient extends Model
                             ELSE 'th'
                         END, ' Installment(Settlement)')
                     WHEN lp.settlement_type = 'emi_due_settlement' THEN 'EMI SETTLEMENT'
-                    WHEN lp.payment_type = 'emi' AND es.emi_no IS NOT NULL 
+                    WHEN lp.payment_type = 'emi' AND COALESCE(es.emi_no, lp.emi_no) IS NOT NULL 
                     THEN CONCAT(
-                        CASE WHEN lp.payment_status = 'partially_paid' THEN 'Advance ' ELSE '' END,
-                        es.emi_no, 
+                        CASE WHEN pesi.is_active = 0 THEN 'Advance ' ELSE '' END,
+                        COALESCE(es.emi_no, lp.emi_no), 
                         CASE 
-                            WHEN es.emi_no % 100 IN (11,12,13) THEN 'th'
-                            WHEN es.emi_no % 10 = 1 THEN 'st'
-                            WHEN es.emi_no % 10 = 2 THEN 'nd'
-                            WHEN es.emi_no % 10 = 3 THEN 'rd'
+                            WHEN COALESCE(es.emi_no, lp.emi_no) % 100 IN (11,12,13) THEN 'th'
+                            WHEN COALESCE(es.emi_no, lp.emi_no) % 10 = 1 THEN 'st'
+                            WHEN COALESCE(es.emi_no, lp.emi_no) % 10 = 2 THEN 'nd'
+                            WHEN COALESCE(es.emi_no, lp.emi_no) % 10 = 3 THEN 'rd'
                             ELSE 'th'
-                        END, ' Installment'
+                        END, ' Installment',
+                        CASE WHEN lp.payment_status = 'partially_paid' THEN ' (Partial)' ELSE '' END
                     )
+                    WHEN lp.payment_type = 'emi' AND lp.payment_status = 'partially_paid' THEN 'EMI Installment (Partial)'
                     WHEN lp.payment_type = 'registration' THEN 'REGISTRATION'
                     WHEN lp.payment_type = 'booking_money' THEN 'BOOKING'
                     WHEN lp.payment_type = 'land_share' THEN 'LAND SHARE'
@@ -3886,9 +3942,11 @@ class AccountClient extends Model
                             ELSE 'th'
                         END, ' Installment')
                     WHEN lp.settlement_type = 'emi_due_settlement' THEN 'EMI Due Settlement'
-                    WHEN COALESCE(lp.is_emi_discount, 0) = 1 AND lp.payment_status = 'partially_paid' THEN 'Advance Installment'
+                    WHEN COALESCE(lp.is_emi_discount, 0) = 1 AND pesi.is_active = 0 THEN 'Advance Installment'
                     WHEN COALESCE(lp.is_emi_discount, 0) = 1 THEN 'EMI Discount'
-                    WHEN lp.payment_type = 'emi' AND lp.payment_status = 'partially_paid' THEN 'Advance Installment'
+                    WHEN lp.payment_type = 'emi' AND pesi.is_active = 0 AND lp.payment_status = 'partially_paid' THEN 'Advance Installment (Partial)'
+                    WHEN lp.payment_type = 'emi' AND pesi.is_active = 0 THEN 'Advance Installment'
+                    WHEN lp.payment_type = 'emi' AND lp.payment_status = 'partially_paid' THEN 'EMI Payment (Partial)'
                     WHEN lp.payment_type = 'emi' THEN 'EMI Payment'
                     WHEN lp.payment_type = 'registration' THEN 'Registration Money'
                     WHEN lp.payment_type = 'mutation_cost' THEN 'Mutation Cost'
@@ -3915,6 +3973,7 @@ class AccountClient extends Model
             LEFT JOIN users uv ON uv.id = lp.verified_by
             LEFT JOIN emi_schedules es ON es.lead_payment_id = lp.id
             LEFT JOIN emi_schedules parent_es ON parent_es.lead_payment_id = lp.parent_payment_id
+            LEFT JOIN project_emi_schedule_items pesi ON pesi.project_id = lb.project_id AND pesi.emi_no = COALESCE(es.emi_no, lp.emi_no)
             LEFT JOIN company_bank_accounts cb ON cb.id = lp.bank_id
             LEFT JOIN users uh ON uh.id = lp.handover_to
             LEFT JOIN users uu ON uu.id = lp.updated_by
@@ -4012,6 +4071,7 @@ class AccountClient extends Model
                 es.due_emi_amount,
                 es.due_date as emi_due_date,
                 es.status as emi_status,
+                pesi.is_active as emi_is_active,
                 lb.discount_amount,
                 lb.booking_date as booking_date,
                 CASE 
@@ -4025,18 +4085,20 @@ class AccountClient extends Model
                             ELSE 'th'
                         END, ' Installment(Settlement)')
                     WHEN lp.settlement_type = 'emi_due_settlement' THEN 'EMI SETTLEMENT'
-                    WHEN lp.payment_type = 'emi' AND es.emi_no IS NOT NULL 
+                    WHEN lp.payment_type = 'emi' AND COALESCE(es.emi_no, lp.emi_no) IS NOT NULL 
                     THEN CONCAT(
-                        CASE WHEN lp.payment_status = 'partially_paid' THEN 'Advance ' ELSE '' END,
-                        es.emi_no, 
+                        CASE WHEN pesi.is_active = 0 THEN 'Advance ' ELSE '' END,
+                        COALESCE(es.emi_no, lp.emi_no), 
                         CASE 
-                            WHEN es.emi_no % 100 IN (11,12,13) THEN 'th'
-                            WHEN es.emi_no % 10 = 1 THEN 'st'
-                            WHEN es.emi_no % 10 = 2 THEN 'nd'
-                            WHEN es.emi_no % 10 = 3 THEN 'rd'
+                            WHEN COALESCE(es.emi_no, lp.emi_no) % 100 IN (11,12,13) THEN 'th'
+                            WHEN COALESCE(es.emi_no, lp.emi_no) % 10 = 1 THEN 'st'
+                            WHEN COALESCE(es.emi_no, lp.emi_no) % 10 = 2 THEN 'nd'
+                            WHEN COALESCE(es.emi_no, lp.emi_no) % 10 = 3 THEN 'rd'
                             ELSE 'th'
-                        END, ' Installment'
+                        END, ' Installment',
+                        CASE WHEN lp.payment_status = 'partially_paid' THEN ' (Partial)' ELSE '' END
                     )
+                    WHEN lp.payment_type = 'emi' AND lp.payment_status = 'partially_paid' THEN 'EMI Installment (Partial)'
                     WHEN lp.payment_type = 'registration' THEN 'REGISTRATION'
                     WHEN lp.payment_type = 'booking_money' THEN 'BOOKING'
                     WHEN lp.payment_type = 'land_share' THEN 'LAND SHARE'
@@ -4058,7 +4120,11 @@ class AccountClient extends Model
                             ELSE 'th'
                         END, ' Installment')
                     WHEN lp.settlement_type = 'emi_due_settlement' THEN 'EMI Due Settlement'
+                    WHEN COALESCE(lp.is_emi_discount, 0) = 1 AND pesi.is_active = 0 THEN 'Advance Installment'
                     WHEN COALESCE(lp.is_emi_discount, 0) = 1 THEN 'EMI Discount'
+                    WHEN lp.payment_type = 'emi' AND pesi.is_active = 0 AND lp.payment_status = 'partially_paid' THEN 'Advance Installment (Partial)'
+                    WHEN lp.payment_type = 'emi' AND pesi.is_active = 0 THEN 'Advance Installment'
+                    WHEN lp.payment_type = 'emi' AND lp.payment_status = 'partially_paid' THEN 'EMI Payment (Partial)'
                     WHEN lp.payment_type = 'emi' THEN 'EMI Payment'
                     WHEN lp.payment_type = 'registration' THEN 'Registration Money'
                     WHEN lp.payment_type = 'mutation_cost' THEN 'Mutation Cost'
@@ -4083,6 +4149,7 @@ class AccountClient extends Model
             LEFT JOIN users uu ON uu.id = lp.updated_by
             LEFT JOIN emi_schedules es ON es.lead_payment_id = lp.id
             LEFT JOIN emi_schedules parent_es ON parent_es.lead_payment_id = lp.parent_payment_id
+            LEFT JOIN project_emi_schedule_items pesi ON pesi.project_id = lb.project_id AND pesi.emi_no = COALESCE(es.emi_no, lp.emi_no)
             LEFT JOIN company_bank_accounts b ON b.id = lp.bank_id
             WHERE lp.is_trashed = 0 AND lp.booking_id = ?
         ";
@@ -4488,6 +4555,7 @@ class AccountClient extends Model
                    es.due_emi_amount,
                    es.service_fee as emi_service_fee,
                    es.emi_amount as emi_schedule_amount,
+                   pesi.is_active as emi_is_active,
                    uv.full_name as verified_by_name,
                    uv.role_id as verified_by_role_id,
                    (SELECT r.name FROM roles r WHERE r.id = uv.role_id) as verified_by_role_name,
@@ -4535,7 +4603,7 @@ class AccountClient extends Model
                            END, ' Installment(Settlement)')
                        WHEN lp.settlement_type = 'emi_due_settlement' THEN 'EMI SETTLEMENT'
                        WHEN lp.payment_type = 'emi' AND COALESCE(es.emi_no, lp.emi_no) IS NOT NULL THEN CONCAT(
-                           CASE WHEN lp.payment_status = 'partially_paid' THEN 'Advance ' ELSE '' END,
+                           CASE WHEN pesi.is_active = 0 THEN 'Advance ' ELSE '' END,
                            COALESCE(es.emi_no, lp.emi_no), 
                            CASE 
                                WHEN COALESCE(es.emi_no, lp.emi_no) % 100 IN (11,12,13) THEN 'th'
@@ -4543,9 +4611,10 @@ class AccountClient extends Model
                                WHEN COALESCE(es.emi_no, lp.emi_no) % 10 = 2 THEN 'nd'
                                WHEN COALESCE(es.emi_no, lp.emi_no) % 10 = 3 THEN 'rd'
                                ELSE 'th'
-                           END, ' Installment'
+                           END, ' Installment',
+                           CASE WHEN lp.payment_status = 'partially_paid' THEN ' (Partial)' ELSE '' END
                        )
-                       WHEN lp.payment_type = 'emi' AND lp.payment_status = 'partially_paid' THEN 'Advance Installment'
+                       WHEN lp.payment_type = 'emi' AND lp.payment_status = 'partially_paid' THEN 'EMI Installment (Partial)'
                        WHEN lp.payment_type = 'registration' THEN 'REGISTRATION'
                        WHEN lp.payment_type = 'booking_money' THEN 'BOOKING'
                        WHEN lp.payment_type = 'land_share' THEN 'LAND SHARE'
@@ -4568,7 +4637,11 @@ class AccountClient extends Model
                                WHEN parent_es.emi_no % 10 = 3 THEN 'rd'
                                ELSE 'th'
                        END, ' Installment')
+                       WHEN COALESCE(lp.is_emi_discount, 0) = 1 AND pesi.is_active = 0 THEN 'Advance Installment'
                        WHEN COALESCE(lp.is_emi_discount, 0) = 1 THEN 'EMI Discount'
+                       WHEN lp.payment_type = 'emi' AND pesi.is_active = 0 AND lp.payment_status = 'partially_paid' THEN 'Advance Installment (Partial)'
+                       WHEN lp.payment_type = 'emi' AND pesi.is_active = 0 THEN 'Advance Installment'
+                       WHEN lp.payment_type = 'emi' AND lp.payment_status = 'partially_paid' THEN 'EMI Payment (Partial)'
                        WHEN lp.payment_type = 'emi' THEN 'EMI Payment'
                        WHEN lp.payment_type = 'registration' THEN 'Registration Money'
                        WHEN lp.payment_type = 'booking_money' THEN 'Booking Money'
@@ -4591,6 +4664,7 @@ class AccountClient extends Model
             LEFT JOIN flats f ON f.id = lb.flat_id
             LEFT JOIN emi_schedules es ON es.lead_payment_id = lp.id
             LEFT JOIN emi_schedules parent_es ON parent_es.lead_payment_id = lp.parent_payment_id
+            LEFT JOIN project_emi_schedule_items pesi ON pesi.project_id = lb.project_id AND pesi.emi_no = COALESCE(es.emi_no, lp.emi_no)
             LEFT JOIN users uv ON uv.id = lp.verified_by
             LEFT JOIN users uu ON uu.id = lp.updated_by
             LEFT JOIN users sales_u ON sales_u.id = COALESCE(NULLIF(lb.sales_by_id, 0), NULLIF(l.assigned_id, 0))
@@ -5645,6 +5719,38 @@ class AccountClient extends Model
 
             if ($transactionData['payment_type'] === 'emi') {
                 $summary = $this->getPaymentSummaryByBookingId($oldTransaction['booking_id']);
+                $perEmiAmount = (float) ($summary['per_emi_amount'] ?? 0);
+                $newDueCheck = isset($emiScheduleData['due_emi_amount']) ? (float) $emiScheduleData['due_emi_amount'] : 0.0;
+
+                if ($newDueCheck < 0) {
+                    throw new Exception("EMI due amount cannot be negative.");
+                }
+
+                $isSettlementRow = (($oldTransaction['settlement_type'] ?? '') === 'emi_due_settlement' || !empty($oldTransaction['parent_payment_id']));
+                if ($isSettlementRow) {
+                    if ($newDueCheck > 0) {
+                        throw new Exception("EMI due settlement entries cannot carry a due amount.");
+                    }
+                    if ($perEmiAmount > 0) {
+                        $maxSettlementAmt = $perEmiAmount;
+                        if (!empty($oldTransaction['parent_payment_id'])) {
+                            $pIdCheck = (int) $oldTransaction['parent_payment_id'];
+                            $pAmtRes = $this->db->query("SELECT amount FROM lead_payments WHERE id = {$pIdCheck} LIMIT 1");
+                            if ($pAmtRes && ($pAmtRow = $pAmtRes->fetch_assoc())) {
+                                $maxSettlementAmt = max(0.0, round($perEmiAmount - (float)$pAmtRow['amount']));
+                            }
+                        }
+                        if ($finalAmount > ($maxSettlementAmt + 1)) {
+                            throw new Exception("EMI due settlement amount (Tk. " . number_format($finalAmount, 2) . ") cannot exceed the parent EMI shortfall (Tk. " . number_format($maxSettlementAmt, 2) . ").");
+                        }
+                    }
+                } elseif ($perEmiAmount > 0) {
+                    $maxAllowedDue = max(0.0, round($perEmiAmount - $finalAmount));
+                    if ($newDueCheck > ($maxAllowedDue + 1)) {
+                        throw new Exception("EMI due amount (Tk. " . number_format($newDueCheck, 2) . ") cannot exceed remaining per-EMI cap (Tk. " . number_format($maxAllowedDue, 2) . ").");
+                    }
+                }
+
                 $serviceChargeRate = (float) ($summary['service_charge_per_emi'] ?? 0);
                 $finalServiceFee = ($serviceChargeRate > 0) ? round($finalAmount * ($serviceChargeRate / 100)) : round($finalAmount * 0.10);
             }
@@ -7404,7 +7510,7 @@ class AccountClient extends Model
             $bookingId = (int)$bookingId;
             $userId    = (int)$userId;
 
-            $chk = $this->db->prepare("SELECT id, payment_type, settlement_type, parent_payment_id, amount, verification_status FROM lead_payments WHERE id = ? AND booking_id = ?");
+            $chk = $this->db->prepare("SELECT id, payment_type, settlement_type, parent_payment_id, amount, verification_status, is_trashed FROM lead_payments WHERE id = ? AND booking_id = ?");
             $chk->bind_param("ii", $paymentId, $bookingId);
             $chk->execute();
             $row = $chk->get_result()->fetch_assoc();
@@ -7416,18 +7522,9 @@ class AccountClient extends Model
             $settlementType = $row['settlement_type'] ?? null;
             $isSettlement = ($paymentType === 'emi_due_settlement' || $settlementType === 'emi_due_settlement' || !empty($row['parent_payment_id']));
 
-            // If trashing a settlement, restore the parent EMI's outstanding due
-            if ($isSettlement && !empty($row['parent_payment_id']) && $row['verification_status'] !== 'rejected') {
-                $parentId = (int)$row['parent_payment_id'];
-                $settlementAmount = (float)$row['amount'];
-                $restoreStmt = $this->db->prepare("
-                    UPDATE lead_payments 
-                    SET due_emi_amount = due_emi_amount + ?, 
-                        payment_status = 'partially_paid'
-                    WHERE id = ? AND booking_id = ?
-                ");
-                $restoreStmt->bind_param("dii", $settlementAmount, $parentId, $bookingId);
-                $restoreStmt->execute();
+            // If trashing a settlement, safely restore the parent EMI's outstanding due (capped & synced)
+            if ($isSettlement && !empty($row['parent_payment_id']) && $row['verification_status'] !== 'rejected' && empty($row['is_trashed'])) {
+                $this->restoreParentEmiDueSafely($bookingId, (int)$row['parent_payment_id'], (float)$row['amount']);
             }
 
             $stmt = $this->db->prepare("UPDATE lead_payments SET is_trashed = 1, trashed_by = ?, trashed_at = NOW() WHERE id = ? AND booking_id = ?");

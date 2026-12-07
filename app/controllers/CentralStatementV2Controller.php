@@ -272,7 +272,7 @@ class CentralStatementV2Controller extends Controller
             $pvEnd = ($period === 'all_time' && empty($_GET['row_end'])) ? null : $overrideEnd;
             $result = $this->model->getPendingVerificationTransactions($pvStart, $pvEnd, $filters, 500);
         } else {
-            $result = $this->model->getDrilldownTransactions($overrideStart, $overrideEnd, $filters, 300);
+            $result = $this->model->getDrilldownTransactions($overrideStart, $overrideEnd, $filters, 500);
         }
         echo json_encode([
             'status' => 'success',

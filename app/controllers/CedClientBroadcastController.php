@@ -90,6 +90,9 @@ class CedClientBroadcastController extends Controller
         $config = require dirname(__DIR__) . '/config/config.php';
         $globalSmsTestingMode = !empty($config['sms_testing_mode']);
 
+        require_once dirname(__DIR__) . '/services/WaCloudService.php';
+        $waService = new WaCloudService();
+
         $preselectedProjectId = isset($_GET['project_id']) && $_GET['project_id'] !== '' ? (int)$_GET['project_id'] : 0;
         $preselectedAgentId   = ($preselectedProjectId > 0 && isset($projectAgentMap[$preselectedProjectId]))
             ? (int)$projectAgentMap[$preselectedProjectId]
@@ -97,11 +100,14 @@ class CedClientBroadcastController extends Controller
 
         $this->view('ced/ced-client-broadcast', [
             'current_route'          => 'ced-client-broadcast',
-            'page_title'             => 'CED Client SMS & Email Broadcast',
+            'page_title'             => 'CED Client SMS, Email & WhatsApp Broadcast',
             'projects_list'          => $projectsList,
             'agents_list'            => $agentsList,
             'project_agent_map'      => $projectAgentMap,
             'global_sms_testing'     => $globalSmsTestingMode,
+            'wacloud_configured'     => $waService->isConfigured(),
+            'wacloud_testing'        => $waService->isTestingMode(),
+            'wacloud_instance_id'    => $waService->getInstanceId(),
             'preselected_project_id' => $preselectedProjectId,
             'preselected_agent_id'   => $preselectedAgentId,
         ]);
@@ -146,6 +152,7 @@ class CedClientBroadcastController extends Controller
             'total'          => count($clients),
             'valid_phone'    => 0,
             'valid_email'    => 0,
+            'valid_whatsapp' => 0,
             'total_due_sum'  => 0.0,
             'emi_due_sum'    => 0.0,
             'upcoming_count' => 0,
@@ -157,6 +164,9 @@ class CedClientBroadcastController extends Controller
             }
             if ($c['email_valid']) {
                 $summary['valid_email']++;
+            }
+            if (!empty($c['whatsapp_valid'])) {
+                $summary['valid_whatsapp']++;
             }
             $summary['total_due_sum'] += $c['total_due'];
             $summary['emi_due_sum']   += $c['regular_emi_due'];
@@ -189,11 +199,26 @@ class CedClientBroadcastController extends Controller
             exit;
         }
 
-        $channel = trim((string)($_POST['channel'] ?? 'sms'));
-        if (!in_array($channel, ['sms', 'email', 'both'], true)) {
+        $rawChannel = strtolower(trim((string)($_POST['channel'] ?? 'sms')));
+        $selectedChannels = [];
+        if ($rawChannel === 'both') {
+            $selectedChannels = ['sms', 'email'];
+        } elseif ($rawChannel === 'all') {
+            $selectedChannels = ['sms', 'email', 'whatsapp'];
+        } else {
+            foreach (explode(',', $rawChannel) as $part) {
+                $p = trim($part);
+                if (in_array($p, ['sms', 'email', 'whatsapp'], true)) {
+                    $selectedChannels[] = $p;
+                }
+            }
+            $selectedChannels = array_values(array_unique($selectedChannels));
+        }
+        if (empty($selectedChannels)) {
             echo json_encode(['success' => false, 'message' => 'Invalid communication channel.']);
             exit;
         }
+        $channel = implode(',', $selectedChannels);
 
         $rawBookingIds = $_POST['booking_ids'] ?? [];
         if (is_string($rawBookingIds)) {
@@ -206,19 +231,30 @@ class CedClientBroadcastController extends Controller
             exit;
         }
 
-        $campaignTitle = trim((string)($_POST['campaign_title'] ?? ''));
-        $smsMessage    = trim((string)($_POST['sms_message'] ?? ''));
-        $emailSubject  = trim((string)($_POST['email_subject'] ?? ''));
-        $emailBody     = trim((string)($_POST['email_body'] ?? ''));
-        $includeSec    = !empty($_POST['include_secondary_contacts']) ? 1 : 0;
-        $isTesting     = !empty($_POST['is_testing']) ? 1 : 0;
-        $filterSummary = trim((string)($_POST['filter_summary'] ?? ''));
+        $campaignTitle      = trim((string)($_POST['campaign_title'] ?? ''));
+        $smsMessage         = trim((string)($_POST['sms_message'] ?? ''));
+        $whatsappMessage    = trim((string)($_POST['whatsapp_message'] ?? ''));
+        $whatsappInstanceId = trim((string)($_POST['whatsapp_instance_id'] ?? ''));
+        $emailSubject       = trim((string)($_POST['email_subject'] ?? ''));
+        $emailBody          = trim((string)($_POST['email_body'] ?? ''));
+        $includeSec         = !empty($_POST['include_secondary_contacts']) ? 1 : 0;
+        $isTesting          = !empty($_POST['is_testing']) ? 1 : 0;
+        $filterSummary      = trim((string)($_POST['filter_summary'] ?? ''));
 
-        $needSms   = in_array($channel, ['sms', 'both'], true);
-        $needEmail = in_array($channel, ['email', 'both'], true);
+        $needSms   = in_array('sms', $selectedChannels, true);
+        $needEmail = in_array('email', $selectedChannels, true);
+        $needWa    = in_array('whatsapp', $selectedChannels, true);
 
         if ($needSms && $smsMessage === '') {
             echo json_encode(['success' => false, 'message' => 'SMS message body is required.']);
+            exit;
+        }
+        if ($needWa && $whatsappInstanceId === '') {
+            echo json_encode(['success' => false, 'message' => 'Please select a WhatsApp sender account.']);
+            exit;
+        }
+        if ($needWa && $whatsappMessage === '') {
+            echo json_encode(['success' => false, 'message' => 'WhatsApp message body is required.']);
             exit;
         }
         if ($needEmail && ($emailSubject === '' || strip_tags($emailBody) === '')) {
@@ -236,14 +272,19 @@ class CedClientBroadcastController extends Controller
         require_once dirname(__DIR__) . '/services/SmsService.php';
         $smsService = new SmsService($this->db);
 
+        require_once dirname(__DIR__) . '/services/WaCloudService.php';
+        $waService = new WaCloudService();
+
         // Determine if messages contain booking-specific placeholders
         $unitPlaceholders = ['{flat_name}', '{total_due}', '{land_share_due}', '{dc_due}', '{emi_due}', '{next_emi_date}', '{next_emi_amount}'];
         $smsIsUnitSpecific   = $this->containsAnyPlaceholder($smsMessage, $unitPlaceholders);
+        $waIsUnitSpecific    = $this->containsAnyPlaceholder($whatsappMessage, $unitPlaceholders);
         $emailIsUnitSpecific = $this->containsAnyPlaceholder($emailSubject . ' ' . $emailBody, $unitPlaceholders);
 
         $jobs            = [];
         $skippedJobs     = [];
         $seenSmsContacts = [];
+        $seenWaContacts  = [];
         $seenEmails      = [];
         $skippedInvalid  = 0;
         $deduplicated    = 0;
@@ -374,6 +415,66 @@ class CedClientBroadcastController extends Controller
                     }
                 }
             }
+
+            // WhatsApp jobs
+            if ($needWa) {
+                $waPhones = [];
+                if (!empty($c['phone'])) {
+                    $waPhones[] = $c['phone'];
+                }
+                if ($includeSec && !empty($c['second_owner_phone'])) {
+                    $waPhones[] = $c['second_owner_phone'];
+                }
+
+                $validWaForBooking = [];
+                foreach ($waPhones as $rawPhone) {
+                    $v = $waService->validateWhatsAppNumber($rawPhone);
+                    if ($v['valid']) {
+                        $validWaForBooking[] = $v['normalized'];
+                    }
+                }
+                $validWaForBooking = array_values(array_unique($validWaForBooking));
+
+                $renderedWa = $this->renderPlaceholders($whatsappMessage, $c);
+                if (empty($validWaForBooking)) {
+                    $skippedInvalid++;
+                    $rawContact = trim((string)($c['phone'] ?? ''));
+                    $reason = $rawContact !== ''
+                        ? 'Invalid WhatsApp phone format — Manual follow-up needed'
+                        : 'No phone number — Manual follow-up needed';
+                    $skippedJobs[] = [
+                        'lead_id'           => $c['lead_id'],
+                        'booking_id'        => $c['booking_id'],
+                        'project_id'        => $c['project_id'],
+                        'client_name'       => $c['client_name'],
+                        'flat_name'         => $c['flat_name'],
+                        'channel'           => 'whatsapp',
+                        'recipient_contact' => $rawContact !== '' ? $rawContact : 'Missing',
+                        'subject'           => null,
+                        'rendered_message'  => $renderedWa,
+                        'gateway_response'  => $reason,
+                    ];
+                } else {
+                    foreach ($validWaForBooking as $normWa) {
+                        if (!$waIsUnitSpecific && isset($seenWaContacts[$normWa])) {
+                            $deduplicated++;
+                            continue;
+                        }
+                        $seenWaContacts[$normWa] = true;
+                        $jobs[] = [
+                            'lead_id'           => $c['lead_id'],
+                            'booking_id'        => $c['booking_id'],
+                            'project_id'        => $c['project_id'],
+                            'client_name'       => $c['client_name'],
+                            'flat_name'         => $c['flat_name'],
+                            'channel'           => 'whatsapp',
+                            'recipient_contact' => $normWa,
+                            'subject'           => null,
+                            'rendered_message'  => $renderedWa,
+                        ];
+                    }
+                }
+            }
         }
 
         if (empty($jobs) && empty($skippedJobs)) {
@@ -395,9 +496,9 @@ class CedClientBroadcastController extends Controller
 
         $stmtCamp = $this->db->prepare("
             INSERT INTO ced_broadcast_campaigns
-                (campaign_title, channel, filter_summary, sms_message, email_subject, email_body,
+                (campaign_title, channel, filter_summary, sms_message, whatsapp_message, whatsapp_instance_id, email_subject, email_body,
                  include_secondary_contacts, is_testing, total_clients, total_jobs, status, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         if (!$stmtCamp) {
             echo json_encode(['success' => false, 'message' => 'Database error creating campaign.']);
@@ -405,16 +506,20 @@ class CedClientBroadcastController extends Controller
         }
 
         $smsMsgDb  = $needSms ? $smsMessage : null;
+        $waMsgDb   = $needWa ? $whatsappMessage : null;
+        $waInstDb  = $needWa ? $whatsappInstanceId : null;
         $emSubjDb  = $needEmail ? $emailSubject : null;
         $emBodyDb  = $needEmail ? $emailBody : null;
         $filterDb  = $filterSummary !== '' ? $filterSummary : null;
 
         $stmtCamp->bind_param(
-            'ssssssiiiisi',
+            'ssssssssiiiisi',
             $campaignTitle,
             $channel,
             $filterDb,
             $smsMsgDb,
+            $waMsgDb,
+            $waInstDb,
             $emSubjDb,
             $emBodyDb,
             $includeSec,
@@ -529,14 +634,15 @@ class CedClientBroadcastController extends Controller
             exit;
         }
 
-        $qCamp = $this->db->query("SELECT id, is_testing, total_jobs FROM ced_broadcast_campaigns WHERE id = {$campaignId} LIMIT 1");
+        $qCamp = $this->db->query("SELECT id, is_testing, total_jobs, whatsapp_instance_id FROM ced_broadcast_campaigns WHERE id = {$campaignId} LIMIT 1");
         $campaign = $qCamp ? $qCamp->fetch_assoc() : null;
         if (!$campaign) {
             echo json_encode(['success' => false, 'message' => 'Campaign not found.']);
             exit;
         }
 
-        $campaignTesting = ((int)$campaign['is_testing'] === 1);
+        $campaignTesting      = ((int)$campaign['is_testing'] === 1);
+        $campaignWaInstanceId = !empty($campaign['whatsapp_instance_id']) ? (string)$campaign['whatsapp_instance_id'] : null;
         $config = require dirname(__DIR__) . '/config/config.php';
         $globalSmsTesting = !empty($config['sms_testing_mode']);
 
@@ -557,6 +663,9 @@ class CedClientBroadcastController extends Controller
             }
         }
 
+        $rateLimited = false;
+        $retryAfter  = 0;
+
         if (!empty($pendingRows)) {
             // Mark selected rows as 'processing' to avoid concurrent duplicate dispatch
             $lockIds = implode(',', array_map(fn($r) => (int)$r['id'], $pendingRows));
@@ -564,6 +673,7 @@ class CedClientBroadcastController extends Controller
 
             $smsRows   = array_values(array_filter($pendingRows, fn($r) => $r['channel'] === 'sms'));
             $emailRows = array_values(array_filter($pendingRows, fn($r) => $r['channel'] === 'email'));
+            $waRows    = array_values(array_filter($pendingRows, fn($r) => $r['channel'] === 'whatsapp'));
 
             $updStmt = $this->db->prepare("
                 UPDATE ced_broadcast_logs
@@ -660,6 +770,45 @@ class CedClientBroadcastController extends Controller
                 }
             }
 
+            // 3. Dispatch WhatsApp jobs via WACloud API (rate limit: 60 req/min)
+            if (!empty($waRows)) {
+                require_once dirname(__DIR__) . '/services/WaCloudService.php';
+                $waService = new WaCloudService();
+                $waDryRun  = ($campaignTesting || $waService->isTestingMode());
+
+                foreach ($waRows as $idx => $row) {
+                    $logId = (int)$row['id'];
+                    if ($rateLimited) {
+                        $this->db->query("UPDATE ced_broadcast_logs SET status = 'pending' WHERE id = {$logId}");
+                        continue;
+                    }
+
+                    if ($waDryRun) {
+                        $res = $waService->sendMessage($row['recipient_contact'], $row['rendered_message'], null, true, $campaignWaInstanceId);
+                        $st  = 'skipped_testing';
+                        $msg = $res['message'] ?? 'Skipped WhatsApp dispatch (Testing Mode ON)';
+                    } else {
+                        if ($idx > 0) {
+                            usleep(300000); // 0.3s pacing to stay well within WACloud 60/min limit
+                        }
+                        $res = $waService->sendMessage($row['recipient_contact'], $row['rendered_message'], null, false, $campaignWaInstanceId);
+                        if ((int)($res['http_code'] ?? 0) === 429) {
+                            $rateLimited = true;
+                            $retryAfter  = max(3, (int)($res['retry_after'] ?? 5));
+                            $this->db->query("UPDATE ced_broadcast_logs SET status = 'pending' WHERE id = {$logId}");
+                            continue;
+                        }
+                        $st  = !empty($res['success']) ? 'sent' : 'failed';
+                        $msg = (string)($res['response'] ?? ($res['message'] ?? ''));
+                    }
+
+                    if ($updStmt) {
+                        $updStmt->bind_param('ssi', $st, $msg, $logId);
+                        $updStmt->execute();
+                    }
+                }
+            }
+
             if ($updStmt) {
                 $updStmt->close();
             }
@@ -678,6 +827,10 @@ class CedClientBroadcastController extends Controller
             'sms_failed'         => $stats['sms_failed'],
             'email_sent'         => $stats['email_sent'],
             'email_failed'       => $stats['email_failed'],
+            'whatsapp_sent'      => $stats['whatsapp_sent'],
+            'whatsapp_failed'    => $stats['whatsapp_failed'],
+            'rate_limited'       => $rateLimited,
+            'retry_after'        => $retryAfter,
             'status'             => $stats['status'],
             'done'               => ($stats['remaining'] === 0),
         ]);
@@ -762,11 +915,13 @@ class CedClientBroadcastController extends Controller
                     'is_testing'         => (int)$r['is_testing'] === 1,
                     'total_clients'      => (int)$r['total_clients'],
                     'total_jobs'         => (int)$r['total_jobs'],
-                    'sms_sent_count'     => (int)$r['sms_sent_count'],
-                    'sms_failed_count'   => (int)$r['sms_failed_count'],
-                    'email_sent_count'   => (int)$r['email_sent_count'],
-                    'email_failed_count' => (int)$r['email_failed_count'],
-                    'skipped_count'      => (int)$r['skipped_count'],
+                    'sms_sent_count'        => (int)$r['sms_sent_count'],
+                    'sms_failed_count'      => (int)$r['sms_failed_count'],
+                    'email_sent_count'      => (int)$r['email_sent_count'],
+                    'email_failed_count'    => (int)$r['email_failed_count'],
+                    'whatsapp_sent_count'   => (int)($r['whatsapp_sent_count'] ?? 0),
+                    'whatsapp_failed_count' => (int)($r['whatsapp_failed_count'] ?? 0),
+                    'skipped_count'         => (int)$r['skipped_count'],
                     'status'             => $r['status'],
                     'creator_name'       => $r['creator_name'],
                     'created_at'         => $r['created_at'],
@@ -822,6 +977,51 @@ class CedClientBroadcastController extends Controller
             'campaign' => $campaign,
             'logs'     => $logs,
         ]);
+        exit;
+    }
+
+    /**
+     * AJAX: Fetch connected WhatsApp devices/accounts from WACloud API.
+     */
+    public function waDevicesAjax()
+    {
+        $this->requireAuth(true);
+        header('Content-Type: application/json; charset=utf-8');
+
+        require_once dirname(__DIR__) . '/services/WaCloudService.php';
+        $waService = new WaCloudService();
+
+        if (!$waService->isConfigured()) {
+            if ($waService->isTestingMode() && $waService->getInstanceId() !== '') {
+                echo json_encode([
+                    'success'         => true,
+                    'testing'         => true,
+                    'devices'         => [[
+                        'instance_id' => $waService->getInstanceId(),
+                        'phone'       => 'Testing Device',
+                        'name'        => 'Dry-Run Mode',
+                        'status'      => 'connected',
+                        'connected'   => true,
+                    ]],
+                    'total_count'     => 1,
+                    'connected_count' => 1,
+                    'message'         => 'Testing Mode ON (mock device)',
+                ]);
+                exit;
+            }
+            echo json_encode([
+                'success'         => false,
+                'devices'         => [],
+                'total_count'     => 0,
+                'connected_count' => 0,
+                'message'         => 'WACloud API key is not configured in app/config/wacloud.php',
+            ]);
+            exit;
+        }
+
+        $res = $waService->getDevices();
+        $res['default_instance_id'] = $waService->getInstanceId();
+        echo json_encode($res);
         exit;
     }
 
@@ -1165,6 +1365,9 @@ class CedClientBroadcastController extends Controller
         require_once dirname(__DIR__) . '/services/SmsService.php';
         $smsService = new SmsService($this->db);
 
+        require_once dirname(__DIR__) . '/services/WaCloudService.php';
+        $waService = new WaCloudService();
+
         // Compute upcoming EMI window cutoff if filter requested
         $upcomingCutoff = null;
         $upWindow = $filters['upcoming_emi_days'] ?? '';
@@ -1211,6 +1414,8 @@ class CedClientBroadcastController extends Controller
 
             $phoneVal   = $smsService->validatePhoneNumber($r['phone']);
             $phoneValid = !empty($phoneVal['valid']);
+            $waVal      = $waService->validateWhatsAppNumber($r['phone']);
+            $waValid    = !empty($waVal['valid']);
             $emailValid = ($r['email'] !== '' && filter_var($r['email'], FILTER_VALIDATE_EMAIL) !== false);
 
             // Apply post-aggregation filters (skipped when querying exact booking_ids for campaign creation)
@@ -1246,21 +1451,25 @@ class CedClientBroadcastController extends Controller
 
                 $ctFilter = $filters['contact_filter'] ?? '';
                 if ($ctFilter === 'has_phone' && !$phoneValid) continue;
+                if ($ctFilter === 'has_whatsapp' && !$waValid) continue;
                 if ($ctFilter === 'has_email' && !$emailValid) continue;
                 if ($ctFilter === 'has_both' && (!$phoneValid || !$emailValid)) continue;
             }
 
             $results[] = [
-                'booking_id'         => $bId,
-                'lead_id'            => (int)$r['lead_id'],
-                'project_id'         => (int)$r['project_id'],
-                'project_name'       => $r['project_name'],
-                'client_name'        => $r['client_name'],
-                'flat_name'          => $r['flat_name'],
-                'phone'              => $r['phone'],
-                'normalized_phone'   => $phoneValid ? $phoneVal['normalized'] : '',
-                'phone_valid'        => $phoneValid,
-                'second_owner_phone' => $r['second_owner_phone'],
+                'booking_id'             => $bId,
+                'lead_id'                => (int)$r['lead_id'],
+                'project_id'             => (int)$r['project_id'],
+                'project_name'           => $r['project_name'],
+                'client_name'            => $r['client_name'],
+                'flat_name'              => $r['flat_name'],
+                'phone'                  => $r['phone'],
+                'normalized_phone'       => $phoneValid ? $phoneVal['normalized'] : '',
+                'phone_valid'            => $phoneValid,
+                'whatsapp_valid'         => $waValid,
+                'whatsapp_normalized'    => $waValid ? $waVal['normalized'] : '',
+                'whatsapp_international' => !empty($waVal['is_international']),
+                'second_owner_phone'     => $r['second_owner_phone'],
                 'email'              => $r['email'],
                 'email_valid'        => $emailValid,
                 'alt_email'          => $r['alt_email'],
@@ -1373,37 +1582,43 @@ class CedClientBroadcastController extends Controller
     protected function syncCampaignStats(int $campaignId): array
     {
         $stats = [
-            'remaining'    => 0,
-            'total_jobs'   => 0,
-            'sms_sent'     => 0,
-            'sms_failed'   => 0,
-            'email_sent'   => 0,
-            'email_failed' => 0,
-            'status'       => 'processing',
+            'remaining'       => 0,
+            'total_jobs'      => 0,
+            'sms_sent'        => 0,
+            'sms_failed'      => 0,
+            'email_sent'      => 0,
+            'email_failed'    => 0,
+            'whatsapp_sent'   => 0,
+            'whatsapp_failed' => 0,
+            'status'          => 'processing',
         ];
 
         $q = $this->db->query("
             SELECT
                 SUM(CASE WHEN status != 'skipped_invalid' THEN 1 ELSE 0 END) AS total_jobs,
                 SUM(CASE WHEN status IN ('pending', 'processing') THEN 1 ELSE 0 END) AS remaining,
-                SUM(CASE WHEN channel = 'sms'   AND status IN ('sent', 'skipped_testing', 'manual_sent') THEN 1 ELSE 0 END) AS sms_sent,
-                SUM(CASE WHEN channel = 'sms'   AND status = 'failed' THEN 1 ELSE 0 END) AS sms_failed,
-                SUM(CASE WHEN channel = 'email' AND status IN ('sent', 'skipped_testing', 'manual_sent') THEN 1 ELSE 0 END) AS email_sent,
-                SUM(CASE WHEN channel = 'email' AND status = 'failed' THEN 1 ELSE 0 END) AS email_failed
+                SUM(CASE WHEN channel = 'sms'      AND status IN ('sent', 'skipped_testing', 'manual_sent') THEN 1 ELSE 0 END) AS sms_sent,
+                SUM(CASE WHEN channel = 'sms'      AND status = 'failed' THEN 1 ELSE 0 END) AS sms_failed,
+                SUM(CASE WHEN channel = 'email'    AND status IN ('sent', 'skipped_testing', 'manual_sent') THEN 1 ELSE 0 END) AS email_sent,
+                SUM(CASE WHEN channel = 'email'    AND status = 'failed' THEN 1 ELSE 0 END) AS email_failed,
+                SUM(CASE WHEN channel = 'whatsapp' AND status IN ('sent', 'skipped_testing', 'manual_sent') THEN 1 ELSE 0 END) AS whatsapp_sent,
+                SUM(CASE WHEN channel = 'whatsapp' AND status = 'failed' THEN 1 ELSE 0 END) AS whatsapp_failed
             FROM ced_broadcast_logs
             WHERE campaign_id = {$campaignId}
         ");
         if ($q && ($row = $q->fetch_assoc())) {
-            $stats['total_jobs']   = (int)$row['total_jobs'];
-            $stats['remaining']    = (int)$row['remaining'];
-            $stats['sms_sent']     = (int)$row['sms_sent'];
-            $stats['sms_failed']   = (int)$row['sms_failed'];
-            $stats['email_sent']   = (int)$row['email_sent'];
-            $stats['email_failed'] = (int)$row['email_failed'];
+            $stats['total_jobs']      = (int)$row['total_jobs'];
+            $stats['remaining']       = (int)$row['remaining'];
+            $stats['sms_sent']        = (int)$row['sms_sent'];
+            $stats['sms_failed']      = (int)$row['sms_failed'];
+            $stats['email_sent']      = (int)$row['email_sent'];
+            $stats['email_failed']    = (int)$row['email_failed'];
+            $stats['whatsapp_sent']   = (int)$row['whatsapp_sent'];
+            $stats['whatsapp_failed'] = (int)$row['whatsapp_failed'];
         }
 
-        $totalSent   = $stats['sms_sent'] + $stats['email_sent'];
-        $totalFailed = $stats['sms_failed'] + $stats['email_failed'];
+        $totalSent   = $stats['sms_sent'] + $stats['email_sent'] + $stats['whatsapp_sent'];
+        $totalFailed = $stats['sms_failed'] + $stats['email_failed'] + $stats['whatsapp_failed'];
 
         if ($stats['remaining'] === 0) {
             if ($totalFailed === 0) {
@@ -1427,6 +1642,8 @@ class CedClientBroadcastController extends Controller
                 sms_failed_count = {$stats['sms_failed']},
                 email_sent_count = {$stats['email_sent']},
                 email_failed_count = {$stats['email_failed']},
+                whatsapp_sent_count = {$stats['whatsapp_sent']},
+                whatsapp_failed_count = {$stats['whatsapp_failed']},
                 status = '{$stEsc}'
                 {$completedSql}
             WHERE id = {$campaignId}

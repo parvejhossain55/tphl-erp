@@ -203,8 +203,9 @@ foreach ($validTransactions as $txn) {
                 $lastKnownEmiNo++;
                 $emiNo = $lastKnownEmiNo;
             }
+            $isAdvance = (isset($txn['emi_is_active']) && $txn['emi_is_active'] !== null && $txn['emi_is_active'] !== '' && (int)$txn['emi_is_active'] === 0);
             $isPartial = (!empty($txn['payment_status']) && strtolower($txn['payment_status']) === 'partially_paid');
-            $term = ($isPartial ? 'Advance ' : '') . 'Installment ' . $emiNo;
+            $term = ($isAdvance ? 'Advance ' : '') . 'Installment ' . $emiNo . ($isPartial ? ' (Partial)' : '');
         }
     } elseif ($paymentType === 'shop_service_charge') {
         $term = 'Shop Service Charge';
@@ -651,7 +652,7 @@ $paymentDatesDisplay = $paymentDateCount > 0
         .ledger-table tbody tr td.bal-col { font-weight: 400; color: #506058; }
         .ledger-table tbody tr.group-parent-row td.bal-col { font-weight: 600; color: #14251C; }
 
-        .ledger-table tfoot tr.total-row td {
+        .ledger-table tbody tr.total-row td {
             height: 40px;
             background: #DCE5F3;
             color: #14251C;
@@ -761,7 +762,7 @@ $paymentDatesDisplay = $paymentDateCount > 0
             .ledger-table tr { page-break-inside: avoid; }
             .ledger-table thead th { height: 28px !important; padding: 3px 6px !important; font-size: 8pt !important; }
             .ledger-table tbody tr.std-row td,
-            .ledger-table tfoot tr.total-row td { height: 26px !important; padding: 3px 6px !important; }
+            .ledger-table tbody tr.total-row td { height: 26px !important; padding: 3px 6px !important; }
             .ledger-table tbody tr.group-parent-row td { height: 30px !important; padding: 3px 6px !important; }
             .ledger-table tbody tr.alloc-label-row td { padding: 5px 6px 3px 96px !important; }
             .ledger-table tbody tr.alloc-child-row td { height: 22px !important; padding: 2px 6px !important; }
@@ -1051,6 +1052,18 @@ $paymentDatesDisplay = $paymentDateCount > 0
                             <td class="num bal-col"><?= number_format($runningBalance, 2) ?></td>
                         </tr>
                         <?php endif; ?>
+                        <tr class="total-row">
+                            <td></td>
+                            <td></td>
+                            <td>TOTAL</td>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                            <td class="num"><?= number_format($totalDiscountCol, 2) ?></td>
+                            <td class="num"><?= number_format($totalPaidCol, 2) ?></td>
+                            <td class="num"></td>
+                            <td class="num"><?= number_format(max(0, $runningBalance), 2) ?></td>
+                        </tr>
                     <?php else: ?>
                         <tr class="std-row">
                             <td colspan="10" class="center" style="padding:24px; color:#506058;">
@@ -1059,22 +1072,6 @@ $paymentDatesDisplay = $paymentDateCount > 0
                         </tr>
                     <?php endif; ?>
                 </tbody>
-                <?php if (!empty($ledgerEntries)): ?>
-                <tfoot>
-                    <tr class="total-row">
-                        <td></td>
-                        <td></td>
-                        <td>TOTAL</td>
-                        <td></td>
-                        <td></td>
-                        <td></td>
-                        <td class="num"><?= number_format($totalDiscountCol, 2) ?></td>
-                        <td class="num"><?= number_format($totalPaidCol, 2) ?></td>
-                        <td class="num"></td>
-                        <td class="num"><?= number_format(max(0, $runningBalance), 2) ?></td>
-                    </tr>
-                </tfoot>
-                <?php endif; ?>
             </table>
         </div>
 

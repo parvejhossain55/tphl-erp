@@ -1172,16 +1172,17 @@ if (isset($_SESSION['user']['role_id']) && in_array($_SESSION['user']['role_id']
             function showToast(item) {
                 const actKey = String(item.action_type || '').toLowerCase();
                 const isLead = (String(item.module || '').toLowerCase() === 'lead') || actKey.startsWith('lead_');
-                const isDeleted = !isLead && ((actKey === 'task_deleted') || (item.task_exists !== undefined && parseInt(item.task_exists, 10) === 0));
-                const meta = actionLabels[actKey] || { label: isLead ? 'Lead Notification' : 'New Notification', icon: 'fa-bell', color: '#006837', bg: '#ecfdf5' };
-                const taskId = (isDeleted || isLead) ? 0 : extractTaskId(item);
+                const isFeatureReq = (String(item.module || '').toLowerCase() === 'feature_requisition') || actKey.startsWith('fr_');
+                const isDeleted = !isLead && !isFeatureReq && ((actKey === 'task_deleted') || (item.task_exists !== undefined && parseInt(item.task_exists, 10) === 0));
+                const meta = actionLabels[actKey] || { label: isFeatureReq ? 'Feature Requisition' : (isLead ? 'Lead Notification' : 'New Notification'), icon: isFeatureReq ? 'fa-lightbulb' : 'fa-bell', color: '#006837', bg: '#ecfdf5' };
+                const taskId = (isDeleted || isLead || isFeatureReq) ? 0 : extractTaskId(item);
                 const resolvedCustomUrl = resolveNotifUrl(item.target_url);
                 const targetHref = taskId > 0
                     ? (baseUrl + '/my-work-dashboard?task_id=' + encodeURIComponent(taskId))
-                    : (resolvedCustomUrl || (baseUrl + (isLead ? '/lead-lists' : '/notifications')));
-                const openBtnLabel = isLead
-                    ? 'View Lead Details'
-                    : (taskId > 0 ? 'View Task Details' : 'Open Notifications');
+                    : (resolvedCustomUrl || (baseUrl + (isFeatureReq ? '/feature-requisitions' : (isLead ? '/lead-lists' : '/notifications'))));
+                const openBtnLabel = isFeatureReq
+                    ? 'View Feature Requisition'
+                    : (isLead ? 'View Lead Details' : (taskId > 0 ? 'View Task Details' : 'Open Notifications'));
 
                 const toast = document.createElement('div');
                 toast.className = 'tphl-notif-toast';

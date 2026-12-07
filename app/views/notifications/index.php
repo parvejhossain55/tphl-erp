@@ -30,6 +30,20 @@ $actionMeta = [
     'lead_team_assigned'   => ['label' => 'Lead Team Assigned', 'icon' => 'fa-users-between-lines',  'bg' => '#ecfdf5', 'color' => '#006837'],
     'lead_member_assigned' => ['label' => 'Lead Assigned',      'icon' => 'fa-user-check',           'bg' => '#ecfdf5', 'color' => '#006837'],
     'lead_reassigned'      => ['label' => 'Lead Reassigned',    'icon' => 'fa-people-arrows',        'bg' => '#f0fdf4', 'color' => '#087F5B'],
+    'fr_submitted'         => ['label' => 'Feature Submitted',  'icon' => 'fa-lightbulb',            'bg' => '#ecfdf5', 'color' => '#006837'],
+    'fr_approved'          => ['label' => 'Feature Approved',   'icon' => 'fa-circle-check',         'bg' => '#dcfce7', 'color' => '#166534'],
+    'fr_approved_for_it'   => ['label' => 'Ready for IT',       'icon' => 'fa-laptop-code',          'bg' => '#dbeafe', 'color' => '#1e40af'],
+    'fr_reviewed'          => ['label' => 'Feature Reviewed',   'icon' => 'fa-eye',                  'bg' => '#e0f2fe', 'color' => '#075985'],
+    'fr_changes_requested' => ['label' => 'Changes Requested',  'icon' => 'fa-pen-ruler',            'bg' => '#fef2f2', 'color' => '#b91c1c'],
+    'fr_rejected'          => ['label' => 'Feature Rejected',   'icon' => 'fa-ban',                  'bg' => '#fef2f2', 'color' => '#dc2626'],
+    'fr_reviewer_added'    => ['label' => 'Added to Feature',   'icon' => 'fa-user-plus',            'bg' => '#ecfdf5', 'color' => '#006837'],
+    'fr_edited'            => ['label' => 'Feature Edited',     'icon' => 'fa-pen-to-square',        'bg' => '#eff6ff', 'color' => '#1d4ed8'],
+    'fr_comment'           => ['label' => 'Feature Comment',    'icon' => 'fa-comment-dots',         'bg' => '#f0fdf4', 'color' => '#087F5B'],
+    'fr_it_assigned'       => ['label' => 'IT Assigned',        'icon' => 'fa-code',                 'bg' => '#e0e7ff', 'color' => '#3730a3'],
+    'fr_status_changed'    => ['label' => 'Feature Status',     'icon' => 'fa-arrows-rotate',        'bg' => '#f1f5f9', 'color' => '#334155'],
+    'fr_uat_ready'         => ['label' => 'Ready for UAT',      'icon' => 'fa-vial-circle-check',    'bg' => '#f3e8ff', 'color' => '#6b21a8'],
+    'fr_uat_signed_off'    => ['label' => 'UAT Signed Off',     'icon' => 'fa-rocket',               'bg' => '#dcfce7', 'color' => '#15803d'],
+    'fr_uat_gap'           => ['label' => 'UAT Gap Reported',   'icon' => 'fa-bug',                  'bg' => '#fef2f2', 'color' => '#dc2626'],
 ];
 
 $formatTimeAgo = function (?string $datetime): string {
@@ -302,16 +316,17 @@ $buildQueryUrl = function (array $overrides = []) use ($baseUrl, $filters): stri
                 $id         = (int)($item['id'] ?? 0);
                 $actKey     = strtolower((string)($item['action_type'] ?? ''));
                 $isLead     = (strtolower((string)($item['module'] ?? '')) === 'lead') || str_starts_with($actKey, 'lead_');
-                $isDeleted  = !$isLead && (($actKey === 'task_deleted') || (isset($item['task_exists']) && (int)$item['task_exists'] === 0));
+                $isFeatureReq = (strtolower((string)($item['module'] ?? '')) === 'feature_requisition') || str_starts_with($actKey, 'fr_');
+                $isDeleted  = !$isLead && !$isFeatureReq && (($actKey === 'task_deleted') || (isset($item['task_exists']) && (int)$item['task_exists'] === 0));
                 $taskId     = 0;
-                if (!$isDeleted && !$isLead) {
+                if (!$isDeleted && !$isLead && !$isFeatureReq) {
                     $taskId = (int)($item['task_id'] ?? 0);
                     if ($taskId <= 0 && preg_match('/\bT-(\d+)\b/i', (string)($item['message'] ?? ''), $tm)) {
                         $taskId = (int)$tm[1];
                     }
                 }
                 $isUnread   = empty($item['is_read']);
-                $meta       = $actionMeta[$actKey] ?? ['label' => ($isLead ? 'Lead Update' : 'Task Update'), 'icon' => 'fa-bell', 'bg' => '#f1f5f9', 'color' => '#475569'];
+                $meta       = $actionMeta[$actKey] ?? ['label' => ($isFeatureReq ? 'Feature Requisition' : ($isLead ? 'Lead Update' : 'Task Update')), 'icon' => 'fa-bell', 'bg' => '#f1f5f9', 'color' => '#475569'];
                 $actorName  = !empty($item['actor_name']) ? $item['actor_name'] : 'System';
                 $rawUrl     = $isDeleted ? '' : trim((string)($item['target_url'] ?? ''));
                 $targetHref = '';
@@ -368,7 +383,7 @@ $buildQueryUrl = function (array $overrides = []) use ($baseUrl, $filters): stri
                                    class="btn btn-sm btn-link p-0 text-decoration-none fw-semibold notif-open-link"
                                    data-notif-id="<?= $id ?>"
                                    style="font-size: 12.5px;">
-                                    <?= $isLead ? 'View Lead Details' : 'Open' ?> <i class="fa-solid fa-arrow-right ms-1"></i>
+                                    <?= $isFeatureReq ? 'View Feature Requisition' : ($isLead ? 'View Lead Details' : 'Open') ?> <i class="fa-solid fa-arrow-right ms-1"></i>
                                 </a>
                             <?php endif; ?>
                             <?php if ($isUnread): ?>
@@ -522,9 +537,10 @@ $buildQueryUrl = function (array $overrides = []) use ($baseUrl, $filters): stri
             const id = parseInt(item.id || 0, 10);
             const actKey = String(item.action_type || '').toLowerCase();
             const isLead = (String(item.module || '').toLowerCase() === 'lead') || actKey.startsWith('lead_');
-            const isDeleted = !isLead && ((actKey === 'task_deleted') || (item.task_exists !== undefined && parseInt(item.task_exists, 10) === 0));
+            const isFeatureReq = (String(item.module || '').toLowerCase() === 'feature_requisition') || actKey.startsWith('fr_');
+            const isDeleted = !isLead && !isFeatureReq && ((actKey === 'task_deleted') || (item.task_exists !== undefined && parseInt(item.task_exists, 10) === 0));
             let taskId = 0;
-            if (!isDeleted && !isLead) {
+            if (!isDeleted && !isLead && !isFeatureReq) {
                 taskId = parseInt(item.task_id || 0, 10);
                 if (!taskId) {
                     const m = String(item.message || '').match(/\bT-(\d+)\b/i);
@@ -532,7 +548,7 @@ $buildQueryUrl = function (array $overrides = []) use ($baseUrl, $filters): stri
                 }
             }
             const isUnread = !parseInt(item.is_read || 0, 10);
-            const meta = actionMeta[actKey] || { label: isLead ? 'Lead Update' : 'Task Update', icon: 'fa-bell', bg: '#f1f5f9', color: '#475569' };
+            const meta = actionMeta[actKey] || { label: isFeatureReq ? 'Feature Requisition' : (isLead ? 'Lead Update' : 'Task Update'), icon: 'fa-bell', bg: '#f1f5f9', color: '#475569' };
             const actorName = item.actor_name || 'System';
             const href = isDeleted ? '' : resolveTargetUrl(item.target_url);
             const timeAgo = formatTimeAgo(item.created_at || '');
@@ -556,7 +572,7 @@ $buildQueryUrl = function (array $overrides = []) use ($baseUrl, $filters): stri
                         '<div class="d-flex flex-wrap align-items-center gap-3 mt-2">' +
                             (taskId > 0
                                 ? '<a href="' + esc(baseUrl + '/my-work-dashboard?task_id=' + taskId) + '" class="btn btn-sm btn-link p-0 text-decoration-none fw-semibold notif-open-link" data-notif-id="' + id + '" style="font-size:12.5px;">View Task Details <i class="fa-solid fa-arrow-right ms-1"></i></a>'
-                                : (href ? '<a href="' + esc(href) + '" class="btn btn-sm btn-link p-0 text-decoration-none fw-semibold notif-open-link" data-notif-id="' + id + '" style="font-size:12.5px;">' + (isLead ? 'View Lead Details' : 'Open') + ' <i class="fa-solid fa-arrow-right ms-1"></i></a>' : '')) +
+                                : (href ? '<a href="' + esc(href) + '" class="btn btn-sm btn-link p-0 text-decoration-none fw-semibold notif-open-link" data-notif-id="' + id + '" style="font-size:12.5px;">' + (isFeatureReq ? 'View Feature Requisition' : (isLead ? 'View Lead Details' : 'Open')) + ' <i class="fa-solid fa-arrow-right ms-1"></i></a>' : '')) +
                             (isUnread
                                 ? '<button type="button" class="btn btn-sm btn-link p-0 text-muted text-decoration-none notif-mark-read-btn" data-notif-id="' + id + '" style="font-size:12px;"><i class="fa-solid fa-check me-1"></i>Mark as read</button>'
                                 : '<span class="text-muted" style="font-size:11.5px;"><i class="fa-solid fa-check-double text-success me-1"></i>Read</span>') +
