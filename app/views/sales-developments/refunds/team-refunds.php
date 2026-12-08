@@ -25,11 +25,11 @@ $statusBadgeMap = [
 <div class="d-md-flex d-block align-items-center justify-content-between my-3 page-header-breadcrumb">
     <div>
         <h4 class="page-title fw-bold fs-18 mb-1">
-            <i class="fa-light fa-rotate-left text-primary me-2"></i>Team Refunds Portal
+            <i class="fa-light fa-rotate-left text-primary me-2"></i><?= $isSalesExec ? 'My Refunds' : 'Team Refunds Portal' ?>
         </h4>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb mb-0 fs-12">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/team-dashboard">Sales</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= $isSalesExec ? 'my-dashboard' : 'team-dashboard' ?>">Sales</a></li>
                 <li class="breadcrumb-item active" aria-current="page">Refunds</li>
             </ol>
         </nav>
@@ -43,7 +43,7 @@ $statusBadgeMap = [
             <div class="col-md-4">
                 <label class="form-label fs-11 fw-semibold text-muted mb-1">Search</label>
                 <input type="text" name="search" class="form-control form-control-sm"
-                       placeholder="Client, phone, flat, salesperson..."
+                       placeholder="<?= $isSalesExec ? 'Client, phone, flat, project...' : 'Client, phone, flat, salesperson...' ?>"
                        value="<?= htmlspecialchars($filters['search'] ?? '') ?>">
             </div>
             <div class="col-md-3">
@@ -75,20 +75,22 @@ $statusBadgeMap = [
     </div>
 </div>
 
-<!-- Tabs: Team Refund Requests & Team Onboarded Projects -->
+<!-- Tabs: Refund Requests (& Team Onboarded Projects for Leaders) -->
 <ul class="nav nav-tabs mb-3" id="teamRefundTabs" role="tablist">
     <li class="nav-item" role="presentation">
         <button class="nav-link active fw-semibold" id="tab-refunds-btn" data-bs-toggle="tab" data-bs-target="#tab-refunds" type="button" role="tab">
-            <i class="fa-light fa-list-check me-1"></i> Team Refunds
+            <i class="fa-light fa-list-check me-1"></i> <?= $isSalesExec ? 'My Refunds' : 'Team Refunds' ?>
             <span class="badge bg-primary-subtle text-primary ms-1"><?= count($teamRefunds) ?></span>
         </button>
     </li>
+    <?php if (!$isSalesExec): ?>
     <li class="nav-item" role="presentation">
         <button class="nav-link fw-semibold" id="tab-onboarded-btn" data-bs-toggle="tab" data-bs-target="#tab-onboarded" type="button" role="tab">
             <i class="fa-light fa-building-check me-1"></i> All Onboarding Projects (Team)
             <span class="badge bg-success-subtle text-success ms-1"><?= count($teamBookings) ?></span>
         </button>
     </li>
+    <?php endif; ?>
 </ul>
 
 <div class="tab-content">
@@ -116,7 +118,7 @@ $statusBadgeMap = [
                                 <tr>
                                     <td colspan="9" class="text-center py-5 text-muted">
                                         <i class="fa-light fa-inbox fs-2 d-block mb-2 opacity-50"></i>
-                                        No refund requests found for your team.
+                                        <?= $isSalesExec ? 'No refund requests found for your bookings.' : 'No refund requests found for your team.' ?>
                                     </td>
                                 </tr>
                             <?php else: ?>
@@ -175,6 +177,7 @@ $statusBadgeMap = [
         </div>
     </div>
 
+    <?php if (!$isSalesExec): ?>
     <!-- TAB 2: Team Onboarded Projects (Create Refund from here) -->
     <div class="tab-pane fade" id="tab-onboarded" role="tabpanel">
         <div class="card border-0 shadow-sm rounded-3">
@@ -252,6 +255,9 @@ $statusBadgeMap = [
             </div>
         </div>
     </div>
+    <?php endif; ?>
 </div>
 
+<?php if (!$isSalesExec): ?>
 <?php include __DIR__ . '/../../components/quick-refund-modal.php'; ?>
+<?php endif; ?>

@@ -357,6 +357,8 @@ class ClientRefund extends Model
                     lb.booking_date,
                     lb.agreement_value,
                     lb.booking_status,
+                    lb.sales_by_id,
+                    l.assigned_id,
                     u_req.full_name         AS requested_by_name,
                     u_req.role_id           AS requested_by_role_id,
                     u_req.secondary_role_id AS requested_by_sec_role_id,
@@ -717,6 +719,55 @@ class ClientRefund extends Model
             }
         }
         return array_values(array_unique($ids));
+    }
+
+    /** Get refund requests belonging to a specific sales executive (own bookings only) */
+    public function getUserRefunds($userId, $filters = [])
+    {
+        $uid = (int)$userId;
+        if ($uid <= 0) return [];
+
+        $where = ["(lb.sales_by_id = {$uid} OR (COALESCE(lb.sales_by_id, 0) = 0 AND l.assigned_id = {$uid}) OR crr.requested_by = {$uid})"];
+
+        if (!empty($filters['project_id']) && $filters['project_id'] !== 'all') {
+            $where[] = "crr.project_id = " . (int)$filters['project_id'];
+        }
+        if (!empty($filters['status']) && $filters['status'] !== 'all') {
+            $st = $this->db->real_escape_string(trim($filters['status']));
+            $where[] = "crr.status = '{$st}'";
+        }
+        if (!empty($filters['search'])) {
+            $q = $this->db->real_escape_string(trim($filters['search']));
+            $where[] = "(l.full_name LIKE '%{$q}%' OR l.phone LIKE '%{$q}%' OR f.flat_name LIKE '%{$q}%' OR p.name LIKE '%{$q}%')";
+        }
+
+        $whereSql = "WHERE " . implode(" AND ", $where);
+        $sql = "SELECT crr.*,
+                       l.full_name     AS client_name,
+                       l.phone         AS client_phone,
+                       p.name          AS project_name,
+                       f.flat_name,
+                       f.floor_no,
+                       u_req.full_name AS requested_by_name,
+                       COALESCE(u_sale.full_name, u_lead.full_name) AS salesperson_name,
+                       ar.approve_role,
+                       ar.sales_head_status,
+                       ar.qc_status,
+                       ar.op_head_status
+                FROM {$this->table} crr
+                LEFT JOIN lead_bookings lb ON lb.id = crr.booking_id
+                LEFT JOIN leads l ON l.id = crr.lead_id
+                LEFT JOIN projects p ON p.id = crr.project_id
+                LEFT JOIN flats f ON f.id = crr.flat_id
+                LEFT JOIN users u_req ON u_req.id = crr.requested_by
+                LEFT JOIN users u_sale ON u_sale.id = lb.sales_by_id
+                LEFT JOIN users u_lead ON u_lead.id = l.assigned_id
+                LEFT JOIN approval_requests ar ON ar.source_table = 'client_refund_requests' AND ar.source_id = crr.id
+                {$whereSql}
+                ORDER BY crr.created_at DESC";
+
+        $res = $this->db->query($sql);
+        return $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
     }
 
     /** Get refund requests belonging to a specific sales team (or array of teams) */
