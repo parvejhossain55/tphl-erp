@@ -104,20 +104,20 @@ html:not([data-v2-glass]) {
 html[data-v2-glass="deep"] {
     --v2-glass-card: linear-gradient(
         135deg,
-        rgba(255, 255, 255, 0.72) 0%,
-        rgba(244, 252, 249, 0.56) 55%,
-        rgba(255, 255, 255, 0.66) 100%
+        rgba(255, 255, 255, 0.82) 0%,
+        rgba(244, 252, 249, 0.70) 55%,
+        rgba(255, 255, 255, 0.78) 100%
     );
     --v2-glass-card-hover: linear-gradient(
         135deg,
-        rgba(255, 255, 255, 0.84) 0%,
-        rgba(232, 248, 242, 0.68) 55%,
-        rgba(255, 255, 255, 0.78) 100%
+        rgba(255, 255, 255, 0.90) 0%,
+        rgba(232, 248, 242, 0.78) 55%,
+        rgba(255, 255, 255, 0.86) 100%
     );
     --v2-glass-sub: linear-gradient(
         135deg,
-        rgba(255, 255, 255, 0.56) 0%,
-        rgba(232, 246, 241, 0.40) 100%
+        rgba(255, 255, 255, 0.68) 0%,
+        rgba(232, 246, 241, 0.54) 100%
     );
     --v2-glass-sub-hover: linear-gradient(
         135deg,
@@ -155,9 +155,9 @@ html[data-v2-glass="deep"] {
         0 8px 22px -6px rgba(6, 28, 22, 0.16),
         inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.92);
 
-    --v2-text: #071B14;
-    --v2-text-sec: #183028;
-    --v2-text-muted: #2F4940;
+    --v2-text: #061812;
+    --v2-text-sec: #122B23;
+    --v2-text-muted: #1E3A30;
     --v2-thead-bg: rgba(255, 255, 255, 0.52);
     --v2-row-hover: rgba(255, 255, 255, 0.42);
     --v2-divider: rgba(11, 31, 26, 0.14);
@@ -405,8 +405,9 @@ body.hrm-v2-glass .app-sidebar .sidebar__menu-item {
     border-radius: 12px !important;
     width: calc(100% - 16px) !important;
     max-width: calc(100% - 16px) !important;
-    margin: 2px 8px !important;
-    padding: 9px 12px !important;
+    margin: 6px 8px !important;
+    padding: 8px 10px !important;
+    line-height: 1.32 !important;
     border: 1px solid transparent !important;
     color: var(--v2-text-sec) !important;
     box-sizing: border-box !important;
@@ -478,7 +479,7 @@ body.hrm-v2-glass .app-sidebar .sidebar__menu-category {
     color: var(--v2-text-muted) !important;
     font-size: 11px !important;
     letter-spacing: 1.4px !important;
-    padding: 12px 14px 4px 18px !important;
+    padding: 16px 14px 6px 18px !important;
 }
 
 body.hrm-v2-glass .app-sidebar .sidebar__menu-category::before {
@@ -3021,62 +3022,212 @@ html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .alert-danger {
     border-left-color: #F87171 !important;
 }
 
-/* 3. Deep Light Backdrop-Level Headings, Breadcrumbs & Header Buttons (Crisp White on Dark Emerald Wall!) */
-html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb .page-title,
-html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb h1,
-html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb h2,
-html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb h3,
-html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb h4,
+/* 3. Deep Light Backdrop-Level Headings, Subtitles, Breadcrumbs & Header Buttons
+   UNIVERSAL RULE: Anything sitting directly on the Deep Light dark-emerald wallpaper
+   (outside a frosted glass card) MUST be crisp pure white / soft mint-white with
+   readability shadow, while anything INSIDE a frosted white glass card keeps dark ink! */
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb:not(.report-header-card) .page-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb:not(.report-header-card) h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb:not(.report-header-card) h2,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb:not(.report-header-card) h3,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb:not(.report-header-card) h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-title-box .page-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-title-box h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-title-box h2,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-title-box h3,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-title-box h4,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .pagetitle h1,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .pagetitle h2,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .pagetitle h3,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .pagetitle h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .sd-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .dash-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .mgmt-header-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .perf-header-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .team-header-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex h2,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex h3,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex h4,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex h5,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-md-flex h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-md-flex h2,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-md-flex h3,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-md-flex h4,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex h1,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex h2,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex h3,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex h4,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-md-flex h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-md-flex h2,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-md-flex h3,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-md-flex h4,
-html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > .d-flex h4,
-html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > .d-flex h5,
-html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div > h4.text-dark,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div > .d-flex h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div > .d-flex h2,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div > .d-flex h3,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div > .d-flex h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > .d-flex:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > .d-flex:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) h2,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > .d-flex:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) h3,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > .d-flex:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > .d-flex:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) h5,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) > .d-flex:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) > .d-flex:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) h2,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) > .d-flex:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) h3,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) > .d-flex:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) > h3,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) > h4,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .section-header .section-title,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex .section-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .sd-wrapper > .d-flex h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .sd-wrapper > .d-flex h2,
+html[data-v2-glass="deep"] body.hrm-v2-glass .sd-wrapper > .d-flex h3,
+html[data-v2-glass="deep"] body.hrm-v2-glass .sd-wrapper > .d-flex h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > div:not(.card):not(.card__wrapper):not(.sd-card):not(.sd-kpi-card):not(.sd-filter-bar):not(.sp-card):not(.tfu-header-card):not(.tp-header-card):not(.lead-auto-header):not(.lead-header-card):not(.report-header-card):not(.notif-page-header):not(.notif-card):not(.page-header):not(.filter-bar):not(.alert):not(.modal) > h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > div:not(.card):not(.card__wrapper):not(.sd-card):not(.sd-kpi-card):not(.sd-filter-bar):not(.sp-card):not(.tfu-header-card):not(.tp-header-card):not(.lead-auto-header):not(.lead-header-card):not(.report-header-card):not(.notif-page-header):not(.notif-card):not(.page-header):not(.filter-bar):not(.alert):not(.modal) > h2,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > div:not(.card):not(.card__wrapper):not(.sd-card):not(.sd-kpi-card):not(.sd-filter-bar):not(.sp-card):not(.tfu-header-card):not(.tp-header-card):not(.lead-auto-header):not(.lead-header-card):not(.report-header-card):not(.notif-page-header):not(.notif-card):not(.page-header):not(.filter-bar):not(.alert):not(.modal) > h3,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > div:not(.card):not(.card__wrapper):not(.sd-card):not(.sd-kpi-card):not(.sd-filter-bar):not(.sp-card):not(.tfu-header-card):not(.tp-header-card):not(.lead-auto-header):not(.lead-header-card):not(.report-header-card):not(.notif-page-header):not(.notif-card):not(.page-header):not(.filter-bar):not(.alert):not(.modal) > h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > div:not(.card):not(.card__wrapper):not(.sd-card):not(.sd-kpi-card):not(.sd-filter-bar):not(.sp-card):not(.tfu-header-card):not(.tp-header-card):not(.lead-auto-header):not(.lead-header-card):not(.report-header-card):not(.notif-page-header):not(.notif-card):not(.page-header):not(.filter-bar):not(.alert):not(.modal) > h5,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div > h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div > h2,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div > h3,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div > h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > form > .d-flex h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > form > .d-flex h5,
+html[data-v2-glass="deep"] body.hrm-v2-glass .requests-container > .d-flex h3,
 html[data-v2-glass="deep"] body.hrm-v2-glass .requests-container > .d-flex h4 {
     color: #FFFFFF !important;
-    text-shadow: 0 2px 10px rgba(0, 18, 12, 0.38);
+    text-shadow: 0 2px 12px rgba(0, 18, 12, 0.45);
 }
 
-html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb .breadcrumb-item,
-html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb .breadcrumb-item a,
-html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb .breadcrumb-item::before,
+/* Wall-level icons inside Deep Light headings stay crisp white / luminous mint */
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex h3 i,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex h4 i,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex h3 i,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex h4 i,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div > .d-flex h3 i,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div > .d-flex h4 i {
+    color: #A7F3D0 !important;
+}
+
+/* Wall-level subtitles, breadcrumbs & eyebrows on Deep Light dark-emerald wall */
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb:not(.report-header-card) .breadcrumb-item,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb:not(.report-header-card) .breadcrumb-item a,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-header-breadcrumb:not(.report-header-card) .breadcrumb-item::before,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-title-box .breadcrumb-item,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-title-box .breadcrumb-item a,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .page-title-box .breadcrumb-item::before,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .sd-subtitle,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .sd-header-eyebrow,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .dash-subtitle,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .mgmt-header-tag,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .perf-header-tag,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .team-header-tag,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex p,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex small,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex .text-muted,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex .section-sub,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-md-flex p,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-md-flex small,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-md-flex .text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex p,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex small,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex .text-muted,
-html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > .d-flex .text-muted,
-html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div > p.text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div > .d-flex p,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div > .d-flex small,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div > .d-flex .text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > .d-flex:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) .text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) > .d-flex:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) p,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) > .d-flex:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) small,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) > .d-flex:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) .text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) > p.text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .row > div:not(.card):not(.card__wrapper):not(.bg-white):not(.rounded-3):not(.rounded-4) > small.text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .tphl-team-container > .d-flex p,
+html[data-v2-glass="deep"] body.hrm-v2-glass .tphl-team-container > .d-flex small,
+html[data-v2-glass="deep"] body.hrm-v2-glass .tphl-team-container > .d-flex .text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .tphl-perf-container > .d-flex p,
+html[data-v2-glass="deep"] body.hrm-v2-glass .tphl-perf-container > .d-flex small,
+html[data-v2-glass="deep"] body.hrm-v2-glass .tphl-perf-container > .d-flex .text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .mgmt-container > .d-flex p,
+html[data-v2-glass="deep"] body.hrm-v2-glass .mgmt-container > .d-flex small,
+html[data-v2-glass="deep"] body.hrm-v2-glass .mgmt-container > .d-flex .text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div > p,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div > small,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div > .text-muted,
 html[data-v2-glass="deep"] body.hrm-v2-glass .requests-container > .d-flex .text-muted {
-    color: rgba(236, 253, 245, 0.90) !important;
-    text-shadow: 0 1px 6px rgba(0, 18, 12, 0.30);
+    color: rgba(236, 253, 245, 0.94) !important;
+    text-shadow: 0 1px 8px rgba(0, 18, 12, 0.36);
 }
 
-/* Outline buttons sitting directly on Deep Light dark-emerald wall -> crisp frosted glass pills */
-html[data-v2-glass="deep"] body.hrm-v2-glass .page-header-breadcrumb .btn-outline-success,
-html[data-v2-glass="deep"] body.hrm-v2-glass .page-header-breadcrumb .btn-outline-primary,
-html[data-v2-glass="deep"] body.hrm-v2-glass .page-header-breadcrumb .btn-outline-secondary,
+/* Safety Guard: Frosted White Glass Header Cards (.report-header-card, .card, .card__wrapper, .bg-white.rounded-3)
+   MUST ALWAYS keep crisp dark forest ink inside them in Deep Light (never white-on-white!) */
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .report-header-card h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .report-header-card h2,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .report-header-card h3,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .report-header-card h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .report-header-card .report-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card h2,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card h3,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card h5,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card__wrapper h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card__wrapper h2,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card__wrapper h3,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card__wrapper h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card__wrapper h5,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .bg-white.rounded-3 h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .bg-white.rounded-3 h5 {
+    color: var(--v2-text) !important;
+    text-shadow: none !important;
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card__wrapper h4.text-success-custom,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card h4.text-success-custom {
+    color: #0f6b43 !important;
+    text-shadow: none !important;
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .report-header-card .text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .report-header-card .breadcrumb-item,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .report-header-card .breadcrumb-item a,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card .text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card small,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card__wrapper .text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .card__wrapper small,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .bg-white.rounded-3 .text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .bg-white.rounded-3 small,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .bg-white.rounded-4 .text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .bg-white.rounded-4 small {
+    color: var(--v2-text-muted) !important;
+    text-shadow: none !important;
+}
+
+/* Outline / Light buttons sitting directly on Deep Light dark-emerald wall -> crisp frosted glass pills */
+html[data-v2-glass="deep"] body.hrm-v2-glass .page-header-breadcrumb:not(.report-header-card) .btn-outline-success,
+html[data-v2-glass="deep"] body.hrm-v2-glass .page-header-breadcrumb:not(.report-header-card) .btn-outline-primary,
+html[data-v2-glass="deep"] body.hrm-v2-glass .page-header-breadcrumb:not(.report-header-card) .btn-outline-secondary,
+html[data-v2-glass="deep"] body.hrm-v2-glass .page-header-breadcrumb:not(.report-header-card) .btn-light,
+html[data-v2-glass="deep"] body.hrm-v2-glass .page-title-box .btn-outline-secondary,
+html[data-v2-glass="deep"] body.hrm-v2-glass .sd-wrapper > .d-flex .btn-outline-secondary,
+html[data-v2-glass="deep"] body.hrm-v2-glass .sd-wrapper > .d-flex .btn-outline-primary,
+html[data-v2-glass="deep"] body.hrm-v2-glass .sd-wrapper > .d-flex .btn-light,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex .btn-outline-success,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex .btn-outline-primary,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex .btn-outline-secondary,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .d-flex .btn-light,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div .btn-outline-primary,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div .btn-outline-secondary,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .row > div .btn-outline-dark,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex .btn-outline-success,
 html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex .btn-outline-primary,
-html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex .btn-outline-secondary {
-    background: rgba(255, 255, 255, 0.86) !important;
-    border-color: rgba(255, 255, 255, 0.94) !important;
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex .btn-outline-secondary,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex .btn-light {
+    background: rgba(255, 255, 255, 0.88) !important;
+    border-color: rgba(255, 255, 255, 0.96) !important;
     color: #064E2E !important;
     font-weight: 700 !important;
-    box-shadow: 0 4px 12px rgba(0, 20, 14, 0.18) !important;
+    box-shadow: 0 4px 14px rgba(0, 20, 14, 0.22) !important;
 }
 
 body.hrm-v2-glass .app__slide-wrapper .transport-details-box,
@@ -3425,6 +3576,1611 @@ body.hrm-v2-glass .app__slide-wrapper form .select2-container {
     body.hrm-v2-glass .app__slide-wrapper .card-footer .d-flex {
         flex-wrap: wrap;
     }
+}
+
+/* ==========================================================================
+   15. SALES / CRM, INCENTIVES, PERFORMANCE, DIGITAL MARKETING & WHATSAPP
+       (Unified Crystal Spatial Glass across Airy Light, Deep Light & Dark Glass
+        + Full PC 1920px, Laptop 1366x768, Tablet & Mobile Responsiveness)
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   15A. CRM Phase 1 — Sales Dashboard (--sd-*), Team Dashboard, My Dashboard & Teams
+   -------------------------------------------------------------------------- */
+html[data-v2-glass="airy"] body.hrm-v2-glass,
+html[data-v2-glass="deep"] body.hrm-v2-glass,
+html:not([data-v2-glass]) body.hrm-v2-glass {
+    --sd-page-bg: transparent;
+    --sd-card-bg: var(--v2-glass-card);
+    --sd-card-border: var(--v2-glass-border);
+    --sd-text-main: var(--v2-text);
+    --sd-text-muted: var(--v2-text-muted);
+    --sd-primary: #0f6b43;
+    --sd-primary-soft: rgba(15, 107, 67, 0.12);
+    --sd-table-hover: rgba(15, 107, 67, 0.06);
+    --sd-badge-bg: rgba(15, 107, 67, 0.10);
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass {
+    --sd-page-bg: transparent;
+    --sd-card-bg: var(--v2-glass-card);
+    --sd-card-border: var(--v2-glass-border);
+    --sd-text-main: var(--v2-text);
+    --sd-text-muted: var(--v2-text-muted);
+    --sd-primary: #2ec486;
+    --sd-primary-soft: rgba(46, 196, 134, 0.16);
+    --sd-table-hover: rgba(46, 196, 134, 0.08);
+    --sd-badge-bg: rgba(46, 196, 134, 0.16);
+}
+
+body.hrm-v2-glass .sd-wrapper,
+body.hrm-v2-glass .sd-wrap,
+body.hrm-v2-glass .sd-page,
+body.hrm-v2-glass .sd-container {
+    background: transparent !important;
+}
+
+/* Sales Dashboard Crisp Sub-Elements, Captions & TPHL Brand Harmony */
+body.hrm-v2-glass .sd-kpi-label {
+    color: var(--v2-text-sec) !important;
+    font-weight: 600 !important;
+}
+
+body.hrm-v2-glass .sd-kpi-sub,
+body.hrm-v2-glass .sd-kpi-footer,
+body.hrm-v2-glass .sd-fu-title,
+body.hrm-v2-glass .sd-fu-sub,
+body.hrm-v2-glass .sd-time-badge {
+    color: var(--v2-text-muted) !important;
+    font-weight: 500 !important;
+}
+
+body.hrm-v2-glass .sd-kpi-val.primary {
+    color: #0f766e !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .sd-kpi-val.primary {
+    color: #5EEAD4 !important;
+}
+
+body.hrm-v2-glass .sd-rate-box,
+body.hrm-v2-glass .sd-fu-card,
+body.hrm-v2-glass .sd-priority-item {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    border-radius: 10px !important;
+}
+
+body.hrm-v2-glass .sd-pill-btn:not(.active) {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .sd-pill-btn.active {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: #0f6b43 !important;
+    color: #ffffff !important;
+    box-shadow: 0 3px 10px rgba(15, 107, 67, 0.28) !important;
+}
+
+body.hrm-v2-glass .sd-form-select,
+body.hrm-v2-glass .sd-form-input {
+    background-color: var(--v2-glass-input) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .sd-badge-live {
+    background: rgba(255, 255, 255, 0.90) !important;
+    color: #065f46 !important;
+    border-color: rgba(255, 255, 255, 0.96) !important;
+    box-shadow: 0 3px 10px rgba(0, 20, 14, 0.22);
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .sd-badge-live {
+    background: rgba(46, 196, 134, 0.18) !important;
+    color: #6EE7B7 !important;
+    border-color: rgba(46, 196, 134, 0.36) !important;
+}
+
+body.hrm-v2-glass .sd-card,
+body.hrm-v2-glass .sd-kpi-card,
+body.hrm-v2-glass .sd-panel,
+body.hrm-v2-glass .sd-filter-bar,
+body.hrm-v2-glass .sd-section-card,
+body.hrm-v2-glass .sd-chart-card,
+body.hrm-v2-glass .app__slide-wrapper .stat-card,
+body.hrm-v2-glass .app__slide-wrapper .chart-container,
+body.hrm-v2-glass .app__slide-wrapper .info-box,
+body.hrm-v2-glass .app__slide-wrapper .set-filter-card,
+body.hrm-v2-glass .app__slide-wrapper .target-card-info,
+body.hrm-v2-glass .app__slide-wrapper .team-card {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .stat-card {
+    border-left: 3.5px solid var(--accent, #0f6b43) !important;
+    border-radius: 14px !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .stat-card:hover,
+body.hrm-v2-glass .app__slide-wrapper .team-card:hover {
+    background: var(--v2-glass-card-hover) !important;
+    border-color: var(--v2-glass-border-hi) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .stat-card .stat-value,
+body.hrm-v2-glass .app__slide-wrapper .stat-card .value,
+body.hrm-v2-glass .app__slide-wrapper .team-name,
+body.hrm-v2-glass .app__slide-wrapper .plat-budget,
+body.hrm-v2-glass .app__slide-wrapper .sum-item .s-val {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .stat-card .stat-label,
+body.hrm-v2-glass .app__slide-wrapper .stat-card .label,
+body.hrm-v2-glass .app__slide-wrapper .stat-card .card-hint,
+body.hrm-v2-glass .app__slide-wrapper .stat-card .stat-unit,
+body.hrm-v2-glass .app__slide-wrapper .team-lead,
+body.hrm-v2-glass .app__slide-wrapper .team-spend,
+body.hrm-v2-glass .app__slide-wrapper .plat-meta,
+body.hrm-v2-glass .app__slide-wrapper .sum-item .s-label {
+    color: var(--v2-text-muted) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .stat-card .stat-icon-badge,
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .stat-pill-badge {
+    background: var(--accent-dark-bg, rgba(46, 196, 134, 0.18)) !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Harmonize Sales Executive My Dashboard Hero Header (replaces legacy purple gradient) */
+body.hrm-v2-glass .app__slide-wrapper .dashboard-header {
+    background: linear-gradient(135deg, rgba(15, 107, 67, 0.90) 0%, rgba(15, 118, 110, 0.86) 100%) !important;
+    backdrop-filter: blur(18px) saturate(170%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(170%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.28) !important;
+    border-radius: 16px !important;
+    padding: 1.25rem 1.4rem !important;
+    color: #ffffff !important;
+    box-shadow: 0 10px 26px rgba(6, 46, 32, 0.22) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .dashboard-header h1,
+body.hrm-v2-glass .app__slide-wrapper .dashboard-header h2,
+body.hrm-v2-glass .app__slide-wrapper .dashboard-header h3,
+body.hrm-v2-glass .app__slide-wrapper .dashboard-header h4,
+body.hrm-v2-glass .app__slide-wrapper .dashboard-header p,
+body.hrm-v2-glass .app__slide-wrapper .dashboard-header small {
+    color: #ffffff !important;
+}
+
+/* Teams Management (.team-card sub-panels & inline leader/member picker) */
+body.hrm-v2-glass .team-card-header,
+body.hrm-v2-glass .team-card-footer {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .team-card-leader-box {
+    background: rgba(217, 119, 6, 0.12) !important;
+    border: 1px solid rgba(217, 119, 6, 0.30) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .team-card-leader-box.no-leader {
+    background: var(--v2-glass-sub) !important;
+    border: 1px dashed var(--v2-glass-border) !important;
+}
+
+body.hrm-v2-glass .member-chip {
+    background: var(--v2-glass-sub) !important;
+    color: var(--v2-text) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+}
+
+body.hrm-v2-glass .member-chip.is-leader-chip {
+    background: rgba(217, 119, 6, 0.16) !important;
+    color: #92400e !important;
+    border-color: rgba(217, 119, 6, 0.35) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .member-chip.is-leader-chip {
+    color: #FDE68A !important;
+}
+
+body.hrm-v2-glass .team-member-manager-box,
+body.hrm-v2-glass .employee-list-scroll,
+body.hrm-v2-glass .am-chips-box,
+body.hrm-v2-glass .am-teams-grid,
+body.hrm-v2-glass .bulk-team-item {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .employee-select-row {
+    border-bottom-color: var(--v2-divider) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .employee-select-row:hover {
+    background: rgba(15, 107, 67, 0.08) !important;
+}
+
+body.hrm-v2-glass .employee-select-row.row-selected {
+    background: rgba(15, 107, 67, 0.14) !important;
+}
+
+body.hrm-v2-glass .employee-select-row.row-leader {
+    background: rgba(217, 119, 6, 0.16) !important;
+    border-left-color: #d97706 !important;
+}
+
+body.hrm-v2-glass .leader-btn-pill {
+    background: var(--v2-glass-input) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+/* --------------------------------------------------------------------------
+   15B. CRM Phase 2 & 3 — Lead Details, Leads, Bookings, Inventory & Masters
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .lead-header-card,
+body.hrm-v2-glass .info-card {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .lead-name-section h2,
+body.hrm-v2-glass .info-value {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .info-label {
+    color: var(--v2-text-muted) !important;
+}
+
+body.hrm-v2-glass .info-row {
+    border-bottom-color: var(--v2-divider) !important;
+}
+
+/* Harmonize View-Lead Info Card Headers to TPHL 2-Color Emerald / Sage Teal */
+body.hrm-v2-glass .info-card-header,
+body.hrm-v2-glass .info-card-header.header-contact,
+body.hrm-v2-glass .info-card-header.header-pro,
+body.hrm-v2-glass .info-card-header.header-meta,
+body.hrm-v2-glass .info-card-header.header-nomi {
+    background: linear-gradient(135deg, rgba(15, 107, 67, 0.90) 0%, rgba(15, 118, 110, 0.85) 100%) !important;
+    color: #ffffff !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.22) !important;
+}
+
+body.hrm-v2-glass .info-card-header.header-req {
+    background: linear-gradient(135deg, rgba(15, 118, 110, 0.92) 0%, rgba(11, 79, 74, 0.88) 100%) !important;
+    color: #ffffff !important;
+}
+
+body.hrm-v2-glass .btn-primary-modern {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.28) !important;
+}
+
+body.hrm-v2-glass .btn-secondary-modern {
+    background: var(--v2-glass-sub) !important;
+    color: var(--v2-text) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+}
+
+body.hrm-v2-glass .project-badge,
+body.hrm-v2-glass .incentive-pill {
+    background: rgba(15, 107, 67, 0.14) !important;
+    color: #065f46 !important;
+    border: 1px solid rgba(15, 107, 67, 0.28) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .project-badge,
+html[data-v2-glass="dark"] body.hrm-v2-glass .incentive-pill {
+    background: rgba(46, 196, 134, 0.18) !important;
+    color: #6EE7B7 !important;
+    border-color: rgba(46, 196, 134, 0.34) !important;
+}
+
+/* --------------------------------------------------------------------------
+   15C. CRM Phase 4 — Sales Performance (--sp-*), Follow-Up Comparison (--tfu-*),
+        Sales Team KPI & Sales Activity Team Performance (.tp-*)
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .sp,
+body.hrm-v2-glass .sp-drawer {
+    --sp-bg: transparent;
+    --sp-card: var(--v2-glass-card);
+    --sp-border: var(--v2-glass-border);
+    --sp-text: var(--v2-text);
+    --sp-muted: var(--v2-text-muted);
+    --sp-soft: var(--v2-text-muted);
+    --sp-green: #0f6b43;
+    --sp-green-600: #0b5334;
+    --sp-green-50: rgba(15, 107, 67, 0.12);
+    --sp-green-100: rgba(15, 107, 67, 0.24);
+    background: transparent !important;
+    color: var(--v2-text) !important;
+    padding: 8px 6px 36px !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .sp,
+html[data-v2-glass="dark"] body.hrm-v2-glass .sp-drawer {
+    --sp-green: #2ec486;
+    --sp-green-600: #1fa872;
+    --sp-green-50: rgba(46, 196, 134, 0.16);
+    --sp-green-100: rgba(46, 196, 134, 0.30);
+    --sp-amber-50: rgba(217, 119, 6, 0.18);
+    --sp-amber-100: rgba(217, 119, 6, 0.34);
+    --sp-red-50: rgba(220, 38, 38, 0.18);
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .sp-head h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .sp-head p,
+html[data-v2-glass="deep"] body.hrm-v2-glass .sp-crumb {
+    color: #ffffff !important;
+    text-shadow: 0 1px 10px rgba(4, 24, 16, 0.42);
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .sp-head p,
+html[data-v2-glass="deep"] body.hrm-v2-glass .sp-crumb {
+    color: rgba(236, 253, 245, 0.90) !important;
+}
+
+body.hrm-v2-glass .sp-card,
+body.hrm-v2-glass .sp-focus,
+body.hrm-v2-glass .sp-unassigned-box {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .sp-btn:not(.primary),
+body.hrm-v2-glass .sp-preset-pill:not(.active),
+body.hrm-v2-glass .sp-funnel-subpill,
+body.hrm-v2-glass .sp-pill {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .sp-btn.primary,
+body.hrm-v2-glass .sp-preset-pill.active {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: rgba(255, 255, 255, 0.28) !important;
+    color: #ffffff !important;
+}
+
+/* Team Follow-Up Comparison (--tfu-*) */
+body.hrm-v2-glass .tfu-page-wrap {
+    --tfu-bg-page: transparent;
+    --tfu-card-bg: var(--v2-glass-card);
+    --tfu-border: var(--v2-glass-border);
+    --tfu-text-main: var(--v2-text);
+    --tfu-text-muted: var(--v2-text-muted);
+    --tfu-primary: #0f6b43;
+    --tfu-primary-dark: #0b5334;
+    background: transparent !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .tfu-header-card,
+body.hrm-v2-glass .tfu-kpi-card,
+body.hrm-v2-glass .tfu-main-card,
+body.hrm-v2-glass .tfu-champion-card,
+body.hrm-v2-glass .tfu-team-champion,
+body.hrm-v2-glass .tfu-exec-gold,
+body.hrm-v2-glass .tfu-exec-silver,
+body.hrm-v2-glass .tfu-exec-bronze {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .tfu-header-title,
+body.hrm-v2-glass .tfu-kpi-sub,
+body.hrm-v2-glass .tfu-champion-score-box {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .tfu-kpi-title,
+body.hrm-v2-glass .tfu-header-subtitle,
+body.hrm-v2-glass .tfu-kpi-footer {
+    color: var(--v2-text-muted) !important;
+    border-top-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .tfu-info-banner {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(18px) saturate(170%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(170%) !important;
+    border: 1px solid rgba(15, 107, 67, 0.30) !important;
+    border-left: 4px solid #0f6b43 !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .tfu-info-title {
+    color: #065f46 !important;
+}
+
+body.hrm-v2-glass .tfu-info-text {
+    color: var(--v2-text-sec) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .tfu-info-title {
+    color: #6EE7B7 !important;
+}
+
+body.hrm-v2-glass .tfu-btn-preset:not(.active),
+body.hrm-v2-glass .tfu-toggle-group,
+body.hrm-v2-glass .tfu-search-input,
+body.hrm-v2-glass .tfu-sort-select,
+body.hrm-v2-glass .tfu-btn-review,
+body.hrm-v2-glass .tfu-champion-score-box {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .tfu-btn-preset.active {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: #0f6b43 !important;
+    color: #ffffff !important;
+}
+
+/* Dark-Safe Select2 Dropdowns (overrides inline view Select2 white styles) */
+html[data-v2-glass="dark"] body.hrm-v2-glass .select2-dropdown,
+html[data-v2-glass="dark"] body.hrm-v2-glass .sp-select2-dropdown {
+    background: rgba(11, 28, 23, 0.96) !important;
+    border-color: rgba(123, 183, 179, 0.28) !important;
+    color: #F0FDF4 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .select2-search--dropdown {
+    background: rgba(7, 20, 16, 0.92) !important;
+    border-bottom-color: rgba(123, 183, 179, 0.20) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .select2-search--dropdown .select2-search__field {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-color: rgba(123, 183, 179, 0.28) !important;
+    color: #F0FDF4 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .select2-results__option {
+    color: #E2F4EC !important;
+}
+
+/* Sales Activity Team Performance (.tp-*) & Sales Team KPI (.page-header / .summary-card / .person-block) */
+body.hrm-v2-glass .tp-dashboard {
+    --card-bg: var(--v2-glass-card);
+    --page-bg: transparent;
+    --text-dark: var(--v2-text);
+    --text-muted: var(--v2-text-muted);
+    --border-color: var(--v2-glass-border);
+    --primary-green: #0f6b43;
+    --primary-green-hover: #0b5334;
+    --primary-green-dark: #064e3b;
+    background: transparent !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .tp-header-card,
+body.hrm-v2-glass .tp-kpi-card,
+body.hrm-v2-glass .tp-toolbar,
+body.hrm-v2-glass .member-subbox,
+body.hrm-v2-glass .app__slide-wrapper .page-header,
+body.hrm-v2-glass .app__slide-wrapper .filter-bar,
+body.hrm-v2-glass .app__slide-wrapper .summary-card,
+body.hrm-v2-glass .app__slide-wrapper .person-block {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .page-header,
+body.hrm-v2-glass .app__slide-wrapper .filter-bar {
+    margin-bottom: 14px !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .page-header h1,
+body.hrm-v2-glass .tp-header-title,
+body.hrm-v2-glass .tp-header-meta strong {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .page-header p,
+body.hrm-v2-glass .tp-header-sub,
+body.hrm-v2-glass .tp-header-meta {
+    color: var(--v2-text-muted) !important;
+}
+
+body.hrm-v2-glass .tp-input,
+body.hrm-v2-glass .btn-tp-reset,
+body.hrm-v2-glass .app__slide-wrapper .filter-bar select,
+body.hrm-v2-glass .app__slide-wrapper .filter-bar input,
+body.hrm-v2-glass .app__slide-wrapper .btn-filter.secondary {
+    background: var(--v2-glass-input) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .btn-filter.primary {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    color: #ffffff !important;
+}
+
+body.hrm-v2-glass .member-subtable {
+    background: var(--v2-glass-sub) !important;
+    color: var(--v2-text) !important;
+}
+
+/* --------------------------------------------------------------------------
+   15D. CRM Phase 5 — Digital Marketing, Lead Automation, Investment Report & WhatsApp
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .lir-wrapper {
+    --lir-bg: transparent;
+    --lir-card: var(--v2-glass-card);
+    --lir-border: var(--v2-glass-border);
+    --lir-text: var(--v2-text);
+    --lir-muted: var(--v2-text-muted);
+    --lir-green: #0f6b43;
+    --lir-green-dark: #0b5334;
+    background: transparent !important;
+    color: var(--v2-text) !important;
+    padding: 8px 6px 36px !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .lir-wrapper {
+    --lir-green: #2ec486;
+    --lir-green-dark: #1fa872;
+    --lir-green-soft: rgba(46, 196, 134, 0.16);
+    --lir-green-border: rgba(46, 196, 134, 0.34);
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .lir-page-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .lir-page-subtitle,
+html[data-v2-glass="deep"] body.hrm-v2-glass .lir-breadcrumb {
+    color: #ffffff !important;
+    text-shadow: 0 1px 10px rgba(4, 24, 16, 0.42);
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .lir-page-subtitle {
+    color: rgba(236, 253, 245, 0.90) !important;
+}
+
+body.hrm-v2-glass .lir-page-title {
+    color: var(--v2-text) !important;
+    font-size: clamp(1.25rem, 1.8vw, 1.65rem) !important;
+}
+
+body.hrm-v2-glass .lir-brand-banner {
+    background: linear-gradient(135deg, rgba(15, 107, 67, 0.92) 0%, rgba(15, 118, 110, 0.88) 100%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.25) !important;
+    border-radius: 14px !important;
+}
+
+body.hrm-v2-glass .report-page-wrapper {
+    background: transparent !important;
+}
+
+/* Shared Digital Marketing / Lead Automation / WhatsApp Glass Cards */
+body.hrm-v2-glass .lead-auto-header,
+body.hrm-v2-glass .lead-source-bar,
+body.hrm-v2-glass .metric-card,
+body.hrm-v2-glass .team-allocation-box,
+body.hrm-v2-glass .team-metric-card,
+body.hrm-v2-glass .team-card-unassigned,
+body.hrm-v2-glass .queue-container,
+body.hrm-v2-glass .top-status-pills-bar,
+body.hrm-v2-glass .platform-filter-bar,
+body.hrm-v2-glass .kpi-card,
+body.hrm-v2-glass .platform-card,
+body.hrm-v2-glass .lir-filter-card,
+body.hrm-v2-glass .lir-kpi-card,
+body.hrm-v2-glass .lir-section-card,
+body.hrm-v2-glass .setup-top-bar,
+body.hrm-v2-glass .setup-kpi-card,
+body.hrm-v2-glass .unconfig-banner,
+body.hrm-v2-glass .plat-card,
+body.hrm-v2-glass .sum-strip,
+body.hrm-v2-glass .report-header-card,
+body.hrm-v2-glass .kpi-stat-card,
+body.hrm-v2-glass .stat-widget,
+body.hrm-v2-glass .filter-card,
+body.hrm-v2-glass .filter-panel,
+body.hrm-v2-glass .data-card,
+body.hrm-v2-glass .data-table-card,
+body.hrm-v2-glass .upload-card,
+body.hrm-v2-glass .history-card,
+body.hrm-v2-glass .campaign-card {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .data-card-header,
+body.hrm-v2-glass .data-table-header,
+body.hrm-v2-glass .custom-card-header {
+    background: var(--v2-glass-sub) !important;
+    border-bottom: 1px solid var(--v2-divider) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .lead-source-badge,
+body.hrm-v2-glass .status-pill-item:not(.active),
+body.hrm-v2-glass .period-pill-btn:not(.active),
+body.hrm-v2-glass .preset-btn:not(.active),
+body.hrm-v2-glass .lir-tab-btn:not(.active),
+body.hrm-v2-glass .lir-period-btn:not(.active),
+body.hrm-v2-glass .lir-btn-outline,
+body.hrm-v2-glass .lir-mode-toggle,
+body.hrm-v2-glass .team-picker-btn:not(.active),
+body.hrm-v2-glass .btn-row-undo,
+body.hrm-v2-glass .btn-reset-filters,
+body.hrm-v2-glass .unconfig-proj-pill,
+body.hrm-v2-glass .setup-team-pill:not(.selected):not(.active),
+body.hrm-v2-glass .setup-opt-pill:not(.selected):not(.active),
+body.hrm-v2-glass .executive-profile-badge,
+body.hrm-v2-glass .drop-zone,
+body.hrm-v2-glass .file-preview,
+body.hrm-v2-glass .btn-light-gray {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .lir-tab-btn.active,
+body.hrm-v2-glass .lir-period-btn.active,
+body.hrm-v2-glass .period-pill-btn.active,
+body.hrm-v2-glass .preset-btn.active,
+body.hrm-v2-glass .app__slide-wrapper .nav-pills .nav-link.active,
+body.hrm-v2-glass .add-row .btn-brand {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff !important;
+}
+
+body.hrm-v2-glass .lir-input,
+body.hrm-v2-glass .lir-select,
+body.hrm-v2-glass .filter-ctrl-input,
+body.hrm-v2-glass .add-row select,
+body.hrm-v2-glass .add-row input {
+    background: var(--v2-glass-input) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .metric-value.val-dark,
+body.hrm-v2-glass .setup-kpi-val {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .metric-title,
+body.hrm-v2-glass .metric-caption,
+body.hrm-v2-glass .lir-field-label {
+    color: var(--v2-text-muted) !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .app__slide-wrapper .section-title,
+html:not([data-v2-glass]) body.hrm-v2-glass .app__slide-wrapper .section-title {
+    color: #0b261c !important;
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper .section-title,
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .section-title {
+    color: #ffffff !important;
+    text-shadow: 0 1px 8px rgba(4, 24, 16, 0.40);
+}
+
+/* --------------------------------------------------------------------------
+   15E. Sales / CRM Multi-Device Responsive Rules (Laptop 1366px, Tablet & Mobile)
+   -------------------------------------------------------------------------- */
+@media (max-width: 991.98px) {
+    body.hrm-v2-glass .sp-head,
+    body.hrm-v2-glass .tp-header-flex,
+    body.hrm-v2-glass .sum-strip,
+    body.hrm-v2-glass .lead-source-bar,
+    body.hrm-v2-glass .app__slide-wrapper .page-header,
+    body.hrm-v2-glass .app__slide-wrapper .filter-bar {
+        gap: 10px !important;
+        padding: 14px 16px !important;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .main-content {
+        padding: 12px 6px !important;
+    }
+}
+
+@media (max-width: 767.98px) {
+    body.hrm-v2-glass .sp,
+    body.hrm-v2-glass .lir-wrapper,
+    body.hrm-v2-glass .lead-auto-container,
+    body.hrm-v2-glass .tfu-page-wrap,
+    body.hrm-v2-glass .tp-dashboard {
+        padding: 4px 0 28px !important;
+    }
+    body.hrm-v2-glass .sp-head h1,
+    body.hrm-v2-glass .tfu-header-title,
+    body.hrm-v2-glass .tp-header-title,
+    body.hrm-v2-glass .lir-page-title {
+        font-size: clamp(1.08rem, 4.6vw, 1.3rem) !important;
+    }
+    body.hrm-v2-glass .sp-preset-pills,
+    body.hrm-v2-glass .lir-tabs-row,
+    body.hrm-v2-glass .lir-period-row,
+    body.hrm-v2-glass .top-status-pills-bar,
+    body.hrm-v2-glass .app__slide-wrapper .nav-pills,
+    body.hrm-v2-glass .app__slide-wrapper .nav-tabs {
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 4px;
+    }
+    body.hrm-v2-glass .sp-preset-pills::-webkit-scrollbar,
+    body.hrm-v2-glass .lir-tabs-row::-webkit-scrollbar,
+    body.hrm-v2-glass .lir-period-row::-webkit-scrollbar,
+    body.hrm-v2-glass .top-status-pills-bar::-webkit-scrollbar,
+    body.hrm-v2-glass .app__slide-wrapper .nav-pills::-webkit-scrollbar,
+    body.hrm-v2-glass .app__slide-wrapper .nav-tabs::-webkit-scrollbar {
+        display: none;
+    }
+    body.hrm-v2-glass .sp-preset-pill,
+    body.hrm-v2-glass .lir-tab-btn,
+    body.hrm-v2-glass .lir-period-btn,
+    body.hrm-v2-glass .tfu-btn-preset,
+    body.hrm-v2-glass .period-pill-btn,
+    body.hrm-v2-glass .preset-btn {
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+        min-height: 38px;
+    }
+    body.hrm-v2-glass .tfu-header-card,
+    body.hrm-v2-glass .tfu-kpi-card,
+    body.hrm-v2-glass .sp-card,
+    body.hrm-v2-glass .tp-header-card,
+    body.hrm-v2-glass .lead-header-card,
+    body.hrm-v2-glass .lead-auto-header,
+    body.hrm-v2-glass .lir-filter-card,
+    body.hrm-v2-glass .report-header-card {
+        padding: 14px !important;
+    }
+    body.hrm-v2-glass .lead-header-card .info-row,
+    body.hrm-v2-glass .info-card .info-row {
+        flex-direction: column;
+        gap: 2px;
+    }
+    body.hrm-v2-glass .info-card .info-label {
+        flex: none;
+    }
+    body.hrm-v2-glass .tp-header-meta {
+        text-align: left !important;
+    }
+    body.hrm-v2-glass .sum-strip {
+        gap: 14px !important;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .filter-bar select,
+    body.hrm-v2-glass .app__slide-wrapper .filter-bar input,
+    body.hrm-v2-glass .app__slide-wrapper .btn-filter {
+        width: 100% !important;
+        min-height: 40px;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   15F. Combined / Shared Modules Visible Across Sales & All Departments
+        (All Approval Requests, My Approval History, General Approval Requests,
+         My Todo Lists, Project Cameras & Email Station)
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .module-mini-card {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(18px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 12px !important;
+    box-shadow: var(--v2-glass-subshadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .module-mini-card:hover {
+    background: var(--v2-glass-card-hover) !important;
+    border-color: var(--v2-glass-border-hi) !important;
+}
+
+body.hrm-v2-glass .module-mini-card.is-active-filter {
+    border: 2px solid #0f6b43 !important;
+    background: rgba(15, 107, 67, 0.14) !important;
+    box-shadow: 0 0 0 3px rgba(15, 107, 67, 0.22), var(--v2-glass-subshadow) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .module-mini-card.is-active-filter {
+    border-color: #2ec486 !important;
+    background: rgba(46, 196, 134, 0.18) !important;
+    box-shadow: 0 0 0 3px rgba(46, 196, 134, 0.24) !important;
+}
+
+body.hrm-v2-glass #approvalTableTopScroll {
+    background: var(--v2-glass-sub) !important;
+    border-bottom-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .clickable-approval-row.actionable-approval-row td {
+    background-color: rgba(15, 107, 67, 0.06) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .clickable-approval-row.actionable-approval-row td {
+    background-color: rgba(46, 196, 134, 0.10) !important;
+}
+
+body.hrm-v2-glass .clickable-approval-row:hover td {
+    background-color: rgba(15, 107, 67, 0.11) !important;
+}
+
+/* My Todo Lists (/todo) — Crystal Glass Workspace + Mobile Responsive */
+body.hrm-v2-glass .todo-container {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(22px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .todo-sidebar {
+    background: var(--v2-glass-sub) !important;
+    border-right: 1px solid var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .todo-main {
+    background: transparent !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .nav-item-custom {
+    color: var(--v2-text-sec) !important;
+}
+
+body.hrm-v2-glass .nav-item-custom:hover {
+    background: rgba(15, 107, 67, 0.10) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .nav-item-custom.active {
+    background: linear-gradient(135deg, rgba(15, 107, 67, 0.18) 0%, rgba(123, 183, 179, 0.16) 100%) !important;
+    border-color: rgba(15, 107, 67, 0.34) !important;
+    color: #065f46 !important;
+}
+
+body.hrm-v2-glass .nav-item-custom.active i {
+    color: #0f6b43 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .nav-item-custom.active,
+html[data-v2-glass="dark"] body.hrm-v2-glass .nav-item-custom.active i {
+    color: #6EE7B7 !important;
+}
+
+body.hrm-v2-glass .project-header,
+body.hrm-v2-glass .task-desc,
+body.hrm-v2-glass .task-meta {
+    color: var(--v2-text-muted) !important;
+}
+
+body.hrm-v2-glass .task-header,
+body.hrm-v2-glass .task-title {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .task-item,
+body.hrm-v2-glass .add-task-form {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .task-item:hover {
+    background: var(--v2-glass-sub-hover) !important;
+    border-color: var(--v2-glass-border-hi) !important;
+}
+
+body.hrm-v2-glass .btn-add-task {
+    background: rgba(15, 107, 67, 0.12) !important;
+    border: 1.5px dashed rgba(15, 107, 67, 0.45) !important;
+    color: #065f46 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .btn-add-task {
+    background: rgba(46, 196, 134, 0.14) !important;
+    border-color: rgba(46, 196, 134, 0.45) !important;
+    color: #6EE7B7 !important;
+}
+
+@media (max-width: 991.98px) {
+    body.hrm-v2-glass .todo-wrapper {
+        flex-direction: column !important;
+    }
+    body.hrm-v2-glass .todo-sidebar {
+        width: 100% !important;
+        border-right: none !important;
+        border-bottom: 1px solid var(--v2-divider) !important;
+        padding: 16px 14px !important;
+    }
+    body.hrm-v2-glass .todo-main {
+        padding: 18px 14px !important;
+    }
+    body.hrm-v2-glass .task-header {
+        font-size: 1.25rem !important;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   15G. Task Performance & Management Dashboards (.tphl-team-container,
+        .tphl-perf-container, .mgmt-container) — Authentic Crystal Spatial Glass
+        + 4W/3M/6M Pill Spacing + 3-Mode Contrast & Mobile Responsiveness
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .tphl-team-container,
+body.hrm-v2-glass .tphl-perf-container,
+body.hrm-v2-glass .mgmt-container {
+    background: transparent !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .team-header-title,
+body.hrm-v2-glass .perf-header-title,
+body.hrm-v2-glass .mgmt-header-title {
+    color: var(--v2-text) !important;
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .team-header-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .perf-header-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .mgmt-header-title {
+    color: #FFFFFF !important;
+    text-shadow: 0 2px 12px rgba(0, 18, 12, 0.45);
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .team-header-tag,
+html[data-v2-glass="deep"] body.hrm-v2-glass .perf-header-tag,
+html[data-v2-glass="deep"] body.hrm-v2-glass .mgmt-header-tag {
+    color: #A7F3D0 !important;
+    text-shadow: 0 1px 8px rgba(0, 18, 12, 0.40);
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .team-header-tag,
+html[data-v2-glass="dark"] body.hrm-v2-glass .perf-header-tag,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mgmt-header-tag {
+    color: #34D399 !important;
+}
+
+/* Convert Solid White Task Performance / Management Cards to Authentic Crystal Glass */
+body.hrm-v2-glass .team-filter-card,
+body.hrm-v2-glass .team-kpi-card,
+body.hrm-v2-glass .team-chart-card,
+body.hrm-v2-glass .team-table-card,
+body.hrm-v2-glass .perf-filter-card,
+body.hrm-v2-glass .perf-kpi-card,
+body.hrm-v2-glass .perf-chart-card,
+body.hrm-v2-glass .perf-table-card,
+body.hrm-v2-glass .mgmt-filter-card,
+body.hrm-v2-glass .mgmt-kpi-card,
+body.hrm-v2-glass .mgmt-chart-card,
+body.hrm-v2-glass .mgmt-table-card {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .team-kpi-val,
+body.hrm-v2-glass .perf-kpi-val,
+body.hrm-v2-glass .mgmt-kpi-val,
+body.hrm-v2-glass .team-chart-title,
+body.hrm-v2-glass .workload-name,
+body.hrm-v2-glass .team-table td {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .team-kpi-title,
+body.hrm-v2-glass .team-kpi-sub,
+body.hrm-v2-glass .perf-kpi-label,
+body.hrm-v2-glass .perf-kpi-sub,
+body.hrm-v2-glass .team-chart-subtitle,
+body.hrm-v2-glass .team-filter-label,
+body.hrm-v2-glass .mgmt-filter-label,
+body.hrm-v2-glass .workload-count,
+body.hrm-v2-glass .team-tab-item:not(.active) {
+    color: var(--v2-text-muted) !important;
+}
+
+/* Mode Pills, Export & Select Pills */
+body.hrm-v2-glass .team-mode-pills,
+body.hrm-v2-glass .mgmt-mode-pills {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    backdrop-filter: blur(14px) saturate(165%) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(165%) !important;
+    gap: 4px !important;
+    align-items: center !important;
+}
+
+body.hrm-v2-glass .team-mode-pill,
+body.hrm-v2-glass .mgmt-mode-pill {
+    color: var(--v2-text-sec) !important;
+}
+
+body.hrm-v2-glass .team-mode-pill.active,
+body.hrm-v2-glass .mgmt-mode-pill.active {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    color: #ffffff !important;
+    box-shadow: 0 3px 10px rgba(15, 107, 67, 0.28) !important;
+}
+
+/* Fix Squished 4W / 3M / 6M Trend Time Pills */
+body.hrm-v2-glass .perf-time-pill {
+    border: none !important;
+    background: transparent !important;
+    color: var(--v2-text-sec) !important;
+    padding: 4px 11px !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    border-radius: 14px !important;
+    line-height: 1.3 !important;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+}
+
+body.hrm-v2-glass .perf-time-pill:hover {
+    background: rgba(15, 107, 67, 0.12) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .perf-time-pill.active {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    color: #ffffff !important;
+    box-shadow: 0 2px 8px rgba(15, 107, 67, 0.28) !important;
+}
+
+body.hrm-v2-glass .team-btn-export,
+body.hrm-v2-glass .perf-btn-export,
+body.hrm-v2-glass .mgmt-btn-export {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+    backdrop-filter: blur(14px) !important;
+    -webkit-backdrop-filter: blur(14px) !important;
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .team-btn-export,
+html[data-v2-glass="deep"] body.hrm-v2-glass .perf-btn-export,
+html[data-v2-glass="deep"] body.hrm-v2-glass .mgmt-btn-export,
+html[data-v2-glass="deep"] body.hrm-v2-glass .team-mode-pills,
+html[data-v2-glass="deep"] body.hrm-v2-glass .mgmt-mode-pills {
+    background: rgba(255, 255, 255, 0.88) !important;
+    border-color: rgba(255, 255, 255, 0.96) !important;
+    color: #064E2E !important;
+}
+
+body.hrm-v2-glass .team-btn-add,
+body.hrm-v2-glass .perf-btn-add,
+body.hrm-v2-glass .mgmt-btn-add {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: rgba(255, 255, 255, 0.26) !important;
+    color: #ffffff !important;
+}
+
+body.hrm-v2-glass .team-select-pill,
+body.hrm-v2-glass .perf-select-pill,
+body.hrm-v2-glass .mgmt-select-pill,
+body.hrm-v2-glass .perf-search-input {
+    background: var(--v2-glass-input) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .workload-item:hover {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border) !important;
+}
+
+body.hrm-v2-glass .workload-avatar,
+body.hrm-v2-glass .workload-bar-wrap,
+body.hrm-v2-glass .team-tab-pill {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .workload-callout {
+    background: rgba(15, 107, 67, 0.12) !important;
+    border-color: rgba(15, 107, 67, 0.28) !important;
+    color: var(--v2-text) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .workload-callout {
+    background: rgba(46, 196, 134, 0.15) !important;
+    border-color: rgba(46, 196, 134, 0.32) !important;
+}
+
+body.hrm-v2-glass .team-table-header {
+    border-bottom-color: var(--v2-divider) !important;
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+}
+
+body.hrm-v2-glass .team-table th {
+    background: var(--v2-thead-bg) !important;
+    color: var(--v2-text-sec) !important;
+    border-bottom-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .team-table td {
+    border-bottom-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .team-table tbody tr:hover {
+    background-color: var(--v2-row-hover) !important;
+}
+
+@media (max-width: 767.98px) {
+    body.hrm-v2-glass .team-select-pill,
+    body.hrm-v2-glass .perf-select-pill,
+    body.hrm-v2-glass .mgmt-select-pill {
+        width: 100% !important;
+        min-height: 40px;
+    }
+    body.hrm-v2-glass .team-tabs {
+        overflow-x: auto;
+        white-space: nowrap;
+        width: 100%;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   15H. Modular In-Page Frosted Crystal Glass Hub Tab Bar (.v2-hub-bar)
+        Sleek 1-click navigation bar across Airy Light, Deep Light, Dark Glass
+        + Laptop (1366x768) & Native-App Mobile Horizontal Swipe
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .v2-hub-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    margin: 2px 0 16px 0;
+    border-radius: 16px;
+    background: var(--v2-glass-card);
+    backdrop-filter: blur(22px) saturate(185%);
+    -webkit-backdrop-filter: blur(22px) saturate(185%);
+    border: 1px solid var(--v2-glass-border);
+    border-top-color: var(--v2-glass-border-top);
+    box-shadow: var(--v2-glass-subshadow);
+    position: relative;
+    z-index: 20;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+body.hrm-v2-glass .v2-hub-bar-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: 11px;
+    background: rgba(15, 107, 67, 0.12);
+    border: 1px solid rgba(15, 107, 67, 0.24);
+    color: #064e3b;
+    font-family: var(--v2-font-heading);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+body.hrm-v2-glass .v2-hub-bar-brand i {
+    color: #0f6b43;
+    font-size: 12.5px;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .v2-hub-bar-brand {
+    background: rgba(46, 196, 134, 0.16);
+    border-color: rgba(46, 196, 134, 0.34);
+    color: #A7F3D0;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .v2-hub-bar-brand i {
+    color: #34D399;
+}
+
+body.hrm-v2-glass .v2-hub-tabs-scroll {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 0;
+}
+
+body.hrm-v2-glass .v2-hub-tabs-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+body.hrm-v2-glass .v2-hub-scroll-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+    border: 1px solid var(--v2-glass-border);
+    background: var(--v2-glass-sub);
+    color: var(--v2-text);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.16s ease;
+}
+
+body.hrm-v2-glass .v2-hub-scroll-btn:hover {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%);
+    border-color: #0f6b43;
+    color: #ffffff;
+}
+
+body.hrm-v2-glass .v2-hub-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: 11px;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--v2-text-sec) !important;
+    background: var(--v2-glass-sub);
+    border: 1px solid var(--v2-glass-border-subtle);
+    text-decoration: none !important;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.hrm-v2-glass .v2-hub-tab i {
+    font-size: 12px;
+    opacity: 0.82;
+}
+
+body.hrm-v2-glass .v2-hub-tab:hover {
+    background: var(--v2-glass-sub-hover);
+    border-color: rgba(15, 107, 67, 0.36);
+    color: var(--v2-text) !important;
+    transform: translateY(-1px);
+}
+
+body.hrm-v2-glass .v2-hub-tab.is-active {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: rgba(255, 255, 255, 0.34) !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    box-shadow: 0 5px 14px rgba(15, 107, 67, 0.30);
+}
+
+body.hrm-v2-glass .v2-hub-tab.is-active i {
+    color: #ffffff !important;
+    opacity: 1;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .v2-hub-tab {
+    color: #CBE2DA !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .v2-hub-tab:hover {
+    background: rgba(46, 196, 134, 0.16);
+    border-color: rgba(46, 196, 134, 0.40);
+    color: #FFFFFF !important;
+}
+
+@media (max-width: 767.98px) {
+    body.hrm-v2-glass .v2-hub-bar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 7px;
+        padding: 8px 10px;
+        margin-bottom: 12px;
+        border-radius: 14px;
+    }
+    body.hrm-v2-glass .v2-hub-bar-brand {
+        align-self: flex-start;
+        padding: 4px 10px;
+        font-size: 11px;
+    }
+    body.hrm-v2-glass .v2-hub-tab {
+        min-height: 38px;
+        padding: 7px 12px;
+        font-size: 12px;
+    }
+}
+
+/* Fix Dark Glass Topbar Approvals Pill (#topbarApprovalTaskBtn inline style override) */
+html[data-v2-glass="dark"] body.hrm-v2-glass #topbarApprovalTaskBtn {
+    background: rgba(15, 107, 67, 0.28) !important;
+    border: 1px solid rgba(46, 196, 134, 0.45) !important;
+    color: #A7F3D0 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass #topbarApprovalTaskBtn:hover {
+    background: rgba(15, 107, 67, 0.46) !important;
+    color: #FFFFFF !important;
+}
+
+/* Fix Tipsoi Daily/Monthly/Department Report Filter Overlap (col-xxl-1 Rows vs PDF/Excel)
+   + Inline White Summary Table Glassification + Orphaned .card__wrapper (Draft Salary Certificates) */
+body.hrm-v2-glass .card__wrapper {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(22px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 18px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .card.custom-card .row > [class*="col-"]:has(#perPage),
+body.hrm-v2-glass .card.custom-card .row > [class*="col-"]:has(#btnPdf) {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    max-width: none !important;
+}
+
+body.hrm-v2-glass .card.custom-card .row > [class*="col-"]:has(#btnPdf) {
+    margin-left: auto !important;
+}
+
+body.hrm-v2-glass .card.custom-card .input-group-text.bg-white,
+body.hrm-v2-glass .card.custom-card .form-control.bg-white {
+    background: var(--v2-glass-input) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .table-responsive[style*="background-color: #ffffff"],
+body.hrm-v2-glass .table-responsive[style*="background-color:#ffffff"] {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border) !important;
+    backdrop-filter: blur(16px) saturate(170%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(170%) !important;
+}
+
+body.hrm-v2-glass .table-responsive[style*="background-color"] td[style*="background-color: #f8fafc"],
+body.hrm-v2-glass .table-responsive[style*="background-color"] td[style*="background-color:#f8fafc"] {
+    background: var(--v2-thead-bg) !important;
+    color: var(--v2-text-muted) !important;
+    border-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .table-responsive[style*="background-color"] td[style*="background-color: #ffffff"],
+body.hrm-v2-glass .table-responsive[style*="background-color"] td[style*="background-color:#ffffff"] {
+    background: transparent !important;
+    color: var(--v2-text) !important;
+    border-color: var(--v2-divider) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .card__wrapper h4.text-success-custom,
+html[data-v2-glass="dark"] body.hrm-v2-glass .card h4.text-success-custom {
+    color: #34D399 !important;
+}
+
+/* Override Manez main.css destructive `.progress { height: 5px !important; }`
+   so labeled progress bars (ATS Dashboard, Sales Targets, etc.) never clip text! */
+body.hrm-v2-glass .progress[style*="height: 8px"],
+body.hrm-v2-glass .progress[style*="height:8px"],
+body.hrm-v2-glass .progress[style*="height: 10px"],
+body.hrm-v2-glass .progress[style*="height:10px"],
+body.hrm-v2-glass .progress[style*="height: 12px"],
+body.hrm-v2-glass .progress[style*="height:12px"] {
+    height: 10px !important;
+    border-radius: 999px !important;
+}
+
+body.hrm-v2-glass .progress[style*="height: 16px"],
+body.hrm-v2-glass .progress[style*="height:16px"],
+body.hrm-v2-glass .progress[style*="height: 18px"],
+body.hrm-v2-glass .progress[style*="height:18px"],
+body.hrm-v2-glass .progress[style*="height: 20px"],
+body.hrm-v2-glass .progress[style*="height:20px"],
+body.hrm-v2-glass .progress[style*="height: 22px"],
+body.hrm-v2-glass .progress[style*="height:22px"],
+body.hrm-v2-glass .progress[style*="height: 24px"],
+body.hrm-v2-glass .progress[style*="height:24px"],
+body.hrm-v2-glass .progress[style*="height: 25px"],
+body.hrm-v2-glass .progress[style*="height:25px"],
+body.hrm-v2-glass .progress[style*="height: 26px"],
+body.hrm-v2-glass .progress[style*="height:26px"],
+body.hrm-v2-glass .progress[style*="height: 28px"],
+body.hrm-v2-glass .progress[style*="height:28px"],
+body.hrm-v2-glass .progress[style*="height: 30px"],
+body.hrm-v2-glass .progress[style*="height:30px"],
+body.hrm-v2-glass .progress:has(.progress-bar[style*="font-size"]) {
+    height: 24px !important;
+    border-radius: 10px !important;
+    overflow: hidden !important;
+}
+
+body.hrm-v2-glass .progress:has(.progress-bar[style*="font-size"]) .progress-bar,
+body.hrm-v2-glass .progress[style*="height: 18px"] .progress-bar,
+body.hrm-v2-glass .progress[style*="height: 20px"] .progress-bar,
+body.hrm-v2-glass .progress[style*="height: 22px"] .progress-bar,
+body.hrm-v2-glass .progress[style*="height: 24px"] .progress-bar {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-weight: 700 !important;
+    font-size: 11.5px !important;
+    line-height: 1 !important;
+    white-space: nowrap !important;
+    color: #ffffff !important;
+}
+
+/* --------------------------------------------------------------------------
+   15I. Employee Task Ledger & Task Sheets (all-employee-tasks.php, task-sheets.php)
+        Full Crystal Spatial Glass across Airy Light, Deep Light & Dark Glass
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .app__slide-wrapper {
+    --paper: transparent;
+    --bg-main: transparent;
+    --text-main: var(--v2-text);
+    --text-muted: var(--v2-text-muted);
+    --rule: var(--v2-divider);
+}
+
+body.hrm-v2-glass .ledger-header,
+body.hrm-v2-glass .sheet-panel,
+body.hrm-v2-glass .entry-panel {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 16px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .card__wrapper > .ledger-header {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+body.hrm-v2-glass .brand h1,
+body.hrm-v2-glass .header-meta strong,
+body.hrm-v2-glass .stat-pill strong,
+body.hrm-v2-glass .sheet-panel h3,
+body.hrm-v2-glass .sheet-panel h4,
+body.hrm-v2-glass .sheet-panel h5,
+body.hrm-v2-glass .sheet-panel .empty-state h3,
+body.hrm-v2-glass .sheet-panel .empty-state h4 {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .brand h1 span,
+body.hrm-v2-glass .header-meta,
+body.hrm-v2-glass .filter-label,
+body.hrm-v2-glass .toolbar-label,
+body.hrm-v2-glass .sheet-panel .empty-state p {
+    color: var(--v2-text-muted) !important;
+}
+
+body.hrm-v2-glass .sheet-toolbar {
+    background: var(--v2-glass-sub) !important;
+    border-bottom: 1px solid var(--v2-divider) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .filter-status-row {
+    border-top-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .filter-control,
+body.hrm-v2-glass .filter-bar .select2-container .select2-selection--single {
+    background: var(--v2-glass-input) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .filter-bar .select2-container--default .select2-selection--single .select2-selection__rendered {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .filter-checkbox-label,
+body.hrm-v2-glass .filter-divider span,
+body.hrm-v2-glass .stat-pill,
+body.hrm-v2-glass .btn-reset,
+body.hrm-v2-glass .btn-icon,
+body.hrm-v2-glass .btn-all-time:not(.active) {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .filter-checkbox-label:hover,
+body.hrm-v2-glass .btn-reset:hover,
+body.hrm-v2-glass .btn-icon:hover,
+body.hrm-v2-glass .btn-all-time:not(.active):hover {
+    background: var(--v2-glass-sub-hover) !important;
+    border-color: rgba(15, 107, 67, 0.45) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .btn-apply,
+body.hrm-v2-glass .btn-all-time.active,
+body.hrm-v2-glass .btn-export-excel {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff !important;
+}
+
+body.hrm-v2-glass .filter-indicator-badge {
+    background: rgba(15, 107, 67, 0.14) !important;
+    border-color: rgba(15, 107, 67, 0.30) !important;
+    color: #065f46 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .filter-indicator-badge {
+    background: rgba(46, 196, 134, 0.18) !important;
+    border-color: rgba(46, 196, 134, 0.36) !important;
+    color: #6EE7B7 !important;
+}
+
+body.hrm-v2-glass .sheet-panel .empty-state {
+    background: transparent !important;
+    color: var(--v2-text) !important;
 }
 
 /* Print Safety */

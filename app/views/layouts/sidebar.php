@@ -720,45 +720,23 @@
                     </li>
                     <?php endif; ?>
                     <?php if (!empty($canViewTaskManageV2)): ?>
-                    <!-- Task Manage Module (Management, HODs & Team Leads) -->
-                    <li
-                        class="slide has-sub <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets', 'team-performance-v2', 'management-task-overview-v2'], $current_route) ? 'active' : '' ?>">
-                        <a href="javascript:void(0);"
-                            class="sidebar__menu-item <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets', 'team-performance-v2', 'management-task-overview-v2'], $current_route) ? 'menu-open active' : '' ?>">
+                    <!-- Task Manage Hub (Management Overview, Team Performance & My Work inside in-page tabs) -->
+                    <?php
+                    $topTaskHubUrl = !empty($canViewMgmtOverviewV2)
+                        ? ($base_url . '/management-task-overview-v2')
+                        : (!empty($canViewTeamPerfV2) ? ($base_url . '/team-performance-v2') : ($base_url . '/my-work-dashboard'));
+                    $isTopTaskHubActive = isActive(['my-work-dashboard', 'my-work', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets', 'team-performance-v2', 'team-performance', 'management-task-overview-v2', 'management-task-overview'], $current_route) !== '';
+                    ?>
+                    <li class="slide <?= $isTopTaskHubActive ? 'active' : '' ?>">
+                        <a href="<?= $topTaskHubUrl ?>"
+                            class="sidebar__menu-item <?= $isTopTaskHubActive ? 'active' : '' ?>">
                             <div class="side-menu__icon"><i class="fas fa-clipboard-list"></i></div>
                             <span class="sidebar__menu-label">Task Manage</span>
                             <?php if (($myWorkPendingCount ?? 0) > 0): ?>
-                                <span class="badge bg-danger ms-auto me-4 rounded-pill"
+                                <span class="badge bg-danger ms-auto me-2 rounded-pill"
                                     style="font-size: 10px; padding: 2px 6px; line-height: 1;"><?= $myWorkPendingCount ?></span>
                             <?php endif; ?>
-                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
                         </a>
-                        <ul class="sidebar-menu child2" style="display:block;">
-                            <?php if ($canViewMgmtOverviewV2): ?>
-                            <li class="slide <?= isActive('management-task-overview-v2', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('management-task-overview-v2', $current_route) ?>"
-                                    href="<?= $base_url ?>/management-task-overview-v2">Management Overview</a>
-                            </li>
-                            <?php endif; ?>
-                            <?php if ($canViewTeamPerfV2): ?>
-                            <li class="slide <?= isActive('team-performance-v2', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('team-performance-v2', $current_route) ?>"
-                                    href="<?= $base_url ?>/team-performance-v2">Team Performance</a>
-                            </li>
-                            <?php endif; ?>
-                            <?php if (!empty($canViewMyWorkV2)): ?>
-                            <li class="slide <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets'], $current_route) ? 'active' : '' ?>">
-                                <a href="<?= $base_url ?>/my-work-dashboard"
-                                    class="sidebar__menu-item <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets'], $current_route) ?>">
-                                    <span class="sidebar__menu-label">My Work</span>
-                                    <?php if (($myWorkPendingCount ?? 0) > 0): ?>
-                                        <span class="badge bg-danger ms-auto me-2 rounded-pill"
-                                            style="font-size: 10px; padding: 2px 6px; line-height: 1;"><?= $myWorkPendingCount ?></span>
-                                    <?php endif; ?>
-                                </a>
-                            </li>
-                            <?php endif; ?>
-                        </ul>
                     </li>
                     <?php endif; ?>
                     <?php if (!$sbIsPureSalesLeadership): ?>
@@ -1755,371 +1733,93 @@
                 <?php endif; ?>
                 <!--End For Sales Team Head  -->
 
-                <!--HRM CATEGORY -->
+                <!--HRM CATEGORY (Clean Single-Click Hubs + In-Page Glass Tabs) -->
                 <?php if (hasPermission("Hr Manage") && ($_SESSION['user']['role_id'] ?? 0) != 9): ?>
                     <li class="sidebar__menu-category">
                         <span class="category-name">HR & Payroll </span>
                     </li>
 
                     <!-- 1. HR Dashboard -->
-                    <li class="slide ">
+                    <li class="slide <?= isActive('hrm-dashboard', $current_route) ?>">
                         <a href="<?= $base_url ?>/hrm-dashboard"
                             class="sidebar__menu-item <?= isActive('hrm-dashboard', $current_route) ?>">
                             <div class="side-menu__icon"><i class="fa-solid fa-chart-line"></i></div>
                             <span class="sidebar__menu-label">HR Dashboard</span>
                         </a>
                     </li>
-                    <li class="slide d-none">
-                        <a href="<?= $base_url ?>/task-dashboard"
-                            class="sidebar__menu-item">
-                            <div class="side-menu__icon"><i class="fa-solid fa-list-check"></i></div>
-                            <span class="sidebar__menu-label">Task Dashboard</span>
-                            <?php if ($pendingTasksCount > 0): ?>
-                                <span class="badge bg-danger ms-auto me-2 rounded-pill"
-                                    style="font-size: 10px; padding: 2px 6px; line-height: 1;"><?= $pendingTasksCount ?></span>
-                            <?php endif; ?>
-                        </a>
-                    </li>
 
-                    <!-- 2. Employee Manage -->
-                    <li class="slide ">
+                    <!-- 2. Employees & Setup Hub (Employees, Add, Departments, Designations, Holidays, Letters) -->
+                    <?php
+                    $isHrmEmpHubActive = (
+                        isActive(['employee-lists', 'create-employee', 'edit-employee', 'employee-profile', 'departments', 'designations', 'generate-letter', 'letter-templates', 'create-letter-template', 'edit-letter-template', 'view-letter', 'edit-letter'], $current_route) !== ''
+                        || (isActive('holiday-lists', $current_route) !== '' && (($_GET['tab'] ?? '') !== 'tipsoi'))
+                    );
+                    ?>
+                    <li class="slide <?= $isHrmEmpHubActive ? 'active' : '' ?>">
                         <a href="<?= $base_url ?>/employee-lists"
-                            class="sidebar__menu-item <?= isActive('employee-lists', $current_route) ?>">
+                            class="sidebar__menu-item <?= $isHrmEmpHubActive ? 'active' : '' ?>">
                             <div class="side-menu__icon"><i class="fa-solid fa-users"></i></div>
-                            <span class="sidebar__menu-label">Employee Manage</span>
+                            <span class="sidebar__menu-label">Employees & Setup</span>
                         </a>
                     </li>
 
-                    <!-- ATS Recruitment Module -->
-                    <li class="slide has-sub <?= isActive(['ats-tracker', 'ats-jobs', 'ats-dashboard', 'ats-dropdown-settings', 'ats-trash', 'ats-activity-logs'], $current_route) ? 'open' : '' ?>">
-                        <a href="javascript:void(0);" class="sidebar__menu-item <?= isActive(['ats-tracker', 'ats-jobs', 'ats-dashboard', 'ats-dropdown-settings', 'ats-trash', 'ats-activity-logs'], $current_route) ? 'menu-open active' : '' ?>">
+                    <!-- 3. ATS (Recruitment) Hub (Dashboard, Jobs, Tracker, Settings, Logs, Trash) -->
+                    <?php
+                    $isHrmAtsHubActive = isActive(['ats-dashboard', 'ats-jobs', 'ats-tracker', 'ats-dropdown-settings', 'ats-activity-logs', 'ats-trash'], $current_route) !== '';
+                    ?>
+                    <li class="slide <?= $isHrmAtsHubActive ? 'active' : '' ?>">
+                        <a href="<?= $base_url ?>/ats-dashboard"
+                            class="sidebar__menu-item <?= $isHrmAtsHubActive ? 'active' : '' ?>">
                             <div class="side-menu__icon"><i class="fa-solid fa-address-book"></i></div>
                             <span class="sidebar__menu-label">ATS (Recruitment)</span>
-                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
                         </a>
-                        <ul class="sidebar-menu child2" style="<?= isActive(['ats-tracker', 'ats-jobs', 'ats-dashboard', 'ats-dropdown-settings', 'ats-trash', 'ats-activity-logs'], $current_route) ? 'display:block;' : 'display:none;' ?>">
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/ats-jobs"
-                                    class="sidebar__menu-item <?= isActive('ats-jobs', $current_route) ?>">
-                                    Job Postings
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/ats-tracker"
-                                    class="sidebar__menu-item <?= isActive('ats-tracker', $current_route) ?>">
-                                    Candidate Tracker
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/ats-dashboard"
-                                    class="sidebar__menu-item <?= isActive('ats-dashboard', $current_route) ?>">
-                                    Recruitment Dashboard
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/ats-dropdown-settings"
-                                    class="sidebar__menu-item <?= isActive('ats-dropdown-settings', $current_route) ?>">
-                                    Dropdown Settings
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/ats-trash"
-                                    class="sidebar__menu-item <?= isActive('ats-trash', $current_route) ?>">
-                                    Trash
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/ats-activity-logs"
-                                    class="sidebar__menu-item <?= isActive('ats-activity-logs', $current_route) ?>">
-                                    Activity Log
-                                </a>
-                            </li>
-                        </ul>
                     </li>
 
-                    <!-- Tipsoi Employee Data Group -->
-                    <li class="slide has-sub open <?= isActive(['hrm-external-employees', 'hrm-create-tipsoi-employee', 'hrm-attendance-dashboard', 'hrm-leave-history', 'hrm-leave-balances', 'hrm-monthly-lwp', 'hrm-tipsoi-requests', 'tipsoi-email-logs'], $current_route) ? 'active' : '' ?>">
-                        <a href="javascript:void(0);" class="sidebar__menu-item <?= isActive(['hrm-external-employees', 'hrm-create-tipsoi-employee', 'hrm-attendance-dashboard', 'hrm-leave-history', 'hrm-leave-balances', 'hrm-monthly-lwp', 'hrm-tipsoi-requests', 'tipsoi-email-logs'], $current_route) ? 'menu-open active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-users-line"></i></div>
-                            <span class="sidebar__menu-label">Tipsoi Employee Data</span>
-                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
+                    <!-- 4A. Tipsoi Attendance Hub (Attendance, Employees, Create, Tipsoi Holidays, Day Off) -->
+                    <?php
+                    $isHrmAttHubActive = (
+                        isActive(['hrm-attendance-dashboard', 'hrm-external-employees', 'hrm-create-tipsoi-employee', 'hrm-day-off-lists', 'day-off'], $current_route) !== ''
+                        || (isActive('holiday-lists', $current_route) !== '' && (($_GET['tab'] ?? '') === 'tipsoi'))
+                    );
+                    ?>
+                    <li class="slide <?= $isHrmAttHubActive ? 'active' : '' ?>">
+                        <a href="<?= $base_url ?>/hrm-attendance-dashboard"
+                            class="sidebar__menu-item <?= $isHrmAttHubActive ? 'active' : '' ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-fingerprint"></i></div>
+                            <span class="sidebar__menu-label">Tipsoi Attendance</span>
                         </a>
-                        <ul class="sidebar-menu child2" style="display:block;">
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/hrm-external-employees"
-                                    class="sidebar__menu-item <?= isActive('hrm-external-employees', $current_route) ?>">
-                                    Tipsoi Employees
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/hrm-create-tipsoi-employee"
-                                    class="sidebar__menu-item <?= isActive('hrm-create-tipsoi-employee', $current_route) ?>">
-                                    Create Employee
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/hrm-attendance-dashboard"
-                                    class="sidebar__menu-item <?= isActive('hrm-attendance-dashboard', $current_route) ?>">
-                                    Tipsoi Attendance
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/hrm-leave-history"
-                                    class="sidebar__menu-item <?= isActive('hrm-leave-history', $current_route) ?>">
-                                    Tipsoi Leave History
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/hrm-leave-balances"
-                                    class="sidebar__menu-item <?= isActive('hrm-leave-balances', $current_route) ?>">
-                                    Tipsoi Leave Balances
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/hrm-monthly-lwp"
-                                    class="sidebar__menu-item <?= isActive('hrm-monthly-lwp', $current_route) ?>">
-                                    Monthly LWP
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/hrm-tipsoi-requests"
-                                    class="sidebar__menu-item <?= isActive('hrm-tipsoi-requests', $current_route) ?>">
-                                    All Pending Requests
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/tipsoi-email-logs"
-                                    class="sidebar__menu-item <?= isActive('tipsoi-email-logs', $current_route) ?>">
-                                    Email Log for Pending Req
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/holiday-lists?tab=tipsoi"
-                                    class="sidebar__menu-item <?= (isset($_GET['tab']) && $_GET['tab'] === 'tipsoi' && isActive('holiday-lists', $current_route)) ? 'active' : '' ?>">
-                                    Tipsoi Holidays
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/hrm-day-off-lists"
-                                    class="sidebar__menu-item <?= isActive('hrm-day-off-lists', $current_route) ?>">
-                                    Day Off Lists
-                                </a>
-                            </li>
-                        </ul>
                     </li>
 
+                    <!-- 4B. Leave & Requests Hub (Leave History, Balances, Monthly LWP, Pending Requests, Email Logs) -->
+                    <?php
+                    $isHrmLeaveHubActive = isActive(['hrm-leave-history', 'hrm-leave-balances', 'hrm-monthly-lwp', 'hrm-tipsoi-requests', 'tipsoi-email-logs'], $current_route) !== '';
+                    ?>
+                    <li class="slide <?= $isHrmLeaveHubActive ? 'active' : '' ?>">
+                        <a href="<?= $base_url ?>/hrm-leave-history"
+                            class="sidebar__menu-item <?= $isHrmLeaveHubActive ? 'active' : '' ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-calendar-check"></i></div>
+                            <span class="sidebar__menu-label">Leave & Requests</span>
+                        </a>
+                    </li>
+
+                    <!-- 5. Tipsoi Reports Hub (Daily, Monthly, Department Reports) -->
                     <?php if (hasPermission("HRM Management") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 34, 35, 4, 38])): ?>
-                        <!-- Tipsoi Reports -->
-                        <li
-                            class="slide has-sub <?= isActive(['tipsoi-monthly-report', 'tipsoi-daily-report', 'tipsoi-department-report'], $current_route) ? 'active open' : '' ?>">
-                            <a href="javascript:void(0);"
-                                class="sidebar__menu-item <?= isActive(['tipsoi-monthly-report', 'tipsoi-daily-report', 'tipsoi-department-report'], $current_route) ? 'active' : '' ?>">
-                                <i class="fa-regular fa-angle-down side-menu__angle"></i>
+                        <?php
+                        $isHrmReportHubActive = isActive(['tipsoi-daily-report', 'tipsoi-monthly-report', 'tipsoi-department-report'], $current_route) !== '';
+                        ?>
+                        <li class="slide <?= $isHrmReportHubActive ? 'active' : '' ?>">
+                            <a href="<?= $base_url ?>/tipsoi-daily-report"
+                                class="sidebar__menu-item <?= $isHrmReportHubActive ? 'active' : '' ?>">
                                 <div class="side-menu__icon"><i class="fa-solid fa-chart-column"></i></div>
                                 <span class="sidebar__menu-label">Tipsoi Reports</span>
                             </a>
-                            <ul class="sidebar-menu child2"
-                                style="display: <?= isActive(['tipsoi-monthly-report', 'tipsoi-daily-report', 'tipsoi-department-report'], $current_route) ? 'block' : 'none' ?>;">
-                                <li class="slide <?= isActive('tipsoi-monthly-report', $current_route) ?>">
-                                    <a href="<?= $base_url ?>/tipsoi-monthly-report"
-                                        class="sidebar__menu-item <?= isActive('tipsoi-monthly-report', $current_route) ?>">
-                                        Monthly Report
-                                    </a>
-                                </li>
-                                <li class="slide <?= isActive('tipsoi-daily-report', $current_route) ?>">
-                                    <a href="<?= $base_url ?>/tipsoi-daily-report"
-                                        class="sidebar__menu-item <?= isActive('tipsoi-daily-report', $current_route) ?>">
-                                        Daily Report
-                                    </a>
-                                </li>
-                                <li class="slide <?= isActive('tipsoi-department-report', $current_route) ?>">
-                                    <a href="<?= $base_url ?>/tipsoi-department-report"
-                                        class="sidebar__menu-item <?= isActive('tipsoi-department-report', $current_route) ?>">
-                                        Department Report
-                                    </a>
-                                </li>
-                            </ul>
                         </li>
-                        <?php if (false): // Temporarily hidden Attendance Management (Test) ?>
-                        <!-- Attendance Management (Test) -->
-                        <li class="slide has-sub <?= isActive(['attendance-test', 'shift-lists', 'day-off', 'leave-management-test'], $current_route) ? 'active open' : '' ?>">
-                            <a href="javascript:void(0);"
-                                class="sidebar__menu-item <?= isActive(['attendance-test', 'shift-lists', 'day-off', 'leave-management-test'], $current_route) ? 'active' : '' ?>">
-                                <i class="fa-regular fa-angle-down side-menu__angle"></i>
-                                <div class="side-menu__icon"><i class="fa-solid fa-clock-rotate-left"></i></div>
-                                <span class="sidebar__menu-label">Attendance Management (Test)</span>
-                                <span class="badge bg-success-subtle text-success border border-success-subtle ms-auto fs-10 px-2 py-0 rounded-pill">Test</span>
-                            </a>
-                            <ul class="sidebar-menu child2"
-                                style="display: <?= isActive(['attendance-test', 'shift-lists', 'day-off', 'leave-management-test'], $current_route) ? 'block' : 'none' ?>;">
-                                <li class="slide <?= isActive('attendance-test', $current_route) ?>">
-                                    <a href="<?= $base_url ?>/attendance-test"
-                                        class="sidebar__menu-item <?= isActive('attendance-test', $current_route) ?>">
-                                        Daily Attendance (Test)
-                                    </a>
-                                </li>
-                                <li class="slide <?= isActive('shift-lists', $current_route) ?>">
-                                    <a href="<?= $base_url ?>/shift-lists"
-                                        class="sidebar__menu-item <?= isActive('shift-lists', $current_route) ?>">
-                                        Shift Manage (Test)
-                                    </a>
-                                </li>
-                                <li class="slide <?= isActive('day-off', $current_route) ?>">
-                                    <a href="<?= $base_url ?>/day-off"
-                                        class="sidebar__menu-item <?= isActive('day-off', $current_route) ?>">
-                                        Day Off Manage (Test)
-                                    </a>
-                                </li>
-                                <li class="slide <?= isActive('leave-management-test', $current_route) ?>">
-                                    <a href="<?= $base_url ?>/leave-management-test"
-                                        class="sidebar__menu-item <?= isActive('leave-management-test', $current_route) ?>">
-                                        Leave Manage (Test)
-                                    </a>
-                                </li>
-                            </ul>
-                        </li>
-                        <?php endif; ?>
-                    <?php endif; ?>
-
-                    <?php if (!$isManagement): ?>
-                        <!-- department -->
-                        <li class="slide ">
-                            <a href="<?= $base_url ?>/departments"
-                                class="sidebar__menu-item <?= isActive('departments', $current_route) ?>">
-                                <div class="side-menu__icon"><i class="fa-solid fa-building"></i></div>
-                                <span class="sidebar__menu-label">Department Lists</span>
-                            </a>
-                        </li>
-                        <!-- designation -->
-                        <li class="slide ">
-                            <a href="<?= $base_url ?>/designations"
-                                class="sidebar__menu-item <?= isActive('designations', $current_route) ?>">
-                                <div class="side-menu__icon"><i class="fa-solid fa-id-card"></i></div>
-                                <span class="sidebar__menu-label">Designation Lists</span>
-                            </a>
-                        </li>
-                        <!-- Holiday Manage -->
-                        <li class="slide <?= isActive('holiday-lists', $current_route) ? 'active' : '' ?>">
-                            <a href="<?= $base_url ?>/holiday-lists"
-                                class="sidebar__menu-item <?= isActive('holiday-lists', $current_route) ?>">
-                                <div class="side-menu__icon"><i class="fa-solid fa-umbrella-beach"></i></div>
-                                <span class="sidebar__menu-label">Holiday Manage</span>
-                            </a>
-                        </li>
-                        <li class="slide">
-                            <a href="<?= $base_url ?>/generate-letter"
-                                class="sidebar__menu-item <?= isActive('generate-letter', $current_route) ?>">
-                                <div class="side-menu__icon"><i class="fa-solid fa-id-card"></i></div>
-                                <span class="sidebar__menu-label">Generate Employee Letter</span>
-                            </a>
-                            <a href="<?= $base_url ?>/letter-templates"
-                                class="d-none sidebar__menu-item <?= isActive('letter-templates', $current_route) ?>">
-                                <div class="side-menu__icon"><i class="fa-solid fa-id-card"></i></div>
-                                <span class="sidebar__menu-label">Generate Template</span>
-                            </a>
-                        </li>
-                        
-                        <li
-                            class="slide has-sub d-none <?= isActive(['create-attendance', 'attendance-list'], $current_route) ?>">
-                            <a href="javascript:void(0);"
-                                class="sidebar__menu-item <?= isActive(['create-attendance', 'attendance-list'], $current_route) ? 'active' : '' ?>">
-                                <i class="fa-regular fa-angle-down side-menu__angle"></i>
-                                <div class="side-menu__icon"><i class="fas fa-clipboard-list"></i></div>
-                                <span class="sidebar__menu-label">Attendance Manage</span>
-                            </a>
-                            <ul class="sidebar-menu child2" style="display:block;">
-                                <li class="slide <?= isActive('create-attendance', $current_route) ?>">
-                                    <a class="sidebar__menu-item <?= isActive('create-attendance', $current_route) ?>"
-                                        href="<?= $base_url ?>/create-attendance">Add Attendance</a>
-                                </li>
-                                <li class="slide <?= isActive('attendance-list', $current_route) ?>">
-                                    <a class="sidebar__menu-item <?= isActive('attendance-list', $current_route) ?>"
-                                        href="<?= $base_url ?>/attendance-list">Attendance List</a>
-                                </li>
-                            </ul>
-                        </li>
-
-                        <li class="slide has-sub d-none <?= isActive(['leave-types', 'leave-lists'], $current_route) ?>">
-                            <a href="javascript:void(0);"
-                                class="sidebar__menu-item <?= isActive(['leave-types', 'leave-lists'], $current_route) ? 'active' : '' ?>">
-                                <i class="fa-regular fa-angle-down side-menu__angle"></i>
-                                <div class="side-menu__icon"><i class="fas fa-clipboard-list"></i></div>
-                                <span class="sidebar__menu-label">Leave Manage</span>
-                            </a>
-                            <ul class="sidebar-menu child2" style="display:block;">
-                                <li class="slide <?= isActive('leave-types', $current_route) ?>">
-                                    <a class="sidebar__menu-item <?= isActive('leave-types', $current_route) ?>"
-                                        href="<?= $base_url ?>/leave-types">Add Leave Type</a>
-                                </li>
-                                <li class="slide <?= isActive('leave-lists', $current_route) ?>">
-                                    <a class="sidebar__menu-item <?= isActive('leave-lists', $current_route) ?>"
-                                        href="<?= $base_url ?>/leave-lists">Employee Leave Request</a>
-                                </li>
-
-                            </ul>
-                        </li>
-
-
-                        <li class="sidebar__menu-category d-none">
-                            <span class="category-name">Report</span>
-                        </li>
-
-                        <ul class="sidebar-menu child2 d-none" style="display:block;">
-                            <li class="slide <?= isActive('daily-attendance-report', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('daily-attendance-report', $current_route) ?>"
-                                    href="<?= $base_url ?>/daily-attendance-report">Dept. Wise Attendance Report</a>
-                            </li>
-                            <li class="slide <?= isActive('leave-report', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('leave-report', $current_route) ?>"
-                                    href="<?= $base_url ?>/leave-report">Leave Report</a>
-                            </li>
-                            <li class="slide <?= isActive('absent-report', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('absent-report', $current_route) ?>"
-                                    href="<?= $base_url ?>/absent-report">Absent Report</a>
-                            </li>
-                            <li class="slide <?= isActive('daily-late-report', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('daily-late-report', $current_route) ?>"
-                                    href="<?= $base_url ?>/daily-late-report"> Daily Late Report</a>
-                            </li>
-                            <li class="slide <?= isActive('mobile-punch-report', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('mobile-punch-report', $current_route) ?>"
-                                    href="<?= $base_url ?>/mobile-punch-report"> Mobile Punch Report</a>
-                            </li>
-                        </ul>
-                        <li class="sidebar__menu-category d-none">
-                            <span class="category-name">All Report </span>
-                        </li>
-
-                        <ul class="sidebar-menu child2 d-none" style="display:block;">
-                            <li class="slide <?= isActive('department-kpi', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('department-kpi', $current_route) ?>"
-                                    href="<?= $base_url ?>/department-kpi">Performance Report</a>
-                            </li>
-                            <li class="slide <?= isActive('job-card-report', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('job-card-report', $current_route) ?>"
-                                    href="<?= $base_url ?>/job-card-report">Attendance (Job Card)</a>
-                            </li>
-                            <li class="slide <?= isActive('hrm-daily-report', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('hrm-daily-report', $current_route) ?>"
-                                    href="<?= $base_url ?>/hrm-daily-report">Daily Punch Report</a>
-                            </li>
-                            <li class="slide <?= isActive('hrm-monthly-report', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('hrm-monthly-report', $current_route) ?>"
-                                    href="<?= $base_url ?>/hrm-monthly-report">Monthly Report</a>
-                            </li>
-                            <li class="slide <?= isActive('dept-wise-report', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('dept-wise-report', $current_route) ?>"
-                                    href="<?= $base_url ?>/dept-wise-report"> Department Wise</a>
-                            </li>
-
-                        </ul>
-
                     <?php endif; ?>
 
                 <?php endif; ?>
 
-                <!-- User Activity Log — Admin / Management only -->
-                <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 34, 35, 38])): ?>
+                <!-- User Activity Log (for Admin/Management who do not have User Manage menu) -->
+                <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 34, 35, 38]) && !(hasPermission("User Manage") && ($_SESSION['user']['role_id'] ?? 0) != 9)): ?>
                     <li class="slide <?= isActive('user-activity-log', $current_route) ?>">
                         <a href="<?= $base_url ?>/user-activity-log"
                             class="sidebar__menu-item <?= isActive('user-activity-log', $current_route) ?>">
@@ -2131,118 +1831,50 @@
                     </li>
                 <?php endif; ?>
 
-
-
-                <!--Payroll CATEGORY -->
+                <!-- 6A. Payroll & Reports Hub (Workplace, Salary Hold, Attendance Sync, Joining, Resign, Reports) -->
                 <?php if (hasPermission("Payroll Manage") && !in_array($_SESSION['user']['role_id'] ?? 0, [9, 33])): ?>
-                    <li class="sidebar__menu-category ">
-                        <span class="category-name">Payroll Manage</span>
-                    </li>
-                    <!-- payslip items -->
-                    <li class="slide ">
-                        <a href="<?= $base_url ?>/payslip-items"
-                            class="sidebar__menu-item <?= isActive('payslip-items', $current_route) ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-chart-line"></i></div>
-                            <span class="sidebar__menu-label">Payslip Items</span>
+                    <?php
+                    $isHrmPayrollHubActive = isActive([
+                        'payroll-workspace', 'payroll-salary-hold', 'payroll-attendance-report',
+                        'payroll-joining-list', 'payroll-resign-list', 'payroll-reports',
+                        'payroll-detailed-summary', 'payroll-summary-report',
+                        'payroll-salary-report', 'payroll-liquidity-report'
+                    ], $current_route) !== '';
+                    $isHrmPayslipHubActive = isActive([
+                        'payslip-lists', 'create-payslip', 'import-payslips', 'show-payslip',
+                        'auto-generate-payslip', 'payslip-items', 'advance-salary'
+                    ], $current_route) !== '';
+                    ?>
+                    <li class="slide <?= $isHrmPayrollHubActive ? 'active' : '' ?>">
+                        <a href="<?= $base_url ?>/payroll-workspace"
+                            class="sidebar__menu-item <?= $isHrmPayrollHubActive ? 'active' : '' ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-calculator"></i></div>
+                            <span class="sidebar__menu-label">Payroll & Reports</span>
                         </a>
                     </li>
 
-                    <!-- Payslip Lists -->
-                    <li class="slide ">
+                    <!-- 6B. Payslips & Advance Hub (Payslip Lists, Auto Generate, Items, Advance Salary) -->
+                    <li class="slide <?= $isHrmPayslipHubActive ? 'active' : '' ?>">
                         <a href="<?= $base_url ?>/payslip-lists"
-                            class="sidebar__menu-item <?= isActive('payslip-lists', $current_route) ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-money-bill"></i></div>
-                            <span class="sidebar__menu-label">Payslip Lists</span>
+                            class="sidebar__menu-item <?= $isHrmPayslipHubActive ? 'active' : '' ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-file-invoice-dollar"></i></div>
+                            <span class="sidebar__menu-label">Payslips & Advance</span>
                         </a>
-                    </li>
-
-                    <!-- Advance Salary -->
-                    <li class="slide ">
-                        <a href="<?= $base_url ?>/advance-salary"
-                            class="sidebar__menu-item <?= isActive('advance-salary', $current_route) ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-money-bill"></i></div>
-                            <span class="sidebar__menu-label">Advance Salary</span>
-                        </a>
-                    </li>
-
-                    <!-- Auto Generate Payslip -->
-                    <li class="slide ">
-                        <a href="<?= $base_url ?>/auto-generate-payslip"
-                            class="sidebar__menu-item <?= isActive('auto-generate-payslip', $current_route) ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
-                            <span class="sidebar__menu-label">Auto Generate Payslip</span>
-                        </a>
-                    </li>
-
-                    <!-- Payroll & Report -->
-                    <li
-                        class="slide has-sub <?= isActive(['payroll-workspace', 'payroll-salary-hold', 'payroll-attendance-report', 'payroll-joining-list', 'payroll-resign-list', 'payroll-reports', 'payroll-detailed-summary', 'payroll-summary-report', 'payroll-salary-report', 'payroll-liquidity-report'], $current_route) ? 'active' : '' ?>">
-                        <a href="javascript:void(0);"
-                            class="sidebar__menu-item <?= isActive(['payroll-workspace', 'payroll-salary-hold', 'payroll-attendance-report', 'payroll-joining-list', 'payroll-resign-list', 'payroll-reports', 'payroll-detailed-summary', 'payroll-summary-report', 'payroll-salary-report', 'payroll-liquidity-report'], $current_route) ? 'menu-open active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-regular fa-file-excel"></i></div>
-                            <span class="sidebar__menu-label">Payroll & Report</span>
-                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
-                        </a>
-                        <ul class="sidebar-menu child2" style="display:block;">
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/payroll-workspace"
-                                    class="sidebar__menu-item <?= isActive('payroll-workspace', $current_route) ?>">Payroll
-                                    Workplace</a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/payroll-salary-hold"
-                                    class="sidebar__menu-item <?= isActive('payroll-salary-hold', $current_route) ?>">Salary
-                                    Hold</a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/payroll-attendance-report"
-                                    class="sidebar__menu-item <?= isActive('payroll-attendance-report', $current_route) ?>">Attendance
-                                    Report</a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/payroll-joining-list"
-                                    class="sidebar__menu-item <?= isActive('payroll-joining-list', $current_route) ?>">Joining
-                                    List</a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/payroll-resign-list"
-                                    class="sidebar__menu-item <?= isActive('payroll-resign-list', $current_route) ?>">Resign
-                                    List</a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/payroll-reports"
-                                    class="sidebar__menu-item <?= isActive(['payroll-reports', 'payroll-detailed-summary', 'payroll-summary-report', 'payroll-salary-report', 'payroll-liquidity-report'], $current_route) ? 'active' : '' ?>">Payroll
-                                    Reports</a>
-                            </li>
-                        </ul>
                     </li>
                 <?php endif; ?>
 
+                <!-- 7. User Manage Hub (User List, Add User, Activity Log) -->
                 <?php if (hasPermission("User Manage") && ($_SESSION['user']['role_id'] ?? 0) != 9): ?>
-                    <li
-                        class="slide has-sub <?= isActive(['create-user', 'user-lists'], $current_route) ? 'active' : '' ?>">
-                        <a href="javascript:void(0);"
-                            class="sidebar__menu-item <?= isActive(['create-user', 'user-lists'], $current_route) ? 'active' : '' ?>">
-                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
-                            <div class="side-menu__icon"><i class="fa-solid fa-user"></i></div>
-                            <span class="sidebar__menu-label">User</span>
+                    <?php
+                    $isHrmUserHubActive = isActive(['user-lists', 'create-user', 'edit-user', 'show-user', 'user-activity-log'], $current_route) !== '';
+                    ?>
+                    <li class="slide <?= $isHrmUserHubActive ? 'active' : '' ?>">
+                        <a href="<?= $base_url ?>/user-lists"
+                            class="sidebar__menu-item <?= $isHrmUserHubActive ? 'active' : '' ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-users-gear"></i></div>
+                            <span class="sidebar__menu-label">User Manage</span>
                         </a>
-                        <ul class="sidebar-menu child2" style="display:block;">
-                            <li class="slide <?= isActive('create-user', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('create-user', $current_route) ?>"
-                                    href="<?= $base_url ?>/create-user">
-                                    Add User
-                                </a>
-                            </li>
-                            <li class="slide <?= isActive('user-lists', $current_route) ?>">
-                                <a class="sidebar__menu-item <?= isActive('user-lists', $current_route) ?>"
-                                    href="<?= $base_url ?>/user-lists">
-                                    User List
-                                </a>
-                            </li>
-                        </ul>
                     </li>
-
                 <?php endif; ?>
 
                 <!--End HRM CATEGORY -->
@@ -2311,29 +1943,13 @@
                     <li class="sidebar__menu-category ">
                         <span class="category-name">Meal Management</span>
                     </li>
-                    <li class="slide has-sub <?= isActive(['meal-tracker', 'meal-tracker-history', 'my-meal-tracker'], $current_route) ? 'active' : '' ?>">
-                        <a href="javascript:void(0);"
-                            class="sidebar__menu-item <?= isActive(['meal-tracker', 'meal-tracker-history', 'my-meal-tracker'], $current_route) ? 'menu-open active' : '' ?>">
+                    <!-- Meal Tracker Hub (Workspace, History & My Meal inside in-page tabs) -->
+                    <li class="slide <?= isActive(['meal-tracker', 'meal-tracker-history', 'my-meal-tracker'], $current_route) ? 'active' : '' ?>">
+                        <a href="<?= $base_url ?>/meal-tracker"
+                            class="sidebar__menu-item <?= isActive(['meal-tracker', 'meal-tracker-history', 'my-meal-tracker'], $current_route) ? 'active' : '' ?>">
                             <div class="side-menu__icon"><i class="fa-solid fa-utensils"></i></div>
                             <span class="sidebar__menu-label">Meal Tracker</span>
-                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
                         </a>
-                        <ul class="sidebar-menu child2" style="display:block;">
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/meal-tracker"
-                                    class="sidebar__menu-item <?= isActive('meal-tracker', $current_route) ?>">Meal Workspace</a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/meal-tracker-history"
-                                    class="sidebar__menu-item <?= isActive('meal-tracker-history', $current_route) ?>">Meal History</a>
-                            </li>
-                            <?php if ($hasMealAccess): ?>
-                                <li class="slide">
-                                    <a href="<?= $base_url ?>/my-meal-tracker"
-                                        class="sidebar__menu-item <?= isActive('my-meal-tracker', $current_route) ?>">My Meal Tracker</a>
-                                </li>
-                            <?php endif; ?>
-                        </ul>
                     </li>
                 <?php endif; ?>
                 <?php if ((!$canAccessMealTracker && $hasMealAccess) || (empty($canViewTaskManageV2) && !empty($canViewMyWorkV2))): ?>
@@ -2367,46 +1983,13 @@
 
 
 
-                <!-- My Profile (Accessible by all logged-in employees) -->
-                <li class="slide has-sub <?= isActive(['my-profile', 'my-attendance-test', 'my-leaves-test', 'my-employees-test'], $current_route) ? 'active open' : '' ?>">
-                    <a href="javascript:void(0);"
-                        class="sidebar__menu-item <?= isActive(['my-profile', 'my-attendance-test', 'my-leaves-test', 'my-employees-test'], $current_route) ? 'active' : '' ?>">
-                        <i class="fa-regular fa-angle-down side-menu__angle"></i>
+                <!-- My Profile (Direct Single-Click Link) -->
+                <li class="slide <?= isActive('my-profile', $current_route) ? 'active' : '' ?>">
+                    <a href="<?= $base_url ?>/my-profile"
+                        class="sidebar__menu-item <?= isActive('my-profile', $current_route) ? 'active' : '' ?>">
                         <div class="side-menu__icon"><i class="fas fa-user"></i></div>
                         <span class="sidebar__menu-label">My Profile</span>
                     </a>
-                    <ul class="sidebar-menu child2"
-                        style="display: <?= isActive(['my-profile', 'my-attendance-test', 'my-leaves-test', 'my-employees-test'], $current_route) ? 'block' : 'none' ?>;">
-                        <li class="slide <?= isActive('my-profile', $current_route) ?>">
-                            <a href="<?= $base_url ?>/my-profile"
-                                class="sidebar__menu-item <?= isActive('my-profile', $current_route) ?>">
-                                Profile
-                            </a>
-                        </li>
-                        <?php if (false): // Temporarily hidden test items under My Profile ?>
-                        <li class="slide <?= isActive('my-attendance-test', $current_route) ?>">
-                            <a href="<?= $base_url ?>/my-attendance-test"
-                                class="sidebar__menu-item <?= isActive('my-attendance-test', $current_route) ?>">
-                                Attendance
-                                <span class="badge bg-success-subtle text-success border border-success-subtle ms-auto fs-10 px-2 py-0 rounded-pill">Test</span>
-                            </a>
-                        </li>
-                        <li class="slide <?= isActive('my-leaves-test', $current_route) ?>">
-                            <a href="<?= $base_url ?>/my-leaves-test"
-                                class="sidebar__menu-item <?= isActive('my-leaves-test', $current_route) ?>">
-                                Leaves
-                                <span class="badge bg-success-subtle text-success border border-success-subtle ms-auto fs-10 px-2 py-0 rounded-pill">Test</span>
-                            </a>
-                        </li>
-                        <li class="slide <?= isActive('my-employees-test', $current_route) ?>">
-                            <a href="<?= $base_url ?>/my-employees-test"
-                                class="sidebar__menu-item <?= isActive('my-employees-test', $current_route) ?>">
-                                Employees
-                                <span class="badge bg-success-subtle text-success border border-success-subtle ms-auto fs-10 px-2 py-0 rounded-pill">Test</span>
-                            </a>
-                        </li>
-                        <?php endif; ?>
-                    </ul>
                 </li>
 
                 <?php
@@ -2416,61 +1999,13 @@
                     || hasPermission("Employee Dashboard");
                 if ($showTipsoiMyData):
                     ?>
-                    <!-- Tipsoi My Data -->
-                    <li class="slide has-sub <?= isActive(['my-tipsoi-info', 'tipsoi-pending-requests'], $current_route) ? 'active' : '' ?>">
-                        <a href="javascript:void(0);" class="sidebar__menu-item <?= isActive(['my-tipsoi-info', 'tipsoi-pending-requests'], $current_route) ? 'active' : '' ?>">
-                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
-                            <div class="side-menu__icon"><i class="fa-solid fa-users-line"></i></div>
-                            <span class="sidebar__menu-label">Tipsoi My Data</span>
+                    <!-- Tipsoi My Data (Single Clean Self-Service Hub — all 9 tabs live inside /my-tipsoi-info) -->
+                    <li class="slide <?= isActive(['my-tipsoi-info', 'tipsoi-pending-requests'], $current_route) ? 'active' : '' ?>">
+                        <a href="<?= $base_url ?>/my-tipsoi-info"
+                            class="sidebar__menu-item <?= isActive(['my-tipsoi-info', 'tipsoi-pending-requests'], $current_route) ? 'active' : '' ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-fingerprint"></i></div>
+                            <span class="sidebar__menu-label">Tipsoi Profile & Leave Manage</span>
                         </a>
-                        <ul class="sidebar-menu child2" style="display:block;">
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/my-tipsoi-info#profile" class="sidebar__menu-item">
-                                    My Profile
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/my-tipsoi-info#attendance" class="sidebar__menu-item">
-                                    Attendance Data
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/my-tipsoi-info#leave" class="sidebar__menu-item">
-                                    My Leave Balance
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/my-tipsoi-info#requests" class="sidebar__menu-item">
-                                    Pending Request
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/my-tipsoi-info#approvals" class="sidebar__menu-item">
-                                    Approval Pending
-                                </a>
-                            </li>
-
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/my-tipsoi-info#apply-leave" class="sidebar__menu-item">
-                                    Apply Leave
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/my-tipsoi-info#late-request" class="sidebar__menu-item">
-                                    Late Request
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/my-tipsoi-info#history" class="sidebar__menu-item">
-                                    History
-                                </a>
-                            </li>
-                            <li class="slide">
-                                <a href="<?= $base_url ?>/my-tipsoi-info#manual-entry" class="sidebar__menu-item">
-                                    Manual Entry
-                                </a>
-                            </li>
-                        </ul>
                     </li>
                 <?php endif; ?>
 
@@ -2492,7 +2027,7 @@
                         <a href="<?= $base_url ?>/my-leaves"
                             class="d-none sidebar__menu-item <?= isActive('my-leaves', $current_route) ?>">
                             <div class="side-menu__icon"><i class="fas fa-clipboard-list"></i></div>
-                            <span class="sidebar__menu-label">My Leaves </span>
+                            <span class="sidebar__menu-label">My Leave History</span>
                         </a>
                     </li>
                 <?php endif; ?>
@@ -3263,37 +2798,16 @@
                     <?php endif; ?>
 
 
-                    <!-- Site Manage -->
+                    <!-- Site Manage Hub (Setting Manage & Flat Purchase Rules inside in-page tabs) -->
                     <?php if (hasPermission("others") || hasPermission("Hr Manage")): ?>
-                        <li
-                            class="slide has-sub <?= isActive(['site-settings', 'home-footer-setting', 'flat-purchase-rules'], $current_route) ? 'active' : '' ?>">
-                            <a href="javascript:void(0);"
+                        <li class="slide <?= isActive(['site-settings', 'home-footer-setting', 'flat-purchase-rules'], $current_route) ? 'active' : '' ?>">
+                            <a href="<?= $GLOBALS['base_url'] ?>/site-settings"
                                 class="sidebar__menu-item <?= isActive(['site-settings', 'home-footer-setting', 'flat-purchase-rules'], $current_route) ? 'active' : '' ?>">
-                                <i class="fa-regular fa-angle-down side-menu__angle"></i>
                                 <div class="side-menu__icon">
                                     <i class="fa-solid fa-gear"></i>
                                 </div>
                                 <span class="sidebar__menu-label">Site Manage</span>
                             </a>
-
-                            
-                            <!-- always open -->
-                            <ul class="sidebar-menu child1" style="display:block;">
-                                
-                                <li class="slide <?= isActive('site-settings', $current_route) ?>">
-                                    <a class="sidebar__menu-item <?= isActive('site-settings', $current_route) ?>"
-                                        href="<?= $GLOBALS['base_url'] ?>/site-settings">
-                                        Setting Manage
-                                    </a>
-                                </li>
-
-                                <li class="slide <?= isActive('flat-purchase-rules', $current_route) ?>">
-                                    <a class="sidebar__menu-item <?= isActive('flat-purchase-rules', $current_route) ?>"
-                                        href="<?= $GLOBALS['base_url'] ?>/flat-purchase-rules">
-                                        Flat Purchase Rules
-                                    </a>
-                                </li>
-                            </ul>
                         </li>
                     <?php endif; ?>
 
@@ -4631,21 +4145,14 @@
                         }
                     }
                     ?>
-                    <li class="slide <?= isActive('office-procurement-orders', $current_route) ?>">
+                    <li class="slide <?= isActive(['office-procurement/orders', 'office-procurement/vendors', 'office-procurement-orders', 'office-procurement-vendors'], $current_route) ? 'active' : '' ?>">
                         <a href="<?= $base_url ?>/office-procurement/orders"
-                            class="sidebar__menu-item <?= isActive('office-procurement-orders', $current_route) ?>">
+                            class="sidebar__menu-item <?= isActive(['office-procurement/orders', 'office-procurement/vendors', 'office-procurement-orders', 'office-procurement-vendors'], $current_route) ? 'active' : '' ?>">
                             <div class="side-menu__icon"><i class="fa-solid fa-file-invoice-dollar"></i></div>
-                            <span class="sidebar__menu-label">Office Procurement Orders</span>
+                            <span class="sidebar__menu-label">Office Procurement</span>
                             <?php if ($sbOpoPending > 0): ?>
                                 <span class="badge bg-warning text-dark rounded-pill ms-auto me-2"><?= $sbOpoPending ?></span>
                             <?php endif; ?>
-                        </a>
-                    </li>
-                    <li class="slide <?= isActive('office-procurement-vendors', $current_route) ?>">
-                        <a href="<?= $base_url ?>/office-procurement/vendors"
-                            class="sidebar__menu-item <?= isActive('office-procurement-vendors', $current_route) ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-store"></i></div>
-                            <span class="sidebar__menu-label">Office Procurement Vendors</span>
                         </a>
                     </li>
                     <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [18, 16, 21])): ?>
@@ -4662,45 +4169,23 @@
                 <?php endif; ?>
 
                 <?php if (empty($inTopMgmtBlock) && !empty($canViewTaskManageV2)): ?>
-                <!-- Task Manage Module (All roles outside top management block, including Sales Manager & Head of Sales) -->
-                <li
-                    class="slide has-sub <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets', 'team-performance-v2', 'management-task-overview-v2'], $current_route) ? 'active' : '' ?>">
-                    <a href="javascript:void(0);"
-                        class="sidebar__menu-item <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets', 'team-performance-v2', 'management-task-overview-v2'], $current_route) ? 'menu-open active' : '' ?>">
+                <!-- Task Manage Hub (Management Overview, Team Performance & My Work inside in-page tabs) -->
+                <?php
+                $botTaskHubUrl = !empty($canViewMgmtOverviewV2)
+                    ? ($base_url . '/management-task-overview-v2')
+                    : (!empty($canViewTeamPerfV2) ? ($base_url . '/team-performance-v2') : ($base_url . '/my-work-dashboard'));
+                $isBotTaskHubActive = isActive(['my-work-dashboard', 'my-work', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets', 'team-performance-v2', 'team-performance', 'management-task-overview-v2', 'management-task-overview'], $current_route) !== '';
+                ?>
+                <li class="slide <?= $isBotTaskHubActive ? 'active' : '' ?>">
+                    <a href="<?= $botTaskHubUrl ?>"
+                        class="sidebar__menu-item <?= $isBotTaskHubActive ? 'active' : '' ?>">
                         <div class="side-menu__icon"><i class="fas fa-clipboard-list"></i></div>
                         <span class="sidebar__menu-label">Task Manage</span>
                         <?php if (($myWorkPendingCount ?? 0) > 0): ?>
-                            <span class="badge bg-danger ms-auto me-4 rounded-pill"
+                            <span class="badge bg-danger ms-auto me-2 rounded-pill"
                                 style="font-size: 10px; padding: 2px 6px; line-height: 1;"><?= $myWorkPendingCount ?></span>
                         <?php endif; ?>
-                        <i class="fa-regular fa-angle-down side-menu__angle"></i>
                     </a>
-                    <ul class="sidebar-menu child2" style="display:block;">
-                        <?php if ($canViewMgmtOverviewV2): ?>
-                        <li class="slide <?= isActive('management-task-overview-v2', $current_route) ?>">
-                            <a class="sidebar__menu-item <?= isActive('management-task-overview-v2', $current_route) ?>"
-                                href="<?= $base_url ?>/management-task-overview-v2">Management Overview</a>
-                        </li>
-                        <?php endif; ?>
-                        <?php if ($canViewTeamPerfV2): ?>
-                        <li class="slide <?= isActive('team-performance-v2', $current_route) ?>">
-                            <a class="sidebar__menu-item <?= isActive('team-performance-v2', $current_route) ?>"
-                                href="<?= $base_url ?>/team-performance-v2">Team Performance</a>
-                        </li>
-                        <?php endif; ?>
-                        <?php if (!empty($canViewMyWorkV2)): ?>
-                        <li class="slide <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets'], $current_route) ? 'active' : '' ?>">
-                            <a href="<?= $base_url ?>/my-work-dashboard"
-                                class="sidebar__menu-item <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets'], $current_route) ?>">
-                                <span class="sidebar__menu-label">My Work</span>
-                                <?php if (($myWorkPendingCount ?? 0) > 0): ?>
-                                    <span class="badge bg-danger ms-auto me-2 rounded-pill"
-                                        style="font-size: 10px; padding: 2px 6px; line-height: 1;"><?= $myWorkPendingCount ?></span>
-                                <?php endif; ?>
-                            </a>
-                        </li>
-                        <?php endif; ?>
-                    </ul>
                 </li>
                 <?php endif; ?>
 

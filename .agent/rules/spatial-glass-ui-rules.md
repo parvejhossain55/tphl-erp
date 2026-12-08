@@ -31,10 +31,10 @@ Every AI agent and developer converting existing pages or building new pages in 
 ---
 
 ## 3. Contrast & Theme-Safety Guardrails (All 3 Modes)
-1. **Deep Light Backdrop vs Frosted Cards:**
-   - Headings, subtitles, and breadcrumbs sitting **directly over the dark emerald wallpaper** (`.pagetitle`, `.page-header-breadcrumb`, top-level heading rows outside cards) MUST render crisp White (`#FFFFFF` / `rgba(236, 253, 245, 0.90)`).
-   - Outline buttons sitting directly on the Deep Light wallpaper MUST use frosted white glass pills (`rgba(255, 255, 255, 0.86)`) with dark emerald text (`#064E2E`).
-   - Text **inside** frosted white cards uses high-contrast dark ink (`#061812` primary, `#122B23` secondary, `#28453B` muted).
+1. **Deep Light Backdrop vs Frosted Cards (Zero Dark Text on Dark Emerald Wall!):**
+   - Headings, subtitles, eyebrows, and breadcrumbs sitting **directly over the dark emerald wallpaper** (`.pagetitle`, `.page-header-breadcrumb:not(.report-header-card)`, `.page-title-box`, `.sd-title` / `.sd-subtitle`, `.sp-head`, `.lir-page-title`, `.dash-title`, and top-level heading rows outside cards) MUST render crisp Pure White (`#FFFFFF` / `rgba(236, 253, 245, 0.94)`) with subtle readability shadow (`0 2px 12px rgba(0, 18, 12, 0.45)`).
+   - Outline & light buttons sitting directly on the Deep Light wallpaper (e.g., `Definitions`, `Back`) MUST use frosted white glass pills (`rgba(255, 255, 255, 0.88)`) with dark emerald text (`#064E2E`).
+   - Frosted white header cards (`.report-header-card`, `.card`, `.card__wrapper`) MUST ALWAYS be protected so text **inside** frosted white cards stays crisp dark ink (`#061812` primary, `#122B23` secondary, `#1E3A30` muted — never faint `#94a3b8` or white-on-white), with Deep Light card opacity rich enough (`0.70–0.82`) that dark building textures never wash out small KPI captions.
 2. **Never Leave Alerts Transparent:**
    - All `.alert` boxes MUST render as frosted glass cards (`rgba(255, 255, 255, 0.84)` Light/Deep; `rgba(11, 29, 23, 0.86)` Dark) with a 4px semantic left border so text never blends into the architectural background.
 3. **No Inline `!important` Color/White Traps:**
