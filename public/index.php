@@ -2,6 +2,10 @@
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+// Auto-invalidate short-lived session dashboard micro-cache on any mutating POST request
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_SESSION['_tphl_fast_cache'])) {
+    $_SESSION['_tphl_fast_cache'] = [];
+}
 
 // =========================================================================
 // Maintenance Mode (লাইভে অন করতে true করুন, অফ করতে false করুন)

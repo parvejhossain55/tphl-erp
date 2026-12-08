@@ -9,6 +9,10 @@
   // 	$('#preloader').delay(100).fadeOut(100);
   // });
 
+  $(function () {
+    $("#preloader").hide();
+  });
+
   $(window).on("load", function () {
     $("#preloader").hide();
   });
