@@ -47,6 +47,46 @@ return [
         'project-other-costs/review/',
         'fund-requisitions/view/',
         'feature-requisitions/',
+
+        // -----------------------------------------------------------------
+        // CRM Phase 1: Sales Dashboards & Team Setup Parameterized Routes
+        // -----------------------------------------------------------------
+        'set-sales-target/',
+
+        // -----------------------------------------------------------------
+        // CRM Phase 2: Leads, Follow-Up & Onboarding Parameterized Routes
+        // -----------------------------------------------------------------
+        'edit-lead/',
+        'view-lead/',
+        'follow-up-leads/',
+        'edit-onboard-client/',
+
+        // -----------------------------------------------------------------
+        // CRM Phase 3: Bookings, Payments, Refunds & Property Inventory Routes
+        // (payment-booking-invoice/ & booking-invoice/ strictly excluded!)
+        // -----------------------------------------------------------------
+        'booking-leads/',
+        'payments-booking/',
+        'client-refund-create/',
+        'client-refund/',
+        'edit-project/',
+        'project-details/',
+        'edit-project-category/',
+        'edit-project-progress/',
+        'edit-flat/',
+        'flat-details/',
+        'view-amenity/',
+        'edit-amenity/',
+
+        // -----------------------------------------------------------------
+        // CRM Phase 5: Digital Marketing Forms Parameterized Routes
+        // -----------------------------------------------------------------
+        'forms/',
+
+        // -----------------------------------------------------------------
+        // Combined / Shared Sales & Multi-Department Parameterized Routes
+        // -----------------------------------------------------------------
+        'edit-camera/',
     ],
     'exact' => [
         // -----------------------------------------------------------------
@@ -171,5 +211,119 @@ return [
         'fund-requisitions',
         'feature-requisitions',
         'notifications',
+
+        // -----------------------------------------------------------------
+        // CRM Phase 1: Sales Dashboards & Team Setup
+        // -----------------------------------------------------------------
+        'sales-dashboard',
+        'sales-team-head-dashboard',
+        'team-dashboard',
+        'team-overview-dashboard',
+        'my-dashboard',
+        'sales-executive-teams',
+        'sales-team-view',
+        'teams',
+        'team-manager-history',
+        'assign-manager-teams',
+
+        // -----------------------------------------------------------------
+        // CRM Phase 2: Leads, Customers, Onboarding & Follow-Up
+        // -----------------------------------------------------------------
+        'lead-lists',
+        'create-lead',
+        'leads-import-csv',
+        'bulk-leads-import-csv',
+        'today-leads',
+        'my-all-assigned-leads',
+        'my-onboarding-projects',
+        'today-follow-up',
+        'upcoming-follow-up',
+        'customer-lists',
+        'create-customer',
+        'contact-lists',
+        'onboarding-clients',
+        'onboard-access-client-lists',
+        'create-onboard-client',
+        'onboard-client-bulk-upload',
+        'onboard-client-bulk-preview',
+
+        // -----------------------------------------------------------------
+        // CRM Phase 3: Bookings, Payments, Refunds & Property/Flat Inventory
+        // (booking-invoice & payment-booking-invoice strictly excluded!)
+        // -----------------------------------------------------------------
+        'booking-leads',
+        'bulk-bookings-import-csv',
+        'bulk-payments-import-csv',
+        'bulk-payments-validate-csv',
+        'client-refunds',
+        'team-refunds',
+        'project-lists',
+        'create-project',
+        'bulk-projects-import-csv',
+        'project-category-lists',
+        'create-project-category',
+        'project-progress-lists',
+        'create-project-progress',
+        'flat-lists',
+        'create-flat',
+        'inventory-lists',
+        'bulk-flats-import-csv',
+        'bulk-suite-import-csv',
+        'bulk-shops-import-csv',
+        'leadsource-lists',
+        'edit-leadsource',
+        'location-lists',
+        'amenities',
+        'create-amenity',
+        'unit-lists',
+        'community-lists',
+
+        // -----------------------------------------------------------------
+        // CRM Phase 4: Incentives, Sales KPI, Performance & Activity Reports
+        // -----------------------------------------------------------------
+        'my-incentives',
+        'my-team-incentives',
+        'incentive-management',
+        'incentive-config',
+        'sales-report',
+        'sales-team-performance',
+        'sales-performance',
+        'sales-performance/gap-details',
+        'team-followup-comparison',
+        'sales-activity-report',
+        'sales-activity-team-performance',
+
+        // -----------------------------------------------------------------
+        // CRM Phase 5: Digital Marketing, Lead Automation & WhatsApp Marketing
+        // -----------------------------------------------------------------
+        'digital-marketing-dashboard',
+        'digital-marketing-executive-dashboard',
+        'campaign-leads',
+        'brochure-leads',
+        'forms',
+        'digital-marketing-upload-report',
+        'team-lead-report',
+        'all-platform-leads',
+        'lead-automation-upload',
+        'lead-automation/team-project-setup',
+        'lead-investment-report',
+        'land-investment-report',
+        'whatsapp-dashboard',
+        'contacts-whatsapp',
+        'report-campaign',
+        'campaign-contacts',
+
+        // -----------------------------------------------------------------
+        // Combined / Shared Modules Visible to Sales & Multi-Department Roles
+        // -----------------------------------------------------------------
+        'all-approval-requests',
+        'my-approval-history',
+        'approval-requests',
+        'camera-lists',
+        'create-camera',
+        'todo',
+        'email-station',
+        'create-email-template',
+        'create-email-alert',
     ],
 ];

@@ -89,6 +89,7 @@ require __DIR__ . "/print-pad.php";
 ?>
 
 <div class="app__slide-wrapper">
+    <?php require __DIR__ . '/hub_tabs.php'; ?>
     <?= $content ?>
 </div>
 
