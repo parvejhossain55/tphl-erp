@@ -192,10 +192,13 @@ class MyWorkController extends Controller
             exit;
         }
 
+        // Effective deadline expression: treats legacy 00:00:00 deadlines as 23:59:59 end-of-day
+        $effectiveDeadlineSql = "(CASE WHEN TIME(t.deadline) = '00:00:00' THEN TIMESTAMP(DATE(t.deadline), '23:59:59') ELSE t.deadline END)";
+
         // Metric cards: counted inside the active tab's scope
         $metricCond = [
-            'overdue'   => "t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) < CURDATE()",
-            'due_today' => "t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) = CURDATE()",
+            'overdue'   => "t.status != 'completed' AND t.deadline IS NOT NULL AND {$effectiveDeadlineSql} < NOW()",
+            'due_today' => "t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) = CURDATE() AND {$effectiveDeadlineSql} >= NOW()",
             'next7'     => "t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) > CURDATE() AND DATE(t.deadline) <= DATE_ADD(CURDATE(), INTERVAL 7 DAY)",
             'review'    => "t.status != 'completed' AND ((t.approver_id IS NOT NULL AND t.approver_id > 0) OR (t.mentioned_user_ids IS NOT NULL AND t.mentioned_user_ids != '' AND t.mentioned_user_ids != '[]')) AND {$submittedForReviewSql}",
         ];
@@ -245,8 +248,8 @@ class MyWorkController extends Controller
                 COUNT(*) AS total,
                 COALESCE(SUM(t.status = 'in_progress'), 0) AS in_progress,
                 COALESCE(SUM(t.status = 'completed'), 0) AS completed,
-                COALESCE(SUM(t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) = CURDATE()), 0) AS deadline_today,
-                COALESCE(SUM(t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) < CURDATE()), 0) AS deadline_missed
+                COALESCE(SUM(t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) = CURDATE() AND {$effectiveDeadlineSql} >= NOW()), 0) AS deadline_today,
+                COALESCE(SUM(t.status != 'completed' AND t.deadline IS NOT NULL AND {$effectiveDeadlineSql} < NOW()), 0) AS deadline_missed
             FROM tasks t
             WHERE {$scopeSql}
         ");
@@ -283,8 +286,8 @@ class MyWorkController extends Controller
             $metricSql = [
                 'all_in_progress'    => "t.status = 'in_progress'",
                 'all_completed'      => "t.status = 'completed'",
-                'all_deadline_today' => "t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) = CURDATE()",
-                'all_deadline_missed' => "t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) < CURDATE()",
+                'all_deadline_today' => "t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) = CURDATE() AND {$effectiveDeadlineSql} >= NOW()",
+                'all_deadline_missed' => "t.status != 'completed' AND t.deadline IS NOT NULL AND {$effectiveDeadlineSql} < NOW()",
             ];
             if (isset($metricSql[$metricFilter])) {
                 $where[] = $metricSql[$metricFilter];
@@ -322,7 +325,7 @@ class MyWorkController extends Controller
             if ($statusFilter === 'open') {
                 $where[] = "t.status != 'completed'";
             } elseif ($statusFilter === 'overdue') {
-                $where[] = "t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) < CURDATE()";
+                $where[] = "t.status != 'completed' AND t.deadline IS NOT NULL AND {$effectiveDeadlineSql} < NOW()";
             } elseif (in_array($statusFilter, ['pending', 'in_progress', 'completed', 'expired'], true)) {
                 $where[] = "t.status = ?";
                 $params[] = $statusFilter;
@@ -385,7 +388,7 @@ class MyWorkController extends Controller
             ORDER BY 
                 CASE 
                     WHEN t.status = 'completed' THEN 99
-                    WHEN t.status != 'completed' AND t.deadline IS NOT NULL AND DATE(t.deadline) < CURDATE() THEN 1
+                    WHEN t.status != 'completed' AND t.deadline IS NOT NULL AND {$effectiveDeadlineSql} < NOW() THEN 1
                     WHEN t.status != 'completed' AND DATE(t.deadline) = CURDATE() THEN 2
                     WHEN t.status != 'completed' THEN 3
                     ELSE 4
@@ -497,7 +500,7 @@ class MyWorkController extends Controller
                   AND t.status != 'completed'
                 ORDER BY 
                     (CASE WHEN t.remarks LIKE '%block%' OR t.priority = 'urgent' THEN 1 ELSE 2 END),
-                    (CASE WHEN DATE(t.deadline) < CURDATE() THEN 1 ELSE 2 END),
+                    (CASE WHEN {$effectiveDeadlineSql} < NOW() THEN 1 ELSE 2 END),
                     t.deadline ASC
                 LIMIT 1
             ");
@@ -973,18 +976,25 @@ class MyWorkController extends Controller
                 $deadlineTime = strtotime($t['deadline']);
                 $deadlineDate = date('Y-m-d', $deadlineTime);
                 $todayDate = date('Y-m-d');
+                $hasExplicitTime = (date('H:i:s', $deadlineTime) !== '00:00:00');
+                $effectiveDeadlineTs = $hasExplicitTime ? $deadlineTime : strtotime($deadlineDate . ' 23:59:59');
 
-                if (!$isCompleted && $deadlineDate < $todayDate) {
+                if (!$isCompleted && $effectiveDeadlineTs < time()) {
                     $isOverdue = true;
-                    $diffDays = (int) round((strtotime($todayDate) - strtotime($deadlineDate)) / 86400);
                     $duePrimary = date('j M', $deadlineTime);
-                    $dueSub = ($diffDays <= 1) ? '1 day overdue' : "{$diffDays} days overdue";
+                    if ($deadlineDate === $todayDate) {
+                        $dueSub = 'Overdue · ' . date('g:i A', $deadlineTime);
+                    } else {
+                        $diffDays = (int) round((strtotime($todayDate) - strtotime($deadlineDate)) / 86400);
+                        $overdueLabel = ($diffDays <= 1) ? '1 day overdue' : "{$diffDays} days overdue";
+                        $dueSub = $hasExplicitTime ? (date('g:i A', $deadlineTime) . ' · ' . $overdueLabel) : $overdueLabel;
+                    }
                 } elseif ($deadlineDate === $todayDate) {
                     $duePrimary = date('j M', $deadlineTime);
-                    $dueSub = (date('H:i:s', $deadlineTime) === '00:00:00') ? 'Today' : ('Today · ' . date('g:i A', $deadlineTime));
+                    $dueSub = $hasExplicitTime ? ('Today · ' . date('g:i A', $deadlineTime)) : 'Today';
                 } else {
                     $duePrimary = date('j M', $deadlineTime);
-                    $dueSub = date('D · g:i A', $deadlineTime);
+                    $dueSub = $hasExplicitTime ? date('D · g:i A', $deadlineTime) : date('D', $deadlineTime);
                 }
             }
 
@@ -1472,7 +1482,7 @@ class MyWorkController extends Controller
             exit;
         }
 
-        $deadline = !empty($_POST['deadline']) ? $_POST['deadline'] : null;
+        $deadline = $this->normalizeDeadlineInput($_POST['deadline'] ?? null, $_POST['deadline_time'] ?? null);
         $priority = in_array($_POST['priority'] ?? '', ['low', 'medium', 'high', 'urgent'], true) ? $_POST['priority'] : 'medium';
         $expectedOutput = trim($_POST['expected_output'] ?? '');
         // Acceptance checklist: one or many entries (description[]); several are stored as an HTML list
@@ -1782,15 +1792,21 @@ class MyWorkController extends Controller
             $dl = strtotime($t['deadline']);
             $dlDate = date('Y-m-d', $dl);
             $todayDate = date('Y-m-d');
-            $deadlineText = date('j M Y', $dl);
-            if (!$isCompleted && $dlDate < $todayDate) {
-                $days = (int) round((strtotime($todayDate) - strtotime($dlDate)) / 86400);
-                $overdueText = $days <= 1 ? '1 day overdue' : "{$days} days overdue";
+            $hasExplicitTime = (date('H:i:s', $dl) !== '00:00:00');
+            $effectiveDl = $hasExplicitTime ? $dl : strtotime($dlDate . ' 23:59:59');
+            $deadlineText = $this->formatDeadlineDisplay($t['deadline'], 'j M Y');
+            if (!$isCompleted && $effectiveDl < time()) {
+                if ($dlDate === $todayDate) {
+                    $overdueText = 'Overdue (' . date('g:i A', $dl) . ')';
+                } else {
+                    $days = (int) round((strtotime($todayDate) - strtotime($dlDate)) / 86400);
+                    $overdueText = $days <= 1 ? '1 day overdue' : "{$days} days overdue";
+                }
                 $dueBadge = $overdueText;
             } elseif ($dlDate === $todayDate) {
-                $dueBadge = 'Due today';
+                $dueBadge = $hasExplicitTime ? ('Due today · ' . date('g:i A', $dl)) : 'Due today';
             } else {
-                $dueBadge = 'Due ' . date('j M', $dl);
+                $dueBadge = 'Due ' . date('j M', $dl) . ($hasExplicitTime ? (' · ' . date('g:i A', $dl)) : '');
             }
         }
 
@@ -1913,7 +1929,7 @@ class MyWorkController extends Controller
             $extById = (int)($t['pending_extension_by'] ?? 0);
             $pendingExt = [
                 'deadline' => $t['pending_extension_deadline'],
-                'deadline_formatted' => date('d M Y', strtotime($t['pending_extension_deadline'])),
+                'deadline_formatted' => $this->formatDeadlineDisplay($t['pending_extension_deadline'], 'd M Y'),
                 'reason' => $t['pending_extension_reason'] ?? '',
                 'requested_by' => !empty($peopleMap[$extById]['name']) ? $peopleMap[$extById]['name'] : 'Assignee',
                 'requested_at' => !empty($t['pending_extension_at']) ? date('d M Y, h:i A', strtotime($t['pending_extension_at'])) : '',
@@ -2055,6 +2071,11 @@ class MyWorkController extends Controller
         $collabIds = $ids($t['collaborator_user_ids'] ?? '');
 
         $deadlineDate = !empty($t['deadline']) ? date('Y-m-d', strtotime($t['deadline'])) : '';
+        $deadlineTime = '';
+        if (!empty($t['deadline'])) {
+            $dlTs = strtotime($t['deadline']);
+            $deadlineTime = (date('H:i:s', $dlTs) === '00:00:00') ? '18:00' : date('H:i', $dlTs);
+        }
         $startDate = !empty($t['start_date']) ? date('Y-m-d', strtotime($t['start_date'])) : '';
         $recurrenceEnd = !empty($t['recurrence_end_date']) ? date('Y-m-d', strtotime($t['recurrence_end_date'])) : '';
         $customDatesDecoded = !empty($t['recurrence_custom_dates']) ? json_decode((string)$t['recurrence_custom_dates'], true) : [];
@@ -2069,6 +2090,7 @@ class MyWorkController extends Controller
                 'title' => $t['title'],
                 'assigned_to_id' => (int)$t['user_id'],
                 'deadline' => $deadlineDate,
+                'deadline_time' => $deadlineTime,
                 'priority' => $t['priority'] ?? 'medium',
                 'working_hour' => ($t['working_hour'] !== null && $t['working_hour'] !== '') ? (float)$t['working_hour'] : '',
                 'project_id' => !empty($t['project_id']) ? (int)$t['project_id'] : '',
@@ -2164,7 +2186,7 @@ class MyWorkController extends Controller
             exit;
         }
 
-        $deadline = !empty($_POST['deadline']) ? $_POST['deadline'] : null;
+        $deadline = $this->normalizeDeadlineInput($_POST['deadline'] ?? null, $_POST['deadline_time'] ?? null);
         $priority = in_array($_POST['priority'] ?? '', ['low', 'medium', 'high', 'urgent'], true) ? $_POST['priority'] : 'medium';
         $expectedOutput = trim($_POST['expected_output'] ?? '');
         $descItems = array_values(array_filter(array_map('trim', (array)($_POST['description'] ?? [])), 'strlen'));
@@ -3278,6 +3300,7 @@ class MyWorkController extends Controller
         }
 
         $newDeadline = trim($_POST['new_deadline'] ?? '');
+        $newDeadlineTime = trim($_POST['new_deadline_time'] ?? '');
         $reason = trim($_POST['reason'] ?? '');
 
         if (empty($newDeadline)) {
@@ -3311,8 +3334,12 @@ class MyWorkController extends Controller
             exit;
         }
 
-        $extDateSql = date('Y-m-d', strtotime($newDeadline));
-        $formattedDate = date('d M Y', strtotime($extDateSql));
+        $extDateSql = $this->normalizeDeadlineInput($newDeadline, $newDeadlineTime);
+        if (!$extDateSql) {
+            echo json_encode(['status' => 'error', 'message' => 'Invalid proposed deadline date or time.']);
+            exit;
+        }
+        $formattedDate = $this->formatDeadlineDisplay($extDateSql, 'd M Y');
         $activityText = "Requested deadline extension to {$formattedDate}. Reason: \"{$reason}\"";
 
         $stmtExt = $this->db->prepare("
@@ -3405,7 +3432,8 @@ class MyWorkController extends Controller
         }
 
         $proposedDate = $task['pending_extension_deadline'];
-        $formattedDate = date('d M Y', strtotime($proposedDate));
+        $newDeadlineSql = $this->normalizeDeadlineInput($proposedDate, null);
+        $formattedDate = $this->formatDeadlineDisplay($newDeadlineSql, 'd M Y');
         $actorName = $_SESSION['user']['full_name'] ?? 'Reviewer';
         $notifyRecipients = array_unique(array_filter(array_merge(
             [(int)$task['user_id'], (int)($task['pending_extension_by'] ?? 0)],
@@ -3413,7 +3441,6 @@ class MyWorkController extends Controller
         )));
 
         if ($action === 'approve') {
-            $newDeadlineSql = $proposedDate . ' 00:00:00';
             $up = $this->db->prepare("
                 UPDATE tasks
                 SET deadline = ?,
@@ -3675,7 +3702,7 @@ class MyWorkController extends Controller
         $projectName = $task['project_name'] ?: 'General';
         $priorityLabel = ucfirst($task['priority'] ?? 'medium');
         $statusLabel = ['pending' => 'To do', 'in_progress' => 'In progress', 'completed' => 'Completed', 'expired' => 'Expired'][$task['status']] ?? 'To do';
-        $deadlineFormatted = !empty($task['deadline']) ? date('d M Y', strtotime($task['deadline'])) : 'No deadline';
+        $deadlineFormatted = $this->formatDeadlineDisplay($task['deadline'] ?? null, 'd M Y');
         $assigneeName = $task['assignee_name'] ?: 'Unassigned';
 
         $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' || ($_SERVER['SERVER_PORT'] ?? 0) == 443) ? "https://" : "http://";
@@ -3921,7 +3948,10 @@ class MyWorkController extends Controller
             }
         }
 
-        $nextDeadline = $nextDate . ' 00:00:00';
+        $origTime = (!empty($task['deadline']) && date('H:i:s', strtotime($task['deadline'])) !== '00:00:00')
+            ? date('H:i:s', strtotime($task['deadline']))
+            : '18:00:00';
+        $nextDeadline = $nextDate . ' ' . $origTime;
         $stmt = $this->db->prepare("
             INSERT INTO tasks (
                 title, expected_output, user_id, assigned_by, todo_project_id,
@@ -4068,5 +4098,52 @@ class MyWorkController extends Controller
         }
         [$map] = $this->buildUserDeptHeadMap();
         return !empty($map[$assigneeId]) && (int)$map[$assigneeId] === $userId;
+    }
+
+    /**
+     * Normalize date + optional time (or datetime-local string) into 'Y-m-d H:i:s'.
+     * Defaults time to 18:00:00 (06:00 PM) when only a date is supplied.
+     */
+    private function normalizeDeadlineInput(?string $dateInput, ?string $timeInput = null, string $defaultTime = '18:00:00'): ?string
+    {
+        $raw = trim((string)($dateInput ?? ''));
+        if ($raw === '') {
+            return null;
+        }
+        $raw = str_replace('T', ' ', $raw);
+        $timeRaw = trim((string)($timeInput ?? ''));
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) {
+            if ($timeRaw !== '' && preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $timeRaw)) {
+                $timePart = strlen($timeRaw) === 5 ? ($timeRaw . ':00') : $timeRaw;
+            } else {
+                $timePart = $defaultTime;
+            }
+            $raw .= ' ' . $timePart;
+        } elseif ($timeRaw !== '' && preg_match('/^\d{4}-\d{2}-\d{2}\s+00:00:00$/', $raw) && preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $timeRaw)) {
+            $timePart = strlen($timeRaw) === 5 ? ($timeRaw . ':00') : $timeRaw;
+            $raw = substr($raw, 0, 10) . ' ' . $timePart;
+        }
+
+        $ts = strtotime($raw);
+        return $ts !== false ? date('Y-m-d H:i:s', $ts) : null;
+    }
+
+    /**
+     * Format a task deadline for human-readable display, including time when explicitly set.
+     */
+    private function formatDeadlineDisplay(?string $raw, string $dateFormat = 'd M Y'): string
+    {
+        if (empty($raw)) {
+            return 'No deadline';
+        }
+        $ts = strtotime($raw);
+        if ($ts === false) {
+            return 'No deadline';
+        }
+        if (date('H:i:s', $ts) === '00:00:00') {
+            return date($dateFormat, $ts);
+        }
+        return date($dateFormat . ', g:i A', $ts);
     }
 }

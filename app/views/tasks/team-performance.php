@@ -996,8 +996,11 @@
                             </select>
                         </div>
                         <div class="col-6">
-                            <label class="form-label small fw-bold text-secondary">Deadline</label>
-                            <input type="date" name="due_date" class="form-control rounded-3" value="<?= date('Y-m-d', strtotime('+3 days')) ?>">
+                            <label class="form-label small fw-bold text-secondary">Deadline (Date &amp; Time)</label>
+                            <div class="d-flex gap-1">
+                                <input type="date" name="due_date" class="form-control rounded-3" value="<?= date('Y-m-d', strtotime('+3 days')) ?>" style="flex:1; min-width:0;">
+                                <input type="time" name="due_time" class="form-control rounded-3" value="18:00" style="width:110px; flex:0 0 110px;" title="Deadline time (default 06:00 PM)">
+                            </div>
                         </div>
                     </div>
 
@@ -1047,8 +1050,11 @@
                             </select>
                         </div>
                         <div class="col-6">
-                            <label class="form-label small fw-bold text-secondary">Deadline</label>
-                            <input type="date" name="due_date" id="memberUpdateDueDate" class="form-control rounded-3">
+                            <label class="form-label small fw-bold text-secondary">Deadline (Date &amp; Time)</label>
+                            <div class="d-flex gap-1">
+                                <input type="date" name="due_date" id="memberUpdateDueDate" class="form-control rounded-3" style="flex:1; min-width:0;">
+                                <input type="time" name="due_time" id="memberUpdateDueTime" class="form-control rounded-3" value="18:00" style="width:110px; flex:0 0 110px;" title="Deadline time (default 06:00 PM)">
+                            </div>
                         </div>
                     </div>
 
@@ -1492,6 +1498,8 @@ function editMemberTaskProgress(task) {
     document.getElementById('memberUpdateTaskId').value = task.id;
     document.getElementById('memberUpdateTaskTitle').value = task.title || '';
     document.getElementById('memberUpdateDueDate').value = task.due_date_raw || '';
+    const dueTimeEl = document.getElementById('memberUpdateDueTime');
+    if (dueTimeEl) dueTimeEl.value = task.due_time_raw || '18:00';
     
     const progressVal = parseInt(task.progress) || 0;
     const progressRange = document.getElementById('memberUpdateProgress');

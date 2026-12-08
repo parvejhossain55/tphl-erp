@@ -114,11 +114,19 @@
                                       <div class="col-md-6">
                                           <div class="from__input-box">
                                               <div class="form__input-title">
-                                                  <label>Deadline <span>*</span></label>
+                                                  <label>Deadline (Date &amp; Time) <span>*</span></label>
                                               </div>
-                                              <div class="form__input">
+                                              <?php
+                                                  $editDlDate = !empty($task['deadline']) ? date('Y-m-d', strtotime($task['deadline'])) : '';
+                                                  $editDlTime = (!empty($task['deadline']) && date('H:i:s', strtotime($task['deadline'])) !== '00:00:00')
+                                                      ? date('H:i', strtotime($task['deadline']))
+                                                      : '18:00';
+                                              ?>
+                                              <div class="form__input d-flex gap-2">
                                                   <input class="form-control" id="humanFriendlyDates" type="text" readonly
-                                                      name="deadline" value="<?= $task['deadline'] ?>">
+                                                      name="deadline" value="<?= htmlspecialchars($editDlDate) ?>" style="flex:1;">
+                                                  <input class="form-control" id="deadlineTime" type="time"
+                                                      name="deadline_time" value="<?= htmlspecialchars($editDlTime) ?>" style="width:140px; flex:0 0 140px;" title="Deadline time (default 06:00 PM)" required>
                                               </div>
                                           </div>
                                       </div>
