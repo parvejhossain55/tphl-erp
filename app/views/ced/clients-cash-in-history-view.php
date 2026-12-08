@@ -3224,9 +3224,6 @@ if (!isset($discountApprovalReq)) {
                             <select name="payment_type" id="edit_unverified_payment_type" class="form-select" required>
                                 <option value="booking_money">Booking Money</option>
                                 <option value="registration">Registration</option>
-                                <?php if (!$isShop): ?>
-                                <option value="mutation_cost">Mutation Cost</option>
-                                <?php endif; ?>
                                 <option value="development_charge">Development Charge</option>
                                 <?php if ($isShop): ?>
                                 <option value="shop_service_charge">Shop Service Charge</option>
