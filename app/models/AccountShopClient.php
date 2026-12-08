@@ -115,6 +115,14 @@ class AccountShopClient extends AccountClient
                     (SELECT SUM(lp.amount) 
                      FROM lead_payments lp 
                      WHERE {$lpTrash}lp.booking_id = lb.id 
+                     AND lp.verification_status IN ('pending', 'under_review', 'unverified')
+                     AND COALESCE(lp.is_emi_discount, 0) = 0), 
+                    0
+                ) as total_unverified_paid,
+                COALESCE(
+                    (SELECT SUM(lp.amount) 
+                     FROM lead_payments lp 
+                     WHERE {$lpTrash}lp.booking_id = lb.id 
                      AND lp.payment_type = 'others'
                      AND lp.payment_status IN ('paid','partially_paid')
                      AND lp.verification_status = 'verified'), 
@@ -350,7 +358,7 @@ class AccountShopClient extends AccountClient
             // Note: Payments under 'others' are outside shop unit price and DO NOT reduce flat/shop due
             $unitPaid     = max(0, $totalPaid - $othersPaid);
             $totalDue     = max(0, round($totalPrice - $discountAmount - $unitPaid - $totalBulkEmiDiscount));
-            $netReceived  = round($totalPaid - $totalServiceFee);
+            $netReceived  = round($totalPaid, 2);
             $totalEmiDue  = (float) ($clientDetails['total_emi_due'] ?? 0);
 
             if ($remainingConstructionFee <= 0) {
@@ -463,6 +471,7 @@ class AccountShopClient extends AccountClient
             $clientDetails['others_paid']                          = $othersPaid;
             $clientDetails['others_paid_total']                    = $othersPaidTotal;
             $clientDetails['net_received']                         = $netReceived;
+            $clientDetails['total_unverified_paid']                = round((float) ($clientDetails['total_unverified_paid'] ?? 0), 2);
             $clientDetails['total_emi_due']                        = $totalEmiDue;
             $clientDetails['total_bulk_emi_discount']              = $totalBulkEmiDiscount;
             
@@ -517,6 +526,7 @@ class AccountShopClient extends AccountClient
                 'last_payment_date'                    => null,
                 'total_service_fee'                    => 0,
                 'net_received'                         => 0,
+                'total_unverified_paid'                => 0,
                 'paid_emi_numbers'                     => [],
                 'pending_emi_numbers'                  => []
             ];
@@ -591,6 +601,7 @@ class AccountShopClient extends AccountClient
             'last_payment_date'                    => $clientDetails['last_payment_date'],
             'total_service_fee'                    => 0, // No service fee on EMIs
             'net_received'                         => $clientDetails['net_received'],
+            'total_unverified_paid'                => $clientDetails['total_unverified_paid'] ?? 0,
             'paid_emi_numbers'                     => $clientDetails['paid_emi_numbers'],
             'pending_emi_numbers'                  => $clientDetails['pending_emi_numbers']
         ];
