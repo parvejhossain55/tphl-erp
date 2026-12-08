@@ -1446,6 +1446,10 @@
                                 class="sidebar__menu-item <?= isActive('my-onboarding-projects', $current_route) ?>">My
                                 Onboarding Projects </a>
                         </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/team-refunds"
+                                class="sidebar__menu-item <?= isActive('team-refunds', $current_route) ?>">Refunds</a>
+                        </li>
 
                         <!-- Incentive Module for Sales Executives & Team Leaders -->
                         <li class="slide <?= isActive('my-incentives', $current_route) ?>">
