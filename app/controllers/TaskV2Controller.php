@@ -107,7 +107,7 @@ class TaskV2Controller extends Controller
             'cc_user_ids'        => !empty($ccUserIds) ? json_encode($ccUserIds) : null,
             'description'        => trim($_POST['description'] ?? ''),
             'start_date'         => !empty($_POST['start_date']) ? $_POST['start_date'] : null,
-            'deadline'           => !empty($_POST['deadline']) ? $_POST['deadline'] : null,
+            'deadline'           => $this->normalizeDeadlineInput($_POST['deadline'] ?? null, $_POST['deadline_time'] ?? null),
             'employee_accept'    => (int) ($_POST['employee_accept'] ?? 0),
             'status'             => $_POST['status'] ?? 'pending',
             'progress'           => (int) ($_POST['progress'] ?? 0),
@@ -298,7 +298,7 @@ class TaskV2Controller extends Controller
             'cc_user_ids'        => !empty($ccUserIds) ? json_encode($ccUserIds) : null,
             'description'        => trim($_POST['description'] ?? ''),
             'start_date'         => !empty($_POST['start_date']) ? $_POST['start_date'] : null,
-            'deadline'           => !empty($_POST['deadline']) ? $_POST['deadline'] : null,
+            'deadline'           => $this->normalizeDeadlineInput($_POST['deadline'] ?? null, $_POST['deadline_time'] ?? null),
             'employee_accept'    => (int) ($_POST['employee_accept'] ?? 0),
             'status'             => $_POST['status'] ?? 'pending',
             'progress'           => (int) ($_POST['progress'] ?? 0),
@@ -2691,8 +2691,8 @@ class TaskV2Controller extends Controller
                         'status' => $r['status'],
                         'status_raw' => $r['status'],
                         'progress' => (int)($r['progress'] ?? 0),
-                        'due_date' => !empty($r['deadline']) ? date('d M Y', strtotime($r['deadline'])) : 'No Deadline',
-                        'due_date_raw' => !empty($r['deadline']) ? date('Y-m-d', strtotime($r['deadline'])) : ''
+                        'due_date' => $this->formatDeadlineDisplay($r['deadline'] ?? null, 'd M Y'),
+                        'due_date_raw' => !empty($r['deadline']) ? (date('H:i:s', strtotime($r['deadline'])) === '00:00:00' ? date('Y-m-d', strtotime($r['deadline'])) . ' 23:59:59' : date('Y-m-d H:i:s', strtotime($r['deadline']))) : ''
                     ];
                 }
             }
@@ -2744,8 +2744,9 @@ class TaskV2Controller extends Controller
             $description = trim($_POST['description'] ?? '');
             $priority = (int)($_POST['priority'] ?? 3);
             $projectId = (int)($_POST['project_id'] ?? 0);
-            $dueDate = !empty($_POST['due_date']) ? "'" . $this->db->real_escape_string($_POST['due_date']) . "'" : "NULL";
-            $dueDateRaw = !empty($_POST['due_date']) ? $_POST['due_date'] : date('Y-m-d', strtotime('+3 days'));
+            $dueDateRaw = $this->normalizeDeadlineInput($_POST['due_date'] ?? null, $_POST['due_time'] ?? ($_POST['deadline_time'] ?? null))
+                ?: (date('Y-m-d', strtotime('+3 days')) . ' 18:00:00');
+            $dueDate = !empty($_POST['due_date']) ? "'" . $this->db->real_escape_string($dueDateRaw) . "'" : "NULL";
 
             // Check if user specified a new team project name
             $newTeamProjectName = trim($_POST['new_team_project_name'] ?? '');
@@ -3467,7 +3468,7 @@ class TaskV2Controller extends Controller
             }
             if ($isOverdue) {
                 $dlDate = substr((string)$t['deadline'], 0, 10);
-                $daysOverdue = max(1, (int)floor(($todayTs - strtotime($dlDate)) / 86400));
+                $daysOverdue = max(0, (int)floor(($todayTs - strtotime($dlDate)) / 86400));
                 $prioKey = strtolower(trim((string)($t['priority'] ?? 'medium')));
                 $overdueBottlenecks[] = [
                     'id' => (int)$t['id'],
@@ -3477,7 +3478,7 @@ class TaskV2Controller extends Controller
                     'boss_name' => $t['reporting_boss_name'] ?: '—',
                     'priority' => $prioKey,
                     'prio_rank' => $prioRank[$prioKey] ?? 3,
-                    'deadline' => $dlDate,
+                    'deadline' => $t['deadline'],
                     'days_overdue' => $daysOverdue,
                     'progress' => (int)($t['progress'] ?? 0),
                 ];
@@ -4061,6 +4062,53 @@ class TaskV2Controller extends Controller
         }
 
         return [$map, $deptHeadUserIds];
+    }
+
+    /**
+     * Normalize date + optional time (or datetime-local string) into 'Y-m-d H:i:s'.
+     * Defaults time to 18:00:00 (06:00 PM) when only a date is supplied.
+     */
+    protected function normalizeDeadlineInput(?string $dateInput, ?string $timeInput = null, string $defaultTime = '18:00:00'): ?string
+    {
+        $raw = trim((string)($dateInput ?? ''));
+        if ($raw === '') {
+            return null;
+        }
+        $raw = str_replace('T', ' ', $raw);
+        $timeRaw = trim((string)($timeInput ?? ''));
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) {
+            if ($timeRaw !== '' && preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $timeRaw)) {
+                $timePart = strlen($timeRaw) === 5 ? ($timeRaw . ':00') : $timeRaw;
+            } else {
+                $timePart = $defaultTime;
+            }
+            $raw .= ' ' . $timePart;
+        } elseif ($timeRaw !== '' && preg_match('/^\d{4}-\d{2}-\d{2}\s+00:00:00$/', $raw) && preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $timeRaw)) {
+            $timePart = strlen($timeRaw) === 5 ? ($timeRaw . ':00') : $timeRaw;
+            $raw = substr($raw, 0, 10) . ' ' . $timePart;
+        }
+
+        $ts = strtotime($raw);
+        return $ts !== false ? date('Y-m-d H:i:s', $ts) : null;
+    }
+
+    /**
+     * Format a task deadline for human-readable display, including time when explicitly set.
+     */
+    protected function formatDeadlineDisplay(?string $raw, string $dateFormat = 'd M Y'): string
+    {
+        if (empty($raw)) {
+            return 'No Deadline';
+        }
+        $ts = strtotime($raw);
+        if ($ts === false) {
+            return 'No Deadline';
+        }
+        if (date('H:i:s', $ts) === '00:00:00') {
+            return date($dateFormat, $ts);
+        }
+        return date($dateFormat . ', g:i A', $ts);
     }
 }
 
