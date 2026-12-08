@@ -1174,6 +1174,81 @@
                                 class="sidebar__menu-item <?= isActive(['lead-lists', 'view-lead', 'edit-lead', 'follow-up-leads', 'booking-leads', 'payments-booking'], $current_route) ?>">
                                 <div class="side-menu__icon"><i class="fa-solid fa-list-check"></i></div>
                                 <span class="sidebar__menu-label">Lead List</span>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/my-all-assigned-leads"
+                                class="sidebar__menu-item <?= isActive('my-all-assigned-leads', $current_route) ?>">My All
+                                Assigned Leads </a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/today-leads"
+                                class="sidebar__menu-item <?= isActive('today-leads', $current_route) ?>">
+                                <span>Today Leads Assigned</span>
+                                <?php if ($todayAssignedCount > 0): ?>
+                                    <span class="badge bg-primary ms-auto me-2"><?= $todayAssignedCount ?></span>
+                                <?php endif; ?>
+                            </a>
+                        </li>
+
+                        <li class="slide d-none">
+                            <a href="<?= $base_url ?>/task-dashboard"
+                                class="sidebar__menu-item">
+                                <span class="sidebar__menu-label">Task Dashboard</span>
+                                <?php if ($pendingTasksCount > 0): ?>
+                                    <span class="badge bg-danger ms-auto me-2 rounded-pill"
+                                        style="font-size: 10px; padding: 2px 6px; line-height: 1;"><?= $pendingTasksCount ?></span>
+                                <?php endif; ?>
+                            </a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/create-lead"
+                                class="sidebar__menu-item <?= isActive('create-lead', $current_route) ?>">Add Lead</a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/today-follow-up"
+                                class="sidebar__menu-item <?= isActive('today-follow-up', $current_route) ?>">
+                                <span>Today Follow Up</span>
+                                <?php if ($todayCount > 0): ?>
+                                    <span class="badge bg-primary ms-auto me-2"><?= $todayCount ?></span>
+                                <?php endif; ?>
+                            </a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/my-all-assigned-leads?filter=missing_followup"
+                                class="sidebar__menu-item <?= ($current_route === 'my-all-assigned-leads' && isset($_GET['filter']) && $_GET['filter'] === 'missing_followup') ? 'active' : '' ?>">
+                                Missing Follow-Ups
+                            </a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/upcoming-follow-up"
+                                class="sidebar__menu-item <?= isActive('overdue-next-followup', $current_route) ?>">
+                                <span>Upcoming Follow Up</span>
+                                <?php if ($upcomingCount > 0): ?>
+                                    <span class="ms-auto me-2 badge bg-warning"><?= $upcomingCount ?></span>
+                                <?php endif; ?>
+                            </a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/my-onboarding-projects"
+                                class="sidebar__menu-item <?= isActive('my-onboarding-projects', $current_route) ?>">My
+                                Onboarding Projects </a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/team-refunds"
+                                class="sidebar__menu-item <?= isActive('team-refunds', $current_route) ?>">Refunds</a>
+                        </li>
+
+                        <!-- Incentive Module for Sales Executives & Team Leaders -->
+                        <li class="slide <?= isActive('my-incentives', $current_route) ?>">
+                            <a href="<?= $base_url ?>/my-incentives"
+                                class="sidebar__menu-item <?= isActive('my-incentives', $current_route) ?>">
+                                <i class="fa-solid fa-hand-holding-dollar text-primary me-2"></i>My Incentive
+                            </a>
+                        </li>
+                        <?php if (!empty($_SESSION['user']['is_team_leader']) && $_SESSION['user']['is_team_leader'] == 1): ?>
+                        <li class="slide <?= isActive('my-team-incentives', $current_route) ?>">
+                            <a href="<?= $base_url ?>/my-team-incentives"
+                                class="sidebar__menu-item <?= isActive('my-team-incentives', $current_route) ?>">
+                                <i class="fa-solid fa-users text-info me-2"></i>Team Target
                             </a>
                         </li>
                     <?php endif; ?>
