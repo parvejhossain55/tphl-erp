@@ -44,18 +44,37 @@
     <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/hr-report.css">
     <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/requisition.css?v=1.0.1">
     <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/responsive-custom.css?v=1.0.4">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet" />
-
-
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.14.0-beta3/css/bootstrap-select.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <?php if (!empty($GLOBALS['hrm_v2_glass_page'])): ?>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Source+Sans+3:wght@400;500;600&display=swap" media="print" onload="this.media='all'" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.14.0-beta3/css/bootstrap-select.min.css" media="print" onload="this.media='all'">
+    <noscript>
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.14.0-beta3/css/bootstrap-select.min.css">
+    </noscript>
+    <?php
+    $chartJsRoute = strtolower(trim((string) ($current_route ?? $GLOBALS['route'] ?? ''), '/'));
+    $needsSyncChartJs = (
+        strpos($chartJsRoute, 'ced-dashboard') === 0
+        || strpos($chartJsRoute, 'digital-marketing') !== false
+        || strpos($chartJsRoute, 'management-task-overview') !== false
+        || strpos($chartJsRoute, 'whatsapp') !== false
+    );
+    ?>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"<?= $needsSyncChartJs ? '' : ' defer' ?>></script>
+    <?php if (!empty($GLOBALS['hrm_v2_glass_page'])):
+        $glassCssVersion = '2.2.1';
+        $glassModule = (string) ($GLOBALS['hrm_v2_glass_module'] ?? 'hrm');
+        if (!in_array($glassModule, ['hrm', 'crm', 'ced', 'shared'], true)) {
+            $glassModule = 'hrm';
+        }
+    ?>
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-        <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/hrm-v2-glass.css?v=1.2.16">
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+        <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/glass/core.css?v=<?= $glassCssVersion ?>">
+        <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/glass/<?= $glassModule ?>.css?v=<?= $glassCssVersion ?>">
         <script>
             (function() {
                 try {
@@ -68,6 +87,241 @@
             })();
         </script>
     <?php endif; ?>
+    <script>
+        (function() {
+            function hidePreloaderFast() {
+                var p = document.getElementById('preloader');
+                if (p) p.style.display = 'none';
+            }
+            window.__v2HideSkeleton = function() {
+                hidePreloaderFast();
+                var sk = document.getElementById('v2GlobalSkeleton');
+                var bar = document.getElementById('v2NavProgress');
+                if (bar) bar.classList.remove('is-active');
+                if (sk && !sk.classList.contains('is-hidden')) {
+                    sk.classList.remove('is-nav-only');
+                    sk.classList.add('is-hidden');
+                    setTimeout(function() {
+                        if (sk.classList.contains('is-hidden')) sk.style.display = 'none';
+                    }, 220);
+                }
+            };
+            window.__v2ShowNavSkeleton = function() {
+                var sk = document.getElementById('v2GlobalSkeleton');
+                var bar = document.getElementById('v2NavProgress');
+                if (bar) bar.classList.add('is-active');
+                if (sk) {
+                    sk.style.display = '';
+                    sk.classList.add('is-nav-only');
+                    sk.classList.remove('is-hidden');
+                }
+            };
+            if (document.readyState !== 'loading') {
+                window.__v2HideSkeleton();
+            } else {
+                document.addEventListener('DOMContentLoaded', window.__v2HideSkeleton, { once: true });
+            }
+            window.addEventListener('load', window.__v2HideSkeleton, { once: true });
+            window.addEventListener('pageshow', window.__v2HideSkeleton);
+            setTimeout(window.__v2HideSkeleton, 2200);
+        })();
+    </script>
+
+    <!-- Critical Inline CSS for Global Spatial Glass Skeleton (0ms first-frame paint, zero empty wallpaper flash!) -->
+    <style>
+        #v2NavProgress {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 3px;
+            width: 0%;
+            z-index: 100001;
+            background: linear-gradient(90deg, #0F6B43 0%, #2EC486 55%, #7BB7B3 100%);
+            box-shadow: 0 0 12px rgba(46, 196, 134, 0.72);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease, width 0.35s ease;
+        }
+        #v2NavProgress.is-active {
+            opacity: 1;
+            width: 82%;
+            transition: width 2.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.12s ease;
+        }
+
+        #v2GlobalSkeleton {
+            position: fixed;
+            inset: 0;
+            z-index: 9998;
+            display: flex;
+            gap: 14px;
+            padding: 12px 18px 18px 12px;
+            pointer-events: none;
+            opacity: 1;
+            transition: opacity 0.2s ease;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+        #v2GlobalSkeleton.is-hidden {
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+        /* During route-click wait: keep real sidebar & topbar visible, skeletonize ONLY main content area */
+        #v2GlobalSkeleton.is-nav-only {
+            padding: 96px 18px 18px 274px;
+        }
+        #v2GlobalSkeleton.is-nav-only .v2-sk-sidebar,
+        #v2GlobalSkeleton.is-nav-only .v2-sk-topbar {
+            display: none !important;
+        }
+
+        /* Default / Non-Glass Page Palette */
+        #v2GlobalSkeleton {
+            --sk-panel: rgba(248, 250, 252, 0.96);
+            --sk-border: rgba(15, 23, 42, 0.08);
+            --sk-bone: rgba(15, 107, 67, 0.10);
+            --sk-shine: rgba(255, 255, 255, 0.72);
+            --sk-shadow: 0 12px 30px -10px rgba(11, 59, 46, 0.12);
+            background: rgba(241, 245, 249, 0.84);
+        }
+        /* Airy Light & Deep Light Spatial Crystal Glass Palette */
+        html[data-v2-glass="airy"] #v2GlobalSkeleton,
+        html[data-v2-glass="deep"] #v2GlobalSkeleton {
+            --sk-panel: linear-gradient(135deg, rgba(255, 255, 255, 0.56) 0%, rgba(236, 249, 244, 0.36) 55%, rgba(255, 255, 255, 0.48) 100%);
+            --sk-border: rgba(255, 255, 255, 0.86);
+            --sk-bone: rgba(11, 59, 46, 0.11);
+            --sk-shine: rgba(255, 255, 255, 0.78);
+            --sk-shadow: 0 18px 40px -12px rgba(11, 59, 46, 0.18), inset 0 1.5px 1.5px rgba(255, 255, 255, 0.92);
+            background: transparent;
+        }
+        /* Dark Glass Spatial Crystal Palette */
+        html[data-v2-glass="dark"] #v2GlobalSkeleton {
+            --sk-panel: linear-gradient(145deg, rgba(255, 255, 255, 0.08) 0%, rgba(8, 20, 15, 0.54) 52%, rgba(5, 14, 10, 0.66) 100%);
+            --sk-border: rgba(255, 255, 255, 0.20);
+            --sk-bone: rgba(123, 183, 179, 0.16);
+            --sk-shine: rgba(123, 183, 179, 0.30);
+            --sk-shadow: 0 20px 44px -14px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+            background: transparent;
+        }
+
+        .v2-sk-glass {
+            background: var(--sk-panel);
+            border: 1px solid var(--sk-border);
+            box-shadow: var(--sk-shadow);
+            backdrop-filter: blur(18px) saturate(165%);
+            -webkit-backdrop-filter: blur(18px) saturate(165%);
+        }
+        .v2-sk-bone {
+            position: relative;
+            overflow: hidden;
+            background: var(--sk-bone);
+            border-radius: 10px;
+        }
+        .v2-sk-bone::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            transform: translateX(-100%);
+            background: linear-gradient(90deg, transparent 0%, var(--sk-shine) 50%, transparent 100%);
+            animation: v2SkShimmer 1.25s ease-in-out infinite;
+        }
+        @keyframes v2SkShimmer {
+            100% { transform: translateX(100%); }
+        }
+
+        .v2-sk-sidebar {
+            width: 248px;
+            flex-shrink: 0;
+            border-radius: 22px;
+            padding: 18px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .v2-sk-main {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .v2-sk-topbar {
+            height: 68px;
+            border-radius: 18px;
+            padding: 0 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-shrink: 0;
+        }
+        .v2-sk-tabs {
+            height: 48px;
+            border-radius: 16px;
+            padding: 0 14px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+        .v2-sk-kpis {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+            flex-shrink: 0;
+        }
+        .v2-sk-kpi {
+            height: 106px;
+            border-radius: 18px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .v2-sk-filter {
+            height: 64px;
+            border-radius: 16px;
+            padding: 12px 16px;
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 10px;
+            align-items: center;
+            flex-shrink: 0;
+        }
+        .v2-sk-table {
+            flex: 1;
+            border-radius: 18px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            min-height: 220px;
+        }
+        .v2-sk-row {
+            display: grid;
+            grid-template-columns: 0.5fr 1.6fr 1.6fr 1.2fr 1.1fr 1fr;
+            gap: 12px;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid var(--sk-bone);
+        }
+
+        @media (max-width: 1199.98px) {
+            #v2GlobalSkeleton { padding: 10px; }
+            #v2GlobalSkeleton.is-nav-only { padding: 84px 10px 16px 10px; }
+            .v2-sk-sidebar { display: none !important; }
+            .v2-sk-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .v2-sk-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); height: auto; }
+        }
+        @media (max-width: 640px) {
+            .v2-sk-kpis { gap: 10px; }
+            .v2-sk-kpi { height: 86px; padding: 12px; }
+            .v2-sk-row { grid-template-columns: 1fr 1fr; }
+            .v2-sk-row > :nth-child(n+3) { display: none; }
+        }
+        @media print {
+            #v2GlobalSkeleton, #v2NavProgress { display: none !important; }
+        }
+    </style>
 
 </head>
 
@@ -76,6 +330,76 @@
         <div class="v2-glass-wallpaper" aria-hidden="true"></div>
         <div class="v2-glass-veil" aria-hidden="true"></div>
     <?php endif; ?>
+
+    <!-- Global Spatial Glass Skeleton View (shown smoothly while page streams / transitions) -->
+    <div id="v2NavProgress" aria-hidden="true"></div>
+    <div id="v2GlobalSkeleton" aria-hidden="true">
+        <div class="v2-sk-sidebar v2-sk-glass">
+            <div class="v2-sk-bone" style="height: 36px; width: 78%; margin-bottom: 10px;"></div>
+            <div class="v2-sk-bone" style="height: 12px; width: 42%;"></div>
+            <div class="v2-sk-bone" style="height: 36px; width: 100%; border-radius: 12px;"></div>
+            <div class="v2-sk-bone" style="height: 36px; width: 92%; border-radius: 12px;"></div>
+            <div class="v2-sk-bone" style="height: 36px; width: 96%; border-radius: 12px;"></div>
+            <div class="v2-sk-bone" style="height: 36px; width: 88%; border-radius: 12px;"></div>
+            <div class="v2-sk-bone" style="height: 36px; width: 94%; border-radius: 12px;"></div>
+            <div class="v2-sk-bone" style="height: 36px; width: 84%; border-radius: 12px;"></div>
+            <div class="v2-sk-bone" style="height: 12px; width: 46%; margin-top: 8px;"></div>
+            <div class="v2-sk-bone" style="height: 34px; width: 90%; border-radius: 12px;"></div>
+            <div class="v2-sk-bone" style="height: 34px; width: 86%; border-radius: 12px;"></div>
+        </div>
+        <div class="v2-sk-main">
+            <div class="v2-sk-topbar v2-sk-glass">
+                <div class="v2-sk-bone" style="height: 24px; width: 220px;"></div>
+                <div style="display:flex;align-items:center;gap:12px;">
+                    <div class="v2-sk-bone" style="height: 32px; width: 210px; border-radius: 999px;"></div>
+                    <div class="v2-sk-bone" style="height: 36px; width: 36px; border-radius: 50%;"></div>
+                </div>
+            </div>
+            <div class="v2-sk-tabs v2-sk-glass">
+                <div class="v2-sk-bone" style="height: 28px; width: 120px; border-radius: 999px;"></div>
+                <div class="v2-sk-bone" style="height: 28px; width: 110px; border-radius: 999px;"></div>
+                <div class="v2-sk-bone" style="height: 28px; width: 115px; border-radius: 999px;"></div>
+                <div class="v2-sk-bone" style="height: 28px; width: 105px; border-radius: 999px;"></div>
+            </div>
+            <div class="v2-sk-kpis">
+                <div class="v2-sk-kpi v2-sk-glass">
+                    <div class="v2-sk-bone" style="height: 12px; width: 52%;"></div>
+                    <div class="v2-sk-bone" style="height: 28px; width: 38%;"></div>
+                    <div class="v2-sk-bone" style="height: 10px; width: 68%;"></div>
+                </div>
+                <div class="v2-sk-kpi v2-sk-glass">
+                    <div class="v2-sk-bone" style="height: 12px; width: 48%;"></div>
+                    <div class="v2-sk-bone" style="height: 28px; width: 42%;"></div>
+                    <div class="v2-sk-bone" style="height: 10px; width: 62%;"></div>
+                </div>
+                <div class="v2-sk-kpi v2-sk-glass">
+                    <div class="v2-sk-bone" style="height: 12px; width: 56%;"></div>
+                    <div class="v2-sk-bone" style="height: 28px; width: 34%;"></div>
+                    <div class="v2-sk-bone" style="height: 10px; width: 64%;"></div>
+                </div>
+                <div class="v2-sk-kpi v2-sk-glass">
+                    <div class="v2-sk-bone" style="height: 12px; width: 50%;"></div>
+                    <div class="v2-sk-bone" style="height: 28px; width: 40%;"></div>
+                    <div class="v2-sk-bone" style="height: 10px; width: 58%;"></div>
+                </div>
+            </div>
+            <div class="v2-sk-filter v2-sk-glass">
+                <div class="v2-sk-bone" style="height: 34px;"></div>
+                <div class="v2-sk-bone" style="height: 34px;"></div>
+                <div class="v2-sk-bone" style="height: 34px;"></div>
+                <div class="v2-sk-bone" style="height: 34px;"></div>
+                <div class="v2-sk-bone" style="height: 34px;"></div>
+            </div>
+            <div class="v2-sk-table v2-sk-glass">
+                <div class="v2-sk-bone" style="height: 34px; width: 100%; border-radius: 10px;"></div>
+                <div class="v2-sk-row"><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:22px;border-radius:999px;"></div><div class="v2-sk-bone" style="height:24px;"></div></div>
+                <div class="v2-sk-row"><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:22px;border-radius:999px;"></div><div class="v2-sk-bone" style="height:24px;"></div></div>
+                <div class="v2-sk-row"><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:22px;border-radius:999px;"></div><div class="v2-sk-bone" style="height:24px;"></div></div>
+                <div class="v2-sk-row"><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:22px;border-radius:999px;"></div><div class="v2-sk-bone" style="height:24px;"></div></div>
+                <div class="v2-sk-row" style="border-bottom:none;"><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:22px;border-radius:999px;"></div><div class="v2-sk-bone" style="height:24px;"></div></div>
+            </div>
+        </div>
+    </div>
 
     <style>
         .wrap {
@@ -318,7 +642,7 @@
         }
     </style>
 
-    <div class="preloader" id="preloader">
+    <div class="preloader" id="preloader" style="display: none !important;">
         <div class="wrap">
 
             <div class="scene">
@@ -746,13 +1070,6 @@
                                     ?>
                                     <li id="topbarNotificationItem" class="d-inline-block position-relative">
                                         <div class="nav-item p-relative">
-                                            <a id="topbarNotificationLink" href="<?= $GLOBALS['base_url'] ?>/notifications" title="Notifications" class="position-relative d-inline-block" style="padding: 6px 8px;">
-                                                <div class="notification__icon position-relative">
-                                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" stroke="#555555" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                                                        <path d="M13.73 21a2 2 0 0 1-3.46 0" stroke="#555555" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                                                    </svg>
-                                                    <span id="topbarNotificationBadge" class="badge bg-danger rounded-pill position-absolute" style="top: -4px; right: -6px; font-size: 10px; padding: 2px 5px; font-weight: 700; <?= $topbarUnreadNotifCount > 0 ? '' : 'display: none;' ?>"><?= $topbarUnreadNotifCount ?></span>
                                             <a id="topbarNotificationLink" href="<?= $GLOBALS['base_url'] ?>/notifications" title="Notifications" aria-label="Notifications" class="position-relative d-inline-flex align-items-center justify-content-center" style="padding: 6px 8px; text-decoration: none;">
                                                 <div class="notification__icon position-relative d-inline-flex align-items-center">
                                                     <i class="fa-regular fa-bell" style="font-size: 20px; color: #475569;"></i>

@@ -467,4 +467,530 @@ return [
             ],
         ],
     ],
+
+    // =========================================================================
+    // SHARED HUB 5: Approvals (All Approval Requests & My Approval History)
+    // =========================================================================
+    'approvals_hub' => [
+        'label' => 'Approvals',
+        'icon'  => 'fa-solid fa-list-check',
+        'guard' => 'approvals_hub',
+        'tabs'  => [
+            [
+                'label'       => 'All Approval Requests',
+                'route'       => 'all-approval-requests',
+                'icon'        => 'fa-solid fa-list-check',
+                'badge'       => 'pending_approvals',
+                'badge_style' => 'danger',
+                'matches'     => ['all-approval-requests'],
+            ],
+            [
+                'label'   => 'My Approval History',
+                'route'   => 'my-approval-history',
+                'icon'    => 'fa-solid fa-clock-rotate-left',
+                'matches' => ['my-approval-history'],
+            ],
+        ],
+    ],
+
+    // =========================================================================
+    // SALES / CRM HUB 1: Sales Reports (Sales Dashboard & Sales Intelligence stay individual!)
+    // =========================================================================
+    'sales_reports' => [
+        'label' => 'Sales Reports',
+        'icon'  => 'fa-solid fa-chart-pie',
+        'tabs'  => [
+            [
+                'label'   => 'Team Overview',
+                'route'   => 'team-dashboard',
+                'icon'    => 'fa-solid fa-people-roof',
+                'guard'   => 'sales_core',
+                'matches' => ['team-dashboard', 'team-overview-dashboard'],
+            ],
+            [
+                'label'   => 'Activity Report',
+                'route'   => 'sales-activity-report',
+                'icon'    => 'fa-solid fa-chart-pie',
+                'guard'   => 'sales_activity',
+                'matches' => ['sales-activity-report'],
+            ],
+            [
+                'label'   => 'Team Activity',
+                'route'   => 'sales-activity-team-performance',
+                'icon'    => 'fa-solid fa-users-viewfinder',
+                'guard'   => 'sales_activity',
+                'matches' => ['sales-activity-team-performance'],
+            ],
+            [
+                'label'   => 'Follow-Up Comparison',
+                'route'   => 'team-followup-comparison',
+                'icon'    => 'fa-solid fa-code-compare',
+                'guard'   => 'sales_followup_cmp',
+                'matches' => ['team-followup-comparison'],
+            ],
+            [
+                'label'   => 'Sales Team View',
+                'route'   => 'sales-team-view',
+                'icon'    => 'fa-solid fa-user-group',
+                'guard'   => 'sales_view_lead',
+                'matches' => ['sales-team-view'],
+            ],
+            [
+                'label'   => 'Sales Report',
+                'route'   => 'sales-report',
+                'icon'    => 'fa-solid fa-file-chart-column',
+                'guard'   => 'sales_view_lead',
+                'matches' => ['sales-report'],
+            ],
+        ],
+    ],
+
+    // =========================================================================
+    // SALES / CRM HUB 2: Lead Manage (Team / Company-Wide — NOT for everyone!)
+    // =========================================================================
+    'sales_lead_manage' => [
+        'label' => 'Lead Manage',
+        'icon'  => 'fa-solid fa-clipboard-list',
+        'tabs'  => [
+            [
+                'label'    => 'Lead List',
+                'route'    => 'lead-lists',
+                'icon'     => 'fa-solid fa-list-check',
+                'guard'    => 'sales_lead_list',
+                'matches'  => ['lead-lists', 'leads-import-csv', 'bulk-leads-import-csv', 'booking-leads', 'bulk-bookings-import-csv', 'bulk-payments-import-csv', 'bulk-payments-validate-csv'],
+                'prefixes' => ['view-lead/', 'edit-lead/', 'follow-up-leads/', 'booking-leads/', 'payments-booking/'],
+            ],
+            [
+                'label'   => 'Add Lead',
+                'route'   => 'create-lead',
+                'icon'    => 'fa-solid fa-user-plus',
+                'guard'   => 'sales_lead_manage_add',
+                'matches' => ['create-lead'],
+            ],
+            [
+                'label'    => 'All Onboarding Clients',
+                'route'    => 'onboarding-clients',
+                'icon'     => 'fa-solid fa-users-between-lines',
+                'guard'    => 'sales_all_onboarding',
+                'matches'  => ['onboarding-clients', 'create-onboard-client', 'onboard-client-bulk-upload', 'onboard-client-bulk-preview'],
+                'prefixes' => ['edit-onboard-client/'],
+            ],
+            [
+                'label'   => 'Refunds',
+                'route'   => 'team-refunds',
+                'icon'    => 'fa-solid fa-arrow-rotate-left',
+                'guard'   => 'sales_team_refunds',
+                'matches' => ['team-refunds'],
+            ],
+            [
+                'label'       => 'Client Refunds',
+                'route'       => 'client-refunds',
+                'icon'        => 'fa-solid fa-arrow-rotate-left',
+                'guard'       => 'sales_client_refunds',
+                'badge'       => 'unpaid_refunds',
+                'badge_style' => 'danger',
+                'matches'     => ['client-refunds'],
+                'prefixes'    => ['client-refund/', 'client-refund-create/'],
+            ],
+        ],
+    ],
+
+    // =========================================================================
+    // SALES / CRM HUB 3: My Leads & Follow-Ups (Individual Daily Workspace + My Onboarding)
+    // =========================================================================
+    'sales_my_leads' => [
+        'label' => 'My Leads & Follow-Ups',
+        'icon'  => 'fa-solid fa-user-tag',
+        'guard' => 'sales_assigned_leads',
+        'tabs'  => [
+            [
+                'label'          => 'My Assigned Leads',
+                'route'          => 'my-all-assigned-leads',
+                'icon'           => 'fa-solid fa-user-tag',
+                'matches'        => ['my-all-assigned-leads'],
+                'exclude_filter' => 'missing_followup',
+            ],
+            [
+                'label'            => 'Today Assigned',
+                'route'            => 'today-leads',
+                'icon'             => 'fa-solid fa-bolt',
+                'badge'            => 'today_assigned',
+                'badge_style'      => 'primary',
+                'badge_show_zero'  => true,
+                'matches'          => ['today-leads'],
+            ],
+            [
+                'label'            => 'Today Follow-Up',
+                'route'            => 'today-follow-up',
+                'icon'             => 'fa-solid fa-phone-volume',
+                'badge'            => 'today_followup',
+                'badge_style'      => 'primary',
+                'badge_show_zero'  => true,
+                'matches'          => ['today-follow-up'],
+            ],
+            [
+                'label'          => 'Missing Follow-Ups',
+                'route'          => 'my-all-assigned-leads?filter=missing_followup',
+                'icon'           => 'fa-solid fa-triangle-exclamation',
+                'matches'        => ['my-all-assigned-leads'],
+                'require_filter' => 'missing_followup',
+            ],
+            [
+                'label'            => 'Upcoming Follow-Up',
+                'route'            => 'upcoming-follow-up',
+                'icon'             => 'fa-solid fa-calendar-clock',
+                'badge'            => 'upcoming_followup',
+                'badge_style'      => 'warning',
+                'badge_show_zero'  => true,
+                'matches'          => ['upcoming-follow-up'],
+            ],
+            [
+                'label'   => 'My Onboarding',
+                'route'   => 'my-onboarding-projects',
+                'icon'    => 'fa-solid fa-building-circle-check',
+                'guard'   => 'sales_my_onboarding',
+                'matches' => ['my-onboarding-projects'],
+            ],
+            [
+                'label'   => 'Add Lead',
+                'route'   => 'create-lead',
+                'icon'    => 'fa-solid fa-user-plus',
+                'guard'   => 'sales_my_leads_add',
+                'matches' => ['create-lead'],
+            ],
+        ],
+    ],
+
+    // =========================================================================
+    // SALES / CRM HUB 4: Incentives & Teams
+    // =========================================================================
+    'sales_incentives' => [
+        'label' => 'Incentives & Teams',
+        'icon'  => 'fa-solid fa-coins',
+        'tabs'  => [
+            [
+                'label'   => 'My Incentive',
+                'route'   => 'my-incentives',
+                'icon'    => 'fa-solid fa-hand-holding-dollar',
+                'guard'   => 'sales_my_incentive',
+                'matches' => ['my-incentives'],
+            ],
+            [
+                'label'   => 'Team Target',
+                'route'   => 'my-team-incentives',
+                'icon'    => 'fa-solid fa-users',
+                'guard'   => 'sales_team_target',
+                'matches' => ['my-team-incentives'],
+            ],
+            [
+                'label'       => 'Sales Incentive',
+                'route'       => 'incentive-management',
+                'icon'        => 'fa-solid fa-coins',
+                'guard'       => 'sales_incentive_mgmt',
+                'badge'       => 'pending_incentives',
+                'badge_style' => 'warning',
+                'matches'     => ['incentive-management'],
+            ],
+            [
+                'label'    => 'Incentive Target',
+                'route'    => 'sales-executive-teams',
+                'icon'     => 'fa-solid fa-bullseye',
+                'guard'    => 'sales_incentive_mgmt',
+                'matches'  => ['sales-executive-teams'],
+                'prefixes' => ['set-sales-target/'],
+            ],
+            [
+                'label'   => 'Settings & Rates',
+                'route'   => 'incentive-config',
+                'icon'    => 'fa-solid fa-sliders',
+                'guard'   => 'sales_incentive_mgmt',
+                'matches' => ['incentive-config'],
+            ],
+            [
+                'label'   => 'Sales Teams',
+                'route'   => 'teams',
+                'icon'    => 'fa-solid fa-users-gear',
+                'guard'   => 'sales_teams_manage',
+                'matches' => ['teams', 'team-manager-history', 'assign-manager-teams'],
+            ],
+        ],
+    ],
+
+    // =========================================================================
+    // SALES / CRM HUB 5: Projects & Cameras (Compact 3–4 Tabs)
+    // =========================================================================
+    'sales_projects' => [
+        'label' => 'Projects',
+        'icon'  => 'fa-solid fa-building',
+        'tabs'  => [
+            [
+                'label'    => 'Project List',
+                'route'    => 'project-lists',
+                'icon'     => 'fa-solid fa-building',
+                'guard'    => 'sales_project_list',
+                'matches'  => ['project-lists', 'bulk-projects-import-csv'],
+                'prefixes' => ['edit-project/', 'project-details/'],
+            ],
+            [
+                'label'   => 'Add Project',
+                'route'   => 'create-project',
+                'icon'    => 'fa-solid fa-plus-circle',
+                'guard'   => 'sales_add_project',
+                'matches' => ['create-project'],
+            ],
+            [
+                'label'    => 'Project Progress',
+                'route'    => 'project-progress-lists',
+                'icon'     => 'fa-solid fa-bars-progress',
+                'guard'    => 'sales_project_manage',
+                'matches'  => ['project-progress-lists', 'create-project-progress'],
+                'prefixes' => ['edit-project-progress/'],
+            ],
+            [
+                'label'    => 'Project Cameras',
+                'route'    => 'camera-lists',
+                'icon'     => 'fa-solid fa-video',
+                'guard'    => 'sales_project_manage',
+                'matches'  => ['camera-lists', 'create-camera'],
+                'prefixes' => ['edit-camera/'],
+            ],
+        ],
+    ],
+
+    // =========================================================================
+    // SALES / CRM HUB 6: Property Setup (Masters — Non-Management & Non-Role-9 Only)
+    // =========================================================================
+    'sales_property_setup' => [
+        'label' => 'Property Setup',
+        'icon'  => 'fa-solid fa-map-location-dot',
+        'guard' => 'sales_property_setup',
+        'tabs'  => [
+            [
+                'label'    => 'Categories',
+                'route'    => 'project-category-lists',
+                'icon'     => 'fa-solid fa-tags',
+                'matches'  => ['project-category-lists', 'create-project-category'],
+                'prefixes' => ['edit-project-category/'],
+            ],
+            [
+                'label'   => 'Locations',
+                'route'   => 'location-lists',
+                'icon'    => 'fa-solid fa-location-dot',
+                'matches' => ['location-lists'],
+            ],
+            [
+                'label'    => 'Amenities',
+                'route'    => 'amenities',
+                'icon'     => 'fa-solid fa-sparkles',
+                'matches'  => ['amenities', 'create-amenity'],
+                'prefixes' => ['view-amenity/', 'edit-amenity/'],
+            ],
+            [
+                'label'   => 'Communities',
+                'route'   => 'community-lists',
+                'icon'    => 'fa-solid fa-people-group',
+                'matches' => ['community-lists'],
+            ],
+        ],
+    ],
+
+    // =========================================================================
+    // SALES / CRM HUB 7: Flats Manage (Flat List, Add Flat & Flat Stock — Role Gated)
+    // =========================================================================
+    'sales_flats_stock' => [
+        'label' => 'Flats Manage',
+        'icon'  => 'fa-solid fa-house',
+        'tabs'  => [
+            [
+                'label'    => 'Flat List',
+                'route'    => 'flat-lists',
+                'icon'     => 'fa-solid fa-house',
+                'guard'    => 'sales_flat_list',
+                'matches'  => ['flat-lists', 'bulk-flats-import-csv', 'bulk-suite-import-csv', 'bulk-shops-import-csv'],
+                'prefixes' => ['edit-flat/', 'flat-details/'],
+            ],
+            [
+                'label'   => 'Add Flat',
+                'route'   => 'create-flat',
+                'icon'    => 'fa-solid fa-house-medical',
+                'guard'   => 'sales_add_flat',
+                'matches' => ['create-flat'],
+            ],
+            [
+                'label'   => 'Flat Stock',
+                'route'   => 'inventory-lists',
+                'icon'    => 'fa-solid fa-layer-group',
+                'guard'   => 'sales_inventory',
+                'matches' => ['inventory-lists'],
+            ],
+        ],
+    ],
+
+    // =========================================================================
+    // SALES / CRM HUB 8: Digital Marketing & Lead Automation
+    // =========================================================================
+    'digital_marketing' => [
+        'label' => 'Digital Marketing',
+        'icon'  => 'fa-solid fa-bullhorn',
+        'guard' => 'dm_any',
+        'tabs'  => [
+            [
+                'label'   => 'Marketing Dashboard',
+                'route'   => 'digital-marketing-dashboard',
+                'icon'    => 'fa-solid fa-chart-line',
+                'guard'   => 'dm_head',
+                'matches' => ['digital-marketing-dashboard'],
+            ],
+            [
+                'label'   => 'Exec Dashboard',
+                'route'   => 'digital-marketing-executive-dashboard',
+                'icon'    => 'fa-solid fa-gauge-high',
+                'guard'   => 'dm_exec',
+                'matches' => ['digital-marketing-executive-dashboard'],
+            ],
+            [
+                'label'   => 'All Platform Leads',
+                'route'   => 'all-platform-leads',
+                'icon'    => 'fa-solid fa-layer-group',
+                'guard'   => 'dm_any',
+                'matches' => ['all-platform-leads'],
+            ],
+            [
+                'label'   => 'Campaign Leads',
+                'route'   => 'campaign-leads',
+                'icon'    => 'fa-solid fa-bullhorn',
+                'guard'   => 'dm_any',
+                'matches' => ['campaign-leads'],
+            ],
+            [
+                'label'   => 'Team Lead Report',
+                'route'   => 'team-lead-report',
+                'icon'    => 'fa-solid fa-file-waveform',
+                'guard'   => 'dm_any',
+                'matches' => ['team-lead-report', 'digital-marketing-upload-report'],
+            ],
+            [
+                'label'   => 'Lead Automation',
+                'route'   => 'lead-automation-upload',
+                'icon'    => 'fa-solid fa-wand-magic-sparkles',
+                'guard'   => 'dm_automation',
+                'matches' => ['lead-automation-upload', 'lead-automation/team-project-setup'],
+            ],
+            [
+                'label'   => 'Investment Report',
+                'route'   => 'lead-investment-report',
+                'icon'    => 'fa-solid fa-chart-pie',
+                'guard'   => 'dm_automation',
+                'matches' => ['lead-investment-report', 'land-investment-report'],
+            ],
+            [
+                'label'   => 'Web Leads',
+                'route'   => 'brochure-leads',
+                'icon'    => 'fa-solid fa-globe',
+                'guard'   => 'dm_exec',
+                'matches' => ['brochure-leads'],
+            ],
+            [
+                'label'    => 'TPHL Form Leads',
+                'route'    => 'forms',
+                'icon'     => 'fa-solid fa-file-lines',
+                'guard'    => 'dm_exec',
+                'matches'  => ['forms', 'form-responses'],
+                'prefixes' => ['forms/'],
+            ],
+        ],
+    ],
+
+    // =========================================================================
+    // SALES / CRM HUB 9: WhatsApp System
+    // =========================================================================
+    'whatsapp_system' => [
+        'label' => 'WhatsApp System',
+        'icon'  => 'fa-brands fa-whatsapp',
+        'guard' => 'whatsapp_panel',
+        'tabs'  => [
+            [
+                'label'   => 'Dashboard',
+                'route'   => 'whatsapp-dashboard',
+                'icon'    => 'fa-solid fa-chart-line',
+                'matches' => ['whatsapp-dashboard'],
+            ],
+            [
+                'label'   => 'Contacts',
+                'route'   => 'contacts-whatsapp',
+                'icon'    => 'fa-solid fa-address-book',
+                'matches' => ['contacts-whatsapp'],
+            ],
+            [
+                'label'   => 'Campaigns',
+                'route'   => 'campaign-contacts',
+                'icon'    => 'fa-solid fa-bullhorn',
+                'matches' => ['campaign-contacts'],
+            ],
+            [
+                'label'   => 'Reports',
+                'route'   => 'report-campaign',
+                'icon'    => 'fa-solid fa-file-lines',
+                'matches' => ['report-campaign'],
+            ],
+        ],
+    ],
+
+    // =========================================================================
+    // CED HUB (Cash In View ONLY — Preserves Original Cash In View Grouping;
+    // All Other CED Sidebar Menus Remain Separate & Unmerged!)
+    // =========================================================================
+    'ced_collections' => [
+        'label' => 'Cash In View',
+        'icon'  => 'fa-solid fa-money-bill-trend-up',
+        'guard' => 'ced_standard',
+        'tabs'  => [
+            [
+                'label'   => 'Collection Statement',
+                'route'   => 'ced-collection-statement',
+                'icon'    => 'fa-solid fa-hand-holding-dollar',
+                'matches' => ['ced-collection-statement'],
+            ],
+            [
+                'label'    => 'Clients',
+                'route'    => 'clients-cashin-view',
+                'icon'     => 'fa-solid fa-users',
+                'matches'  => ['clients-cashin-view', 'clients-cash-in-history-view', 'ced-payment-tracking', 'ced-add-transaction-form'],
+                'prefixes' => ['clients-cash-in-history-view/', 'ced-add-transaction-form/'],
+            ],
+            [
+                'label'    => 'Due Tracking & Mgt',
+                'route'    => 'client-wise-due-tracking',
+                'icon'     => 'fa-solid fa-money-bill-trend-up',
+                'matches'  => ['client-wise-due-tracking', 'client-due-tracking', 'client-emi-tracking'],
+                'prefixes' => ['client-emi-tracking/'],
+            ],
+            [
+                'label'           => 'Today Follow Up',
+                'route'           => 'today-follow-ups',
+                'icon'            => 'fa-solid fa-calendar-day',
+                'matches'         => ['today-follow-ups', 'today-followups'],
+                'badge'           => 'ced_today_followup',
+                'badge_style'     => 'danger',
+                'badge_show_zero' => true,
+            ],
+            [
+                'label'           => 'Upcoming Follow Up',
+                'route'           => 'upcoming-follow-ups',
+                'icon'            => 'fa-solid fa-calendar-days',
+                'matches'         => ['upcoming-follow-ups', 'upcoming-followups'],
+                'badge'           => 'ced_upcoming_followup',
+                'badge_style'     => 'info',
+                'badge_show_zero' => true,
+            ],
+            [
+                'label'       => 'Client Refunds',
+                'route'       => 'client-refunds',
+                'icon'        => 'fa-solid fa-arrow-rotate-left',
+                'matches'     => ['client-refunds'],
+                'badge'       => 'unpaid_refunds',
+                'badge_style' => 'danger',
+            ],
+        ],
+    ],
 ];

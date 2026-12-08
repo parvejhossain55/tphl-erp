@@ -5,14 +5,20 @@ Every AI agent and developer converting existing pages or building new pages in 
 ---
 
 ## 1. Zero-Breakage Opt-In Rollout Architecture
-1. **Route-Based Activation Only (`app/config/glass_routes.php`):**
-   - Enable converted pages exclusively via `app/config/glass_routes.php` (`exact` and `prefixes`), resolved automatically in `app/views/layouts/master.php` (`$current_route` -> `$_GET['url']` -> case-insensitive `REQUEST_URI` fallback).
-   - **Never remove legacy CSS** (`main.css`, `style.css`, `bootstrap.min.css`) while unconverted modules still depend on them.
-   - **Exclude Print & PDF Routes:** Never add standalone print/PDF routes (`print-*`, `*-pdf`) to `glass_routes.php` so printable documents stay pure white paper.
+1. **Route-Based Modular Activation (`app/config/glass_routes.php`):**
+   - Enable converted pages exclusively via `app/config/glass_routes.php` under `modules` (`hrm`, `crm`, or `shared`), resolved automatically in `app/views/layouts/master.php` (`$current_route` -> `$_GET['url']` -> case-insensitive `REQUEST_URI` fallback).
+   - **Modular Scoped Glass CSS (`public/assets/css/glass/`):**
+     - `glass/core.css` — Global 3-mode tokens, backdrop, sidebar, topbar, base cards/inputs/tables/modals, DataTables, plugins, alerts, Deep Light guard, hub tabs, filled outline buttons & print safety (loaded on ALL Glass routes).
+     - `glass/hrm.css` — HRM, Employee Directory, Attendance, Tipsoi, Leave, Payroll, Meal Tracker, ATS & Employee Self-Service styles (loaded ONLY on `hrm` routes).
+     - `glass/crm.css` — Sales Dashboards, Leads, Bookings, Inventory, Incentives, Sales Performance, Follow-Up Comparison, Digital Marketing & WhatsApp styles (loaded ONLY on `crm` routes).
+     - `glass/shared.css` — My Work, Tasks/Ledger, Task Performance, Notifications, Approvals, Todo & Feature Requisitions styles (loaded ONLY on `shared` routes).
+     - Never add new styles to the deprecated compatibility bridge `public/assets/css/hrm-v2-glass.css`.
+   - **Never remove legacy CSS** (`main.css`, `style.css`, `bootstrap.min.css`) while unconverted modules (`Accounts`, `CED`, `Construction`) still depend on them.
+   - **Exclude Print & PDF Routes:** Never add standalone print/PDF routes (`print-*`, `*-pdf`, `booking-invoice`, `payment-booking-invoice`) to `glass_routes.php` so printable documents stay pure white paper.
 2. **Zero Logic Changes During UI Migration:**
    - Do not alter controller queries, permissions, form actions, or business logic when upgrading a page's UI.
 3. **Mandatory Cache Busting:**
-   - After EVERY edit to `public/assets/css/hrm-v2-glass.css`, bump the `?v=X.Y.Z` version query string in `app/views/layouts/header.php` and verify modified PHP files with `php -l`.
+   - After EVERY edit to any stylesheet under `public/assets/css/glass/`, bump `$glassCssVersion` in `app/views/layouts/header.php` and verify modified PHP files with `php -l`.
 
 ---
 
@@ -102,7 +108,7 @@ Never allow content cards, filter bars, dropdowns, or sticky table headers to cl
 ## 7. Mandatory Pre-Delivery Checklist for Every New Module / Page
 Before marking any UI migration batch done:
 1. Scan target views for `<style>`, `bg-white`, `linear-gradient`, `#fff`, `z-index`, `sticky`, and DataTables `scrollX`.
-2. Register only UI routes in `app/config/glass_routes.php` (never Print/PDF routes).
-3. Bump `?v=` on `hrm-v2-glass.css` in `app/views/layouts/header.php`.
+2. Register only UI routes in `app/config/glass_routes.php` under the right module (`hrm`, `crm`, `shared`, or a new module file when migrating Accounts/CED/Construction) — never Print/PDF routes.
+3. Place new module styles inside `public/assets/css/glass/<module>.css` (or `glass/core.css` only for truly global design tokens/components) and bump `$glassCssVersion` in `app/views/layouts/header.php`.
 4. Run `php -l` on every modified PHP file (0 syntax errors).
 5. Verify **Airy Light**, **Deep Light**, **Dark Glass**, Laptop (`1366×768`), and Mobile (`375px`) layouts.
