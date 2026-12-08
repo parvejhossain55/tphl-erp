@@ -658,6 +658,13 @@ return [
                 'guard'   => 'sales_my_leads_add',
                 'matches' => ['create-lead'],
             ],
+            [
+                'label'   => 'Refunds',
+                'route'   => 'team-refunds',
+                'icon'    => 'fa-solid fa-arrow-rotate-left',
+                'guard'   => 'sales_my_leads_add',
+                'matches' => ['team-refunds'],
+            ],
         ],
     ],
 
