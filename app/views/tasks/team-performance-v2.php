@@ -1121,7 +1121,7 @@
 <!-- ========================================================================
      Right Slide Drawer: Assign Task (My Work Full Task Creator)
      ======================================================================== -->
-<div class="mw-drawer-backdrop" id="mwDrawerBackdrop" onclick="closeAssignTaskDrawer()"></div>
+<div class="mw-drawer-backdrop" id="mwDrawerBackdrop"></div>
 <div class="mw-drawer" id="mwCreateTaskDrawer">
     <!-- Header -->
     <div class="mw-drawer-header">
@@ -1217,7 +1217,10 @@
                 </div>
                 <div class="mw-form-col">
                     <label class="mw-form-label">Deadline <span class="req" id="drawerDeadlineReq">*</span></label>
-                    <input type="date" name="deadline" id="drawerDeadline" class="mw-form-input" value="<?= date('Y-m-d', strtotime('+3 days')) ?>" required>
+                    <div style="display:flex; gap:8px;">
+                        <input type="date" name="deadline" id="drawerDeadline" class="mw-form-input" style="flex:1; min-width:0;" value="<?= date('Y-m-d', strtotime('+3 days')) ?>" required>
+                        <input type="time" name="deadline_time" id="drawerDeadlineTime" class="mw-form-input" value="18:00" style="width:125px; flex:0 0 125px;" title="Deadline time (default 06:00 PM)" required>
+                    </div>
                 </div>
             </div>
 
@@ -1689,13 +1692,15 @@ function renderWbModalTasks() {
     const list = document.getElementById('wbModalTasksList');
     if (!list) return;
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const nowDt = new Date();
+    const pad2 = n => String(n).padStart(2, '0');
+    const nowStr = `${nowDt.getFullYear()}-${pad2(nowDt.getMonth() + 1)}-${pad2(nowDt.getDate())} ${pad2(nowDt.getHours())}:${pad2(nowDt.getMinutes())}:${pad2(nowDt.getSeconds())}`;
     let openCount = 0;
     let allCount = currentWbTasks.length;
 
     const taskItems = currentWbTasks.map(t => {
         const isComp = (t.status === 'completed' || t.progress >= 100);
-        const isOverdue = !isComp && t.due_date_raw && t.due_date_raw < todayStr;
+        const isOverdue = !isComp && t.due_date_raw && t.due_date_raw < nowStr;
         const isOpen = !isComp;
         if (isOpen) openCount++;
 
@@ -1793,11 +1798,13 @@ function openMemberTasksOffcanvas(empId, empName) {
             list.style.display = 'block';
             
             if (data.success && data.tasks && data.tasks.length > 0) {
-                const todayStr = new Date().toISOString().split('T')[0];
+                const nowDt = new Date();
+                const pad2 = n => String(n).padStart(2, '0');
+                const nowStr = `${nowDt.getFullYear()}-${pad2(nowDt.getMonth() + 1)}-${pad2(nowDt.getDate())} ${pad2(nowDt.getHours())}:${pad2(nowDt.getMinutes())}:${pad2(nowDt.getSeconds())}`;
                 let html = '<div class="list-group list-group-flush">';
                 data.tasks.forEach(t => {
                     const isComp = (t.status === 'completed' || t.progress >= 100);
-                    const isOverdue = !isComp && t.due_date_raw && t.due_date_raw < todayStr;
+                    const isOverdue = !isComp && t.due_date_raw && t.due_date_raw < nowStr;
                     const isTeam = t.is_team_project == 1;
                     const statusBadge = isComp
                         ? '<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 11px;">Completed</span>'
@@ -1980,8 +1987,10 @@ function resetAssignDrawerForm() {
     const selRec = document.getElementById('taskRecurrenceType');
     if (selRec) selRec.required = false;
     const dlInput = document.getElementById('drawerDeadline');
+    const dlTimeInput = document.getElementById('drawerDeadlineTime');
     const dlReq = document.getElementById('drawerDeadlineReq');
     if (dlInput) dlInput.required = true;
+    if (dlTimeInput) { dlTimeInput.required = true; dlTimeInput.value = '18:00'; }
     if (dlReq) dlReq.style.display = '';
     if (typeof window.setCustomRecurringDates === 'function') {
         window.setCustomRecurringDates([]);
@@ -2080,8 +2089,10 @@ document.addEventListener('DOMContentLoaded', function() {
             rowRecurrenceEnd.style.display = chkIsRecurring.checked ? 'block' : 'none';
             if (selRecType) selRecType.required = chkIsRecurring.checked;
             const dlInput = document.getElementById('drawerDeadline');
+            const dlTimeInput = document.getElementById('drawerDeadlineTime');
             const dlReq = document.getElementById('drawerDeadlineReq');
             if (dlInput) dlInput.required = !chkIsRecurring.checked;
+            if (dlTimeInput) dlTimeInput.required = !chkIsRecurring.checked;
             if (dlReq) dlReq.style.display = chkIsRecurring.checked ? 'none' : '';
             const isCust = (chkIsRecurring.checked && selRecType && selRecType.value === 'custom');
             if (customDatesWrap) customDatesWrap.style.display = isCust ? 'block' : 'none';
@@ -2222,15 +2233,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
-// Close on Escape key
-document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') {
-        const drawer = document.getElementById('mwCreateTaskDrawer');
-        if (drawer && drawer.classList.contains('show')) {
-            closeAssignTaskDrawer();
-        }
-    }
-});
+// Create/Assign task drawer closes only via Close/Cancel button (not backdrop click or Escape)
 
 // Client-side tab switching (without page reload) + on-scroll pagination (25 rows per batch)
 window.teamSentinelObserver = null;

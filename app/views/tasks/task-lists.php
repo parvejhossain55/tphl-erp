@@ -96,7 +96,14 @@
                           </div>
                           <div class="task__deadline mb-20">
                               <span class="task__meta-title">Deadline:</span>
-                              <div class="text-muted"><?= $task['deadline'] ? date('d F, Y', strtotime($task['deadline'])) : '' ?>
+                              <?php
+                                  $tlDlText = '';
+                                  if (!empty($task['deadline'])) {
+                                      $tlDlTs = strtotime($task['deadline']);
+                                      $tlDlText = (date('H:i:s', $tlDlTs) === '00:00:00') ? date('d F, Y', $tlDlTs) : date('d F, Y, g:i A', $tlDlTs);
+                                  }
+                              ?>
+                              <div class="text-muted"><?= $tlDlText ?>
                               </div>
                           </div>
                       </div>

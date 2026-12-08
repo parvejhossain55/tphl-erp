@@ -38,7 +38,16 @@
                                 </div>
                                 <div>
                                     <small class="text-muted d-block" style="font-size: 0.75rem;">Deadline</small>
-                                    <span class="fw-semibold text-dark"><?= $task['deadline'] ? date('d F, Y', strtotime($task['deadline'])) : 'N/A' ?></span>
+                                    <?php
+                                        $showDlFormatted = 'N/A';
+                                        if (!empty($task['deadline'])) {
+                                            $showDlTs = strtotime($task['deadline']);
+                                            $showDlFormatted = (date('H:i:s', $showDlTs) === '00:00:00')
+                                                ? date('d F, Y', $showDlTs)
+                                                : date('d F, Y, g:i A', $showDlTs);
+                                        }
+                                    ?>
+                                    <span class="fw-semibold text-dark"><?= $showDlFormatted ?></span>
                                 </div>
                             </div>
                               <div class="time p-2">
@@ -134,7 +143,7 @@
                         <div class="col-lg-3 col-sm-6 col-6">
                             <div>
                                 <p class="mb-5 fw-medium">Deadline:</p>
-                                <h5 class="fs-15 mb-0"><?= $task['deadline'] ?  date('d F, Y', strtotime($task['deadline'])) : ''  ?></h5>
+                                <h5 class="fs-15 mb-0"><?= $task['deadline'] ? $showDlFormatted : '' ?></h5>
                             </div>
                         </div>
                         <div class="col-lg-3 col-sm-6 col-6">

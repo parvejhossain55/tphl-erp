@@ -740,8 +740,13 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
                                             <span class="badge <?= $pBadge ?> text-uppercase" style="font-size: 10px;"><?= htmlspecialchars($ob['priority']) ?></span>
                                         </td>
                                         <td class="text-center">
-                                            <div class="small fw-semibold text-dark"><?= date('d M Y', strtotime($ob['deadline'])) ?></div>
-                                            <span class="badge bg-danger-subtle text-danger" style="font-size: 10.5px;"><?= (int)$ob['days_overdue'] ?>d overdue</span>
+                                            <?php
+                                                $obDlTs = strtotime($ob['deadline']);
+                                                $obDlLabel = (date('H:i:s', $obDlTs) === '00:00:00') ? date('d M Y', $obDlTs) : date('d M Y, g:i A', $obDlTs);
+                                                $obDays = (int)$ob['days_overdue'];
+                                            ?>
+                                            <div class="small fw-semibold text-dark"><?= $obDlLabel ?></div>
+                                            <span class="badge bg-danger-subtle text-danger" style="font-size: 10.5px;"><?= $obDays > 0 ? ($obDays . 'd overdue') : 'Overdue today' ?></span>
                                         </td>
                                         <td class="pe-3 text-center">
                                             <span class="fw-bold small text-secondary"><?= (int)$ob['progress'] ?>%</span>
@@ -861,7 +866,7 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
 .mw-drawer-btn.primary:hover { background: #066649; border-color: #066649; }
 </style>
 
-<div class="mw-drawer-backdrop" id="mwDrawerBackdrop" onclick="closeAssignTaskDrawer()"></div>
+<div class="mw-drawer-backdrop" id="mwDrawerBackdrop"></div>
 <div class="mw-drawer" id="mwCreateTaskDrawer">
     <!-- Header -->
     <div class="mw-drawer-header">
@@ -954,7 +959,10 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
                 </div>
                 <div class="mw-form-col">
                     <label class="mw-form-label">Deadline <span class="req" id="drawerDeadlineReq">*</span></label>
-                    <input type="date" name="deadline" id="drawerDeadline" class="mw-form-input" value="<?= date('Y-m-d', strtotime('+3 days')) ?>" required>
+                    <div style="display:flex; gap:8px;">
+                        <input type="date" name="deadline" id="drawerDeadline" class="mw-form-input" style="flex:1; min-width:0;" value="<?= date('Y-m-d', strtotime('+3 days')) ?>" required>
+                        <input type="time" name="deadline_time" id="drawerDeadlineTime" class="mw-form-input" value="18:00" style="width:125px; flex:0 0 125px;" title="Deadline time (default 06:00 PM)" required>
+                    </div>
                 </div>
             </div>
 
@@ -1169,8 +1177,10 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
         const selRec = document.getElementById('taskRecurrenceType');
         if (selRec) selRec.required = false;
         const dlInputReset = document.getElementById('drawerDeadline');
+        const dlTimeReset = document.getElementById('drawerDeadlineTime');
         const dlReqReset = document.getElementById('drawerDeadlineReq');
         if (dlInputReset) dlInputReset.required = true;
+        if (dlTimeReset) { dlTimeReset.required = true; dlTimeReset.value = '18:00'; }
         if (dlReqReset) dlReqReset.style.display = '';
         if (typeof window.setCustomRecurringDates === 'function') {
             window.setCustomRecurringDates([]);
@@ -1268,8 +1278,10 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
                 rowRecurrenceEnd.style.display = chkIsRecurring.checked ? 'block' : 'none';
                 if (selRecType) selRecType.required = chkIsRecurring.checked;
                 const dlInput = document.getElementById('drawerDeadline');
+                const dlTimeInput = document.getElementById('drawerDeadlineTime');
                 const dlReq = document.getElementById('drawerDeadlineReq');
                 if (dlInput) dlInput.required = !chkIsRecurring.checked;
+                if (dlTimeInput) dlTimeInput.required = !chkIsRecurring.checked;
                 if (dlReq) dlReq.style.display = chkIsRecurring.checked ? 'none' : '';
                 const isCust = (chkIsRecurring.checked && selRecType && selRecType.value === 'custom');
                 if (customDatesWrap) customDatesWrap.style.display = isCust ? 'block' : 'none';
@@ -1398,14 +1410,7 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
         }
     });
 
-    document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape') {
-            const drawer = document.getElementById('mwCreateTaskDrawer');
-            if (drawer && drawer.classList.contains('show')) {
-                closeAssignTaskDrawer();
-            }
-        }
-    });
+    // Create/Assign task drawer closes only via Close/Cancel button (not backdrop click or Escape)
 
     // Tab switching handler
     function switchMgmtTab(tabKey) {

@@ -183,7 +183,14 @@ if (!function_exists('renderTaskDescription')) {
                                             </div>
                                             <div class="date-details">
                                                 <p class="date-label">Deadline</p>
-                                                <p class="date-value"><?= !empty($task['deadline']) ? date('d M, Y', strtotime($task['deadline'])) : 'N/A' ?></p>
+                                                <?php
+                                                    $tdDlText = 'N/A';
+                                                    if (!empty($task['deadline'])) {
+                                                        $tdDlTs = strtotime($task['deadline']);
+                                                        $tdDlText = (date('H:i:s', $tdDlTs) === '00:00:00') ? date('d M, Y', $tdDlTs) : date('d M, Y, g:i A', $tdDlTs);
+                                                    }
+                                                ?>
+                                                <p class="date-value"><?= $tdDlText ?></p>
                                             </div>
                                         </div>
                                     </div>

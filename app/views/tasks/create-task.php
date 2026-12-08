@@ -127,10 +127,11 @@
                                       <div class="col-md-6">
                                           <div class="from__input-box">
                                               <div class="form__input-title">
-                                                  <label>Deadline<span>*</span></label>
+                                                  <label>Deadline (Date &amp; Time)<span>*</span></label>
                                               </div>
-                                              <div class="form__input">
-                                                  <input class="form-control" id="humanFriendlyDates" type="text" placeholder="" readonly="readonly" name="deadline">
+                                              <div class="form__input d-flex gap-2">
+                                                  <input class="form-control" id="humanFriendlyDates" type="text" placeholder="Select date" readonly="readonly" name="deadline" style="flex:1;">
+                                                  <input class="form-control" id="deadlineTime" type="time" name="deadline_time" value="18:00" style="width:140px; flex:0 0 140px;" title="Deadline time (default 06:00 PM)" required>
                                               </div>
                                           </div>
                                       </div>
