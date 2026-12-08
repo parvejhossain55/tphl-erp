@@ -1626,6 +1626,14 @@ class AccountClient extends Model
                     (SELECT SUM(lp.amount) 
                      FROM lead_payments lp 
                      WHERE {$lpTrash}lp.booking_id = lb.id 
+                     AND lp.verification_status IN ('pending', 'under_review', 'unverified')
+                     AND COALESCE(lp.is_emi_discount, 0) = 0), 
+                    0
+                ) as total_unverified_paid,
+                COALESCE(
+                    (SELECT SUM(lp.amount) 
+                     FROM lead_payments lp 
+                     WHERE {$lpTrash}lp.booking_id = lb.id 
                      AND lp.payment_type = 'others'
                      AND lp.payment_status IN ('paid','partially_paid')
                      AND lp.verification_status = 'verified'), 
@@ -1914,7 +1922,7 @@ class AccountClient extends Model
             $penaltySettlementPaid = (float) ($clientDetails['penalty_settlement_paid'] ?? 0);
             $unitPaid     = max(0, $totalPaid - $othersPaid - $penaltySettlementPaid);
             $principalDue = max(0, round($totalPrice - $discountAmount - $unitPaid - $totalBulkEmiDiscount));
-            $netReceived  = round($totalPaid - $totalServiceFee);
+            $netReceived  = round($totalPaid, 2);
             $totalEmiDue  = (float) ($clientDetails['total_emi_due'] ?? 0);
 
             // Safety net: if construction fee is fully paid, there can be NO outstanding EMI due
@@ -1979,6 +1987,7 @@ class AccountClient extends Model
             $clientDetails['others_paid']                          = $othersPaid;
             $clientDetails['others_paid_total']                    = $othersPaidTotal;
             $clientDetails['net_received']                         = $netReceived;
+            $clientDetails['total_unverified_paid']                = round((float) ($clientDetails['total_unverified_paid'] ?? 0), 2);
             $clientDetails['total_emi_due']                        = $totalEmiDue;
             $clientDetails['total_bulk_emi_discount']              = $totalBulkEmiDiscount;
 
@@ -3134,6 +3143,7 @@ class AccountClient extends Model
                 'last_payment_date'                    => null,
                 'total_service_fee'                    => 0,
                 'net_received'                         => 0,
+                'total_unverified_paid'                => 0,
                 'paid_emi_numbers'                     => [],
                 'pending_emi_numbers'                  => []
             ];
@@ -3218,6 +3228,7 @@ class AccountClient extends Model
             'last_payment_date'                    => $clientDetails['last_payment_date'],
             'total_service_fee'                    => $clientDetails['total_service_fee'],
             'net_received'                         => $clientDetails['net_received'],
+            'total_unverified_paid'                => $clientDetails['total_unverified_paid'] ?? 0,
             'paid_emi_numbers'                     => $clientDetails['paid_emi_numbers'],
             'pending_emi_numbers'                  => $clientDetails['pending_emi_numbers'],
             'next_emi_no'                          => $clientDetails['next_emi_no'] ?? $this->getNextAvailableEmiNo($bookingId)
@@ -5111,6 +5122,31 @@ class AccountClient extends Model
         return $row['count'] > 0;
     }
 
+    /**
+     * Check whether at least one EMI installment is active at the project level.
+     */
+    private function hasActiveProjectEmi(int $projectId): bool
+    {
+        if ($projectId <= 0) {
+            return false;
+        }
+        $stmt = $this->db->prepare("
+            SELECT 1
+            FROM project_emi_schedule_items
+            WHERE project_id = ? AND is_active = 1
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param("i", $projectId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $hasActive = ($res && $res->num_rows > 0);
+        $stmt->close();
+        return $hasActive;
+    }
+
     public function addTransactionWithEMI($transactionData, $emiScheduleData = null)
     {
         $this->db->begin_transaction();
@@ -5122,6 +5158,14 @@ class AccountClient extends Model
             $totalAmount = (float) $transactionData['amount'];
             
             $clientDetails = $this->getClientByBookingId($bookingId);
+            $projectId     = (int) ($clientDetails['project_id'] ?? 0);
+            $projectName   = trim((string) ($clientDetails['project_name'] ?? 'this project'));
+
+            // Block direct EMI / EMI due settlement if no EMI is active at the project level
+            if (in_array($paymentType, ['emi', 'emi_due_settlement'], true) && !$this->hasActiveProjectEmi($projectId)) {
+                throw new Exception("EMI is not active for \"{$projectName}\". Please activate EMI from Manage Project EMI first.");
+            }
+
             $summary = $this->getPaymentSummaryByBookingId($bookingId);
             
             $pool = $totalAmount;
@@ -5301,6 +5345,11 @@ class AccountClient extends Model
             // ═══════════════════════════════════════════════════════════════════
             // ─── EMI PAYMENT: Smart FIFO Allocation ──────────────────────────
             // ═══════════════════════════════════════════════════════════════════
+
+            // Block waterfall overflow into EMI if no EMI is active at the project level
+            if (!$this->hasActiveProjectEmi($projectId)) {
+                throw new Exception("EMI is not active for \"{$projectName}\". Please activate EMI from Manage Project EMI first.");
+            }
             
             // Sync any missing EMI schedules before allocating new installments
             $this->syncMissingEmiSchedules($bookingId);

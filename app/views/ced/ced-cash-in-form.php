@@ -214,7 +214,7 @@ $effectiveOutstandingEmiDue = ($activeEmiDueSum > 0) ? round($activeEmiDueSum, 2
                                     <?php endif; ?>
                                 <?php endif; ?>
 
-                                <!-- 2. Registration & Mutation Cost (only shown if remaining balance exists) -->
+                                <!-- 2. Registration (only shown if remaining balance exists) -->
                                 <?php if ($isShop): ?>
                                     <?php if (!$isLandShareCompleted && $remainingLandShare > 0): ?>
                                         <option value="registration" data-details="false">
@@ -225,9 +225,6 @@ $effectiveOutstandingEmiDue = ($activeEmiDueSum > 0) ? round($activeEmiDueSum, 2
                                     <?php if ($formRemainingRegistration > 0): ?>
                                         <option value="registration" data-details="false">
                                             Registration (Remaining: TK.<?= number_format($formRemainingRegistration, 2) ?>)
-                                        </option>
-                                        <option value="mutation_cost" data-details="false">
-                                            Mutation Cost
                                         </option>
                                     <?php endif; ?>
                                 <?php endif; ?>
@@ -267,11 +264,6 @@ $effectiveOutstandingEmiDue = ($activeEmiDueSum > 0) ? round($activeEmiDueSum, 2
                                     </option>
                                 <?php endif; ?>
 
-                                <!-- 7. Others (Extra / Incidental Charges — outside flat/shop price) -->
-                                <option value="others" data-details="false" style="color: #0d6efd; font-weight: 600;">
-                                    Others (Extra / Incidental Charges — Excluded from <?= $isShop ? 'Shop' : 'Flat' ?> Price)
-                                </option>
-
                             </select>
 
                             <!-- Help text -->
@@ -293,16 +285,6 @@ $effectiveOutstandingEmiDue = ($activeEmiDueSum > 0) ? round($activeEmiDueSum, 2
                                     </span>
                                 <?php endif; ?>
                             </small>
-                        </div>
-
-                        <!-- Other Purpose (shown only when Others is selected) -->
-                        <div class="col-md-6" id="otherPurposeContainer" style="display: none;">
-                            <div class="from__input-box">
-                                <label class="form__input-title">Payment Purpose / Description <span>*</span></label>
-                                <input type="text" name="other_purpose" id="otherPurpose" class="form-control"
-                                    placeholder="e.g. Utility Connection, Modification, Extra Work">
-                                <small class="text-muted">Specify the purpose for this incidental payment (shows in ledger &amp; receipt, not deducted from <?= $isShop ? 'shop' : 'flat' ?> price)</small>
-                            </div>
                         </div>
 
                         <?php if (!$isShop && !$isBookingFullyPaid): ?>
@@ -824,8 +806,6 @@ $effectiveOutstandingEmiDue = ($activeEmiDueSum > 0) ? round($activeEmiDueSum, 2
 
         const settleDueFields       = document.querySelectorAll('.settle-due-fields');
         const parentPaymentIdSelect = document.getElementById('parentPaymentId');
-        const otherPurposeContainer      = document.getElementById('otherPurposeContainer');
-        const otherPurposeInput          = document.getElementById('otherPurpose');
 
         const enableHandover  = document.getElementById('enableHandover');
         const handoverWrapper = document.getElementById('handoverWrapper');
@@ -910,19 +890,6 @@ $effectiveOutstandingEmiDue = ($activeEmiDueSum > 0) ? round($activeEmiDueSum, 2
                 }
             }
 
-            const mutOption = paymentType ? paymentType.querySelector('option[value="mutation_cost"]') : null;
-            if (mutOption) {
-                if (remLandShareTotal > 0) {
-                    mutOption.disabled = false;
-                    mutOption.style.color = '';
-                    mutOption.textContent = 'Mutation Cost';
-                } else {
-                    mutOption.disabled = true;
-                    mutOption.style.color = '#6c757d';
-                    mutOption.textContent = 'Mutation Cost (Completed ✓)';
-                }
-            }
-
             return { remBooking, remReg, target };
         }
 
@@ -954,20 +921,6 @@ $effectiveOutstandingEmiDue = ($activeEmiDueSum > 0) ? round($activeEmiDueSum, 2
             const paymentTypeValue = paymentType.value;
             let helpText = '';
             const balances = getDynamicBalances();
-
-            // Toggle Other Purpose input
-            if (otherPurposeContainer) {
-                if (paymentTypeValue === 'others') {
-                    otherPurposeContainer.style.display = 'block';
-                    if (otherPurposeInput) otherPurposeInput.setAttribute('required', 'required');
-                } else {
-                    otherPurposeContainer.style.display = 'none';
-                    if (otherPurposeInput) {
-                        otherPurposeInput.removeAttribute('required');
-                        otherPurposeInput.value = '';
-                    }
-                }
-            }
 
             // Toggle Total Booking Money container (for non-shop booking_money ONLY)
             if (totalBookingMoneyContainer) {
@@ -1004,18 +957,6 @@ $effectiveOutstandingEmiDue = ($activeEmiDueSum > 0) ? round($activeEmiDueSum, 2
                         amountField.value = '';
                         amountField.setAttribute('disabled', 'disabled');
                     }
-                    break;
-                case 'mutation_cost':
-                    helpText = 'Enter mutation cost amount';
-                    amountField.setAttribute('placeholder', 'Enter mutation cost amount');
-                    amountField.removeAttribute('max');
-                    amountField.removeAttribute('disabled');
-                    break;
-                case 'others':
-                    helpText = 'Incidental / extra payment outside <?= $isShop ? 'shop' : 'flat' ?> price. Will be recorded in ledger & receipt without reducing unit due.';
-                    amountField.setAttribute('placeholder', 'Enter amount');
-                    amountField.removeAttribute('max');
-                    amountField.removeAttribute('disabled');
                     break;
                 case 'emi':
                     var perEmi = <?= json_encode($perEmiAmount) ?>;
@@ -1505,17 +1446,6 @@ $effectiveOutstandingEmiDue = ($activeEmiDueSum > 0) ? round($activeEmiDueSum, 2
                 const paymentStatus = paymentStatusSelect ? paymentStatusSelect.value : 'paid';
 
                 // emi_due_settlement is handled by unified waterfall without manual parent requirement
-
-                // Others purpose validation
-                if (paymentTypeValue === 'others') {
-                    const purposeVal = otherPurposeInput ? otherPurposeInput.value.trim() : '';
-                    if (!purposeVal) {
-                        e.preventDefault();
-                        alert("Please specify the purpose/description for the 'Others' payment.");
-                        if (otherPurposeInput) otherPurposeInput.focus();
-                        return false;
-                    }
-                }
 
                 // EMI partially_paid validation
                 if (paymentTypeValue === 'emi' && paymentStatus === 'partially_paid' && dueAmount <= 0) {

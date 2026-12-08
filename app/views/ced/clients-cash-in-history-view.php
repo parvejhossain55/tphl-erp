@@ -683,6 +683,7 @@ if (!isset($discountApprovalReq)) {
         $kpiBookingMoney    = (float)($paymentSummary['booking_money'] ?? 0);
         $kpiDiscountAmt     = (float)($paymentSummary['discount_amount'] ?? 0);
         $kpiNetReceived     = (float)($paymentSummary['net_received'] ?? 0);
+        $kpiUnverifiedPaid  = (float)($paymentSummary['total_unverified_paid'] ?? 0);
         $kpiTotalDue        = (float)($paymentSummary['total_due'] ?? 0);
         $liveAccruedPenaltyCard = round((float)($paymentSummary['accrued_penalty'] ?? 0), 2);
         $displayTotalPenaltyDue = (float)($paymentSummary['total_penalty_due'] ?? max(0, $totalPenaltyChargedCalculated - $totalPenaltyWaivedCalculated - $displayTotalPenaltyPaid));
@@ -753,6 +754,13 @@ if (!isset($discountApprovalReq)) {
                         <i class="fa-light fa-calendar-check me-1"></i>Last Paid:
                         <strong><?= !empty($paymentSummary['last_payment_date']) ? date('d M, Y', strtotime($paymentSummary['last_payment_date'])) : 'N/A' ?></strong>
                     </span>
+                    <?php if ($kpiUnverifiedPaid > 0): ?>
+                        <span class="cl-kpi-pill" style="background:rgba(245,158,11,0.12);color:#b45309;border:1px solid rgba(245,158,11,0.28);font-size:10.5px;padding:2px 7px;" title="Total unverified payments awaiting verification">
+                            <i class="fa-light fa-clock me-1"></i>Unverified: <strong>TK. <?= number_format($kpiUnverifiedPaid, 2) ?></strong>
+                        </span>
+                    <?php else: ?>
+                        <span class="text-muted">Unverified: <strong>TK. 0.00</strong></span>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -1604,7 +1612,6 @@ if (!isset($discountApprovalReq)) {
                                                         data-payment-id="<?= htmlspecialchars($transaction['id']) ?>"
                                                         data-booking-id="<?= htmlspecialchars($bookingId) ?>"
                                                         data-payment-type="<?= htmlspecialchars($transaction['payment_type'] ?? '') ?>"
-                                                        data-other-purpose="<?= htmlspecialchars($transaction['other_purpose'] ?? '') ?>"
                                                         data-amount="<?= htmlspecialchars($transaction['amount'] ?? 0) ?>"
                                                         data-payment-date="<?= htmlspecialchars($transaction['payment_date'] ?? date('Y-m-d')) ?>"
                                                         data-payment-method="<?= htmlspecialchars($transaction['payment_method'] ?? 'cash') ?>"
@@ -3225,22 +3232,12 @@ if (!isset($discountApprovalReq)) {
                             <select name="payment_type" id="edit_unverified_payment_type" class="form-select" required>
                                 <option value="booking_money">Booking Money</option>
                                 <option value="registration">Registration</option>
-                                <?php if (!$isShop): ?>
-                                <option value="mutation_cost">Mutation Cost</option>
-                                <?php endif; ?>
                                 <option value="development_charge">Development Charge</option>
                                 <?php if ($isShop): ?>
                                 <option value="shop_service_charge">Shop Service Charge</option>
                                 <?php endif; ?>
                                 <option value="emi">EMI Payment</option>
-                                <option value="others">Others (Extra / Incidental Charges)</option>
                             </select>
-                        </div>
-
-                        <!-- Other Purpose (shown only when Others is selected) -->
-                        <div class="col-md-6" id="edit_unverified_other_purpose_group" style="display:none;">
-                            <label class="form-label fw-bold">Payment Purpose / Description <span class="text-danger">*</span></label>
-                            <input type="text" name="other_purpose" id="edit_unverified_other_purpose" class="form-control" placeholder="e.g. Utility Connection, Modification, Extra Work">
                         </div>
 
                         <!-- Amount -->
@@ -3347,8 +3344,6 @@ document.addEventListener('DOMContentLoaded', function() {
         const chequeGroups = document.querySelectorAll('.edit-cheque-group');
         const onlineGroups = document.querySelectorAll('.edit-online-group');
         const dueGroup = document.querySelector('.edit-due-group');
-        const otherPurposeGroup = document.getElementById('edit_unverified_other_purpose_group');
-        const otherPurposeInput = document.getElementById('edit_unverified_other_purpose');
 
         if (method === 'bank') {
             bankGroups.forEach(el => el.style.display = '');
@@ -3371,16 +3366,6 @@ document.addEventListener('DOMContentLoaded', function() {
         if (dueGroup) {
             dueGroup.style.display = (type === 'emi') ? '' : 'none';
         }
-
-        if (otherPurposeGroup) {
-            if (type === 'others') {
-                otherPurposeGroup.style.display = '';
-                if (otherPurposeInput) otherPurposeInput.setAttribute('required', 'required');
-            } else {
-                otherPurposeGroup.style.display = 'none';
-                if (otherPurposeInput) otherPurposeInput.removeAttribute('required');
-            }
-        }
     }
 
     const methodSelect = document.getElementById('edit_unverified_payment_method');
@@ -3396,8 +3381,6 @@ document.addEventListener('DOMContentLoaded', function() {
             let editPaymentType = this.dataset.paymentType || 'development_charge';
             if (editPaymentType === 'land_share') editPaymentType = 'registration';
             document.getElementById('edit_unverified_payment_type').value = editPaymentType;
-            const otherPurposeInput = document.getElementById('edit_unverified_other_purpose');
-            if (otherPurposeInput) otherPurposeInput.value = this.dataset.otherPurpose || '';
             document.getElementById('edit_unverified_amount').value = this.dataset.amount || '';
             document.getElementById('edit_unverified_payment_date').value = this.dataset.paymentDate || '';
             document.getElementById('edit_unverified_payment_method').value = this.dataset.paymentMethod || 'cash';
