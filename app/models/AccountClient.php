@@ -5111,6 +5111,31 @@ class AccountClient extends Model
         return $row['count'] > 0;
     }
 
+    /**
+     * Check whether at least one EMI installment is active at the project level.
+     */
+    private function hasActiveProjectEmi(int $projectId): bool
+    {
+        if ($projectId <= 0) {
+            return false;
+        }
+        $stmt = $this->db->prepare("
+            SELECT 1
+            FROM project_emi_schedule_items
+            WHERE project_id = ? AND is_active = 1
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param("i", $projectId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $hasActive = ($res && $res->num_rows > 0);
+        $stmt->close();
+        return $hasActive;
+    }
+
     public function addTransactionWithEMI($transactionData, $emiScheduleData = null)
     {
         $this->db->begin_transaction();
@@ -5122,6 +5147,14 @@ class AccountClient extends Model
             $totalAmount = (float) $transactionData['amount'];
             
             $clientDetails = $this->getClientByBookingId($bookingId);
+            $projectId     = (int) ($clientDetails['project_id'] ?? 0);
+            $projectName   = trim((string) ($clientDetails['project_name'] ?? 'this project'));
+
+            // Block direct EMI / EMI due settlement if no EMI is active at the project level
+            if (in_array($paymentType, ['emi', 'emi_due_settlement'], true) && !$this->hasActiveProjectEmi($projectId)) {
+                throw new Exception("EMI is not active for \"{$projectName}\". Please activate EMI from Manage Project EMI first.");
+            }
+
             $summary = $this->getPaymentSummaryByBookingId($bookingId);
             
             $pool = $totalAmount;
@@ -5301,6 +5334,11 @@ class AccountClient extends Model
             // ═══════════════════════════════════════════════════════════════════
             // ─── EMI PAYMENT: Smart FIFO Allocation ──────────────────────────
             // ═══════════════════════════════════════════════════════════════════
+
+            // Block waterfall overflow into EMI if no EMI is active at the project level
+            if (!$this->hasActiveProjectEmi($projectId)) {
+                throw new Exception("EMI is not active for \"{$projectName}\". Please activate EMI from Manage Project EMI first.");
+            }
             
             // Sync any missing EMI schedules before allocating new installments
             $this->syncMissingEmiSchedules($bookingId);

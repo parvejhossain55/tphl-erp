@@ -53,8 +53,10 @@
                         icon: 'error',
                         title: <?= json_encode($_SESSION['flash_error']); ?>,
                         showConfirmButton: false,
+                        showCloseButton: true,
                         timer: 20000,
-                        width: '320px',
+                        timerProgressBar: true,
+                        width: '460px',
                         backdrop: false,
                         didOpen: (toast) => {
                             const icon = toast.querySelector('.swal2-icon');
