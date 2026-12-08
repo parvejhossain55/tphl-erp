@@ -36,6 +36,7 @@ return [
         'team-performance-v2/member/',
         'edit-user/',
         'show-user/',
+        'user-profile/',
 
         // Phase 5B: Remaining HR-Visible Global & Site Manage Parameterized Routes
         'view-requisition/',
@@ -169,5 +170,6 @@ return [
         'project-other-costs/create',
         'fund-requisitions',
         'feature-requisitions',
+        'notifications',
     ],
 ];

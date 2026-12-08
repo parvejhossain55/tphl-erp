@@ -225,7 +225,7 @@
                 <!-- Search bar inside header for compact UI -->
                 <div class="col-md-4 col-6">
                     <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                 
                         <input type="text" id="attSearchInput" class="form-control" placeholder="Search Employee by Name/ID/RFID">
                     </div>
                 </div>
