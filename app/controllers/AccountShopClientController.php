@@ -73,7 +73,7 @@ class AccountShopClientController extends AccountClientController
             if (session_status() === PHP_SESSION_NONE) session_start();
 
             $paymentType = $_POST['payment_type'] ?? '';
-            if ($paymentType === 'others') {
+            if (in_array($paymentType, ['others', 'mutation_cost'], true)) {
                 setError("Invalid payment type selected.");
                 header("Location: {$GLOBALS['base_url']}/shop-client-cash-in-form?booking_id={$bookingId}");
                 exit;

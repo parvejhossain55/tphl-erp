@@ -2540,11 +2540,10 @@ public function addCedTransaction()
 
     $paymentType = $_POST['payment_type'] ?? '';
 
-    // Allow all standard payment types for CED (excluding 'others')
+    // Allow all standard payment types for CED (excluding 'others' and 'mutation_cost')
     $allowedCedPaymentTypes = [
         'booking_money',
         'registration',
-        'mutation_cost',
         'land_share',
         'development_charge',
         'shop_service_charge',
@@ -2969,7 +2968,7 @@ public function addTransaction()
         if (session_status() === PHP_SESSION_NONE) session_start();
 
         $paymentType = $_POST['payment_type'] ?? '';
-        if ($paymentType === 'others') {
+        if (in_array($paymentType, ['others', 'mutation_cost'], true)) {
             setError("Invalid payment type selected.");
             header("Location: {$GLOBALS['base_url']}/client-cash-in-form?booking_id={$bookingId}");
             exit;
@@ -3307,7 +3306,7 @@ public function updateTransaction()
         }
 
         $postedPaymentType = $_POST['payment_type'] ?? 'emi';
-        if ($postedPaymentType === 'others') {
+        if (in_array($postedPaymentType, ['others', 'mutation_cost'], true)) {
             setError("Invalid payment type selected.");
             $redirectFail = !empty($_POST['from_unverified_modal'])
                 ? (!empty($_POST['redirect_to']) ? "{$GLOBALS['base_url']}/" . ltrim($_POST['redirect_to'], '/') : "{$GLOBALS['base_url']}/clients-cash-in-history-view/{$bookingId}")
@@ -4651,7 +4650,7 @@ public function addPayment()
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $data = $_POST;
 
-        if (($data['payment_type'] ?? '') === 'others') {
+        if (in_array($data['payment_type'] ?? '', ['others', 'mutation_cost'], true)) {
             echo json_encode(['success' => false, 'message' => 'Invalid payment type selected.']);
             return;
         }

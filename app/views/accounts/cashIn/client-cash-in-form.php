@@ -163,9 +163,6 @@ if (!empty($outstandingDues)) {
                                     <option value="registration">
                                         Registration (Remaining: TK.<?= number_format($formRemainingRegistration, 2) ?>)
                                     </option>
-                                    <option value="mutation_cost">
-                                        Mutation Cost
-                                    </option>
                                 <?php endif; ?>
 
                                 <!-- Development Charge -->
@@ -622,19 +619,6 @@ if (!empty($outstandingDues)) {
                     regOption.disabled = true;
                     regOption.style.color = '#6c757d';
                     regOption.textContent = 'Registration (Completed ✓)';
-                }
-            }
-
-            const mutOption = paymentType ? paymentType.querySelector('option[value="mutation_cost"]') : null;
-            if (mutOption) {
-                if (remainingLandShareTotal > 0) {
-                    mutOption.disabled = false;
-                    mutOption.style.color = '';
-                    mutOption.textContent = 'Mutation Cost';
-                } else {
-                    mutOption.disabled = true;
-                    mutOption.style.color = '#6c757d';
-                    mutOption.textContent = 'Mutation Cost (Completed ✓)';
                 }
             }
 
