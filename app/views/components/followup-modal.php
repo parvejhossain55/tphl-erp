@@ -272,6 +272,7 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
                     <input type="hidden" name="is_ajax" value="1">
                     <input type="hidden" name="assigned_with" value="<?= $fuCurrentUserId ?: 1 ?>">
                     <input type="hidden" name="created_by" value="<?= $fuCurrentUserId ?: 1 ?>">
+                    <input type="hidden" name="talk_time_seconds" id="fuUnifiedDurationSeconds" value="">
 
                     <!-- Card 1: Activity details -->
                     <div class="fu-section-card">
@@ -420,7 +421,7 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
                         </div>
                         <input type="hidden" name="call_outcome" id="fuCallOutcomeInput" value="">
                         <div class="mb-3">
-                            <label class="form__input-title d-block mb-2">Call Outcome</label>
+                            <label class="form__input-title d-block mb-2">Call Outcome <span class="text-danger">*</span></label>
                             <div class="d-flex flex-wrap gap-2" id="fuCallOutcomePills">
                                 <button type="button" class="fu-pill-btn" data-val="Connected">Connected</button>
                                 <button type="button" class="fu-pill-btn" data-val="No Response">No Response</button>
@@ -431,7 +432,7 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
                         <div id="fuTalkTimeWrap" class="fu-talk-box" style="display: none;">
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                                 <div>
-                                    <div class="small fw-semibold text-dark mb-1">Talk Time</div>
+                                    <div class="small fw-semibold text-dark mb-1">Talk Time <span class="text-danger">*</span></div>
                                     <div class="d-flex align-items-center gap-2">
                                         <input type="number" name="talk_time_min" id="fuTalkMin" class="form-control fu-talk-input" min="0" max="999" placeholder="00">
                                         <span class="fw-bold" style="color: #0b6e41; font-size: 1rem;">min</span>
@@ -439,9 +440,9 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
                                         <span class="fw-bold" style="color: #0b6e41; font-size: 1rem;">sec</span>
                                     </div>
                                 </div>
-                                <span class="badge bg-white text-secondary border px-3 py-2" style="border-radius: 8px; font-weight: 500;">Manual entry</span>
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2" style="border-radius: 8px; font-weight: 600;">Required</span>
                             </div>
-                            <div class="text-muted mt-2" style="font-size: 11px;">Talk Time is available for Connected calls.</div>
+                            <div class="text-muted mt-2" style="font-size: 11px;">Talk Time is mandatory when Call Outcome is Connected.</div>
                         </div>
                         <div id="fuNoTalkTimeHint" class="text-muted small" style="display: none;">
                             This attempt contributes no talk time.
@@ -496,14 +497,25 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
                                 <input type="datetime-local" name="scheduled_visit_at" id="fuScheduledVisitAt" class="form-control">
                             </div>
                             <div>
-                                <label class="form__input-title">Scheduled Visit</label>
-                                <input type="datetime-local" name="scheduled_visit_at" id="fuScheduledVisitAt" class="form-control">
-                            </div>
-                            <div class="col-md-6">
                                 <label class="form__input-title">Actual Visit</label>
                                 <input type="datetime-local" name="actual_visit_at" id="fuActualVisitAt" class="form-control">
                                 <div class="text-muted mt-1" id="fuActualVisitHint" style="font-size: 11px;">Recorded when the visit is conducted.</div>
                             </div>
+                        </div>
+                        <div id="fuVisitDurationWrap" class="fu-talk-box mt-2 mb-2">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div>
+                                    <div class="small fw-semibold text-dark mb-1">Visit Time Spent <span class="text-danger" id="fuVisitDurReqStar" style="display:none;">*</span></div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <input type="number" id="fuVisitDurMin" class="form-control fu-talk-input" min="0" max="999" placeholder="00">
+                                        <span class="fw-bold" style="color: #0b6e41; font-size: 1rem;">min</span>
+                                        <input type="number" id="fuVisitDurSec" class="form-control fu-talk-input" min="0" max="59" placeholder="00">
+                                        <span class="fw-bold" style="color: #0b6e41; font-size: 1rem;">sec</span>
+                                    </div>
+                                </div>
+                                <span class="badge bg-white text-secondary border px-3 py-2" id="fuVisitDurBadge" style="border-radius: 8px; font-weight: 500;">Optional</span>
+                            </div>
+                            <div class="text-muted mt-2" id="fuVisitDurHint" style="font-size: 11px;">Optional for Scheduled/Cancelled visits. Required when Conducted.</div>
                         </div>
                         <div class="text-muted" style="font-size: 11px;">
                             The same Visit ID appears for both agents. A self visit uses the same agent in both roles.
@@ -563,6 +575,44 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
                                 <button type="button" class="fu-pill-btn" data-val="Not Interested">Not Interested</button>
                                 <button type="button" class="fu-pill-btn" data-val="Not Applicable">Not Applicable</button>
                             </div>
+                        </div>
+                        <div id="fuPresDurationWrap" class="fu-talk-box mt-3">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div>
+                                    <div class="small fw-semibold text-dark mb-1">Presentation Time Spent <span class="text-danger" id="fuPresDurReqStar" style="display:none;">*</span></div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <input type="number" id="fuPresDurMin" class="form-control fu-talk-input" min="0" max="999" placeholder="00">
+                                        <span class="fw-bold" style="color: #0b6e41; font-size: 1rem;">min</span>
+                                        <input type="number" id="fuPresDurSec" class="form-control fu-talk-input" min="0" max="59" placeholder="00">
+                                        <span class="fw-bold" style="color: #0b6e41; font-size: 1rem;">sec</span>
+                                    </div>
+                                </div>
+                                <span class="badge bg-white text-secondary border px-3 py-2" id="fuPresDurBadge" style="border-radius: 8px; font-weight: 500;">Optional</span>
+                            </div>
+                            <div class="text-muted mt-2" id="fuPresDurHint" style="font-size: 11px;">Optional for Scheduled/Declined presentations. Required when Conducted.</div>
+                        </div>
+                    </div>
+
+                    <!-- Card 2D: Activity Time Spent (Other Follow-Up Types) -->
+                    <div class="fu-section-card" id="fuOtherDurationCard" style="display: none;">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fu-section-title">Activity Time Spent</span>
+                            <span class="fu-pill-badge" id="fuOtherTypeLabelBadge">Activity</span>
+                        </div>
+                        <div class="fu-talk-box">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div>
+                                    <div class="small fw-semibold text-dark mb-1">Time Spent <span class="text-danger" id="fuOtherDurReqStar">*</span></div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <input type="number" id="fuOtherDurMin" class="form-control fu-talk-input" min="0" max="999" placeholder="00">
+                                        <span class="fw-bold" style="color: #0b6e41; font-size: 1rem;">min</span>
+                                        <input type="number" id="fuOtherDurSec" class="form-control fu-talk-input" min="0" max="59" placeholder="00">
+                                        <span class="fw-bold" style="color: #0b6e41; font-size: 1rem;">sec</span>
+                                    </div>
+                                </div>
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2" id="fuOtherDurBadge" style="border-radius: 8px; font-weight: 600;">Required</span>
+                            </div>
+                            <div class="text-muted mt-2" id="fuOtherDurHint" style="font-size: 11px;">Enter how much time was spent on this follow-up activity.</div>
                         </div>
                     </div>
 
@@ -721,11 +771,32 @@ document.addEventListener('DOMContentLoaded', function () {
                 const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
                 $('#fuActualVisitAt').val(localIso);
             }
+            $('#fuVisitDurReqStar').show();
+            $('#fuVisitDurBadge').removeClass('bg-white text-secondary border').addClass('bg-danger-subtle text-danger border border-danger-subtle').text('Required');
+            $('#fuVisitDurHint').text('Time Spent is mandatory when Site Visit is Conducted.');
         } else {
             $('#fuActualVisitAt').val('');
             $('#fuActualVisitHint').text('Recorded when the visit is conducted.');
+            $('#fuVisitDurReqStar').hide();
+            $('#fuVisitDurBadge').removeClass('bg-danger-subtle text-danger border-danger-subtle').addClass('bg-white text-secondary border').text('Optional');
+            $('#fuVisitDurHint').text('Optional for Scheduled/Cancelled visits. Required when Conducted.');
         }
     }
+
+    function syncPresStatusUI(pStatus) {
+        $('#fuPresStatusBadge').text(pStatus || 'Pending');
+        if (pStatus === 'Conducted') {
+            $('#fuPresDurReqStar').show();
+            $('#fuPresDurBadge').removeClass('bg-white text-secondary border').addClass('bg-danger-subtle text-danger border border-danger-subtle').text('Required');
+            $('#fuPresDurHint').text('Time Spent is mandatory when Online Presentation is Conducted.');
+        } else {
+            $('#fuPresDurReqStar').hide();
+            $('#fuPresDurBadge').removeClass('bg-danger-subtle text-danger border-danger-subtle').addClass('bg-white text-secondary border').text('Optional');
+            $('#fuPresDurHint').text('Optional for Scheduled/Declined presentations. Required when Conducted.');
+        }
+    }
+
+    const NON_CONTACT_TYPES = ['number off', 'wrong number', 'invalid number'];
 
     function syncActivitySections() {
         const rawType = String($('#fuFollowUpTypeSelect').val() || '').trim();
@@ -735,10 +806,26 @@ document.addEventListener('DOMContentLoaded', function () {
         const isCall = ['call', 'inbound call', 'phone call', 'wa call', 'imo call', 'messenger call'].includes(lower);
         const isVisit = ['site visit', 'visit', 'face to face'].includes(lower);
         const isPres = lower === 'online presentation';
+        const isOther = rawType !== '' && !isCall && !isVisit && !isPres;
 
         $('#fuCallDetailsCard').toggle(isCall);
         $('#fuSiteVisitCard').toggle(isVisit);
         $('#fuOnlinePresCard').toggle(isPres);
+        $('#fuOtherDurationCard').toggle(isOther);
+
+        if (isOther) {
+            $('#fuOtherTypeLabelBadge').text(rawType);
+            const isNonContact = NON_CONTACT_TYPES.includes(lower);
+            if (isNonContact) {
+                $('#fuOtherDurReqStar').hide();
+                $('#fuOtherDurBadge').removeClass('bg-danger-subtle text-danger border-danger-subtle').addClass('bg-white text-secondary border').text('Optional');
+                $('#fuOtherDurHint').text('Time Spent is optional for non-contact attempts.');
+            } else {
+                $('#fuOtherDurReqStar').show();
+                $('#fuOtherDurBadge').removeClass('bg-white text-secondary border').addClass('bg-danger-subtle text-danger border border-danger-subtle').text('Required');
+                $('#fuOtherDurHint').text(`Time Spent is mandatory for ${rawType}.`);
+            }
+        }
 
         if (isVisit && !$('#fuScheduledVisitAt').val()) {
             const d = $('#createFollowUpForm input[name="follow_up_date"]').val();
@@ -752,9 +839,7 @@ document.addEventListener('DOMContentLoaded', function () {
     bindPillGroup('#fuVisitStatusPills', '#fuVisitStatusInput', syncVisitStatusUI);
     bindPillGroup('#fuPresOfferedPills', '#fuPresOfferedInput');
     bindPillGroup('#fuPresOfferRespPills', '#fuPresOfferRespInput');
-    bindPillGroup('#fuPresStatusPills', '#fuPresStatusInput', function (v) {
-        $('#fuPresStatusBadge').text(v || 'Pending');
-    });
+    bindPillGroup('#fuPresStatusPills', '#fuPresStatusInput', syncPresStatusUI);
     bindPillGroup('#fuPresPlatformPills', '#fuPresPlatformInput');
     bindPillGroup('#fuPresFeedbackPills', '#fuPresFeedbackInput');
 
@@ -864,15 +949,17 @@ document.addEventListener('DOMContentLoaded', function () {
         syncCallOutcomeUI('');
         setPillValue('#fuVisitTypePills', '#fuVisitTypeInput', 'Self Visit');
         setPillValue('#fuVisitStatusPills', '#fuVisitStatusInput', 'Scheduled');
+        syncVisitStatusUI('Scheduled');
         $('#fuVisitCodeBadge').text('Visit ID Auto');
         $('#fuActualVisitAt').val('');
         $('#fuScheduledVisitAt').val('');
         setPillValue('#fuPresOfferedPills', '#fuPresOfferedInput', '');
         setPillValue('#fuPresOfferRespPills', '#fuPresOfferRespInput', '');
         setPillValue('#fuPresStatusPills', '#fuPresStatusInput', '');
-        $('#fuPresStatusBadge').text('Pending');
+        syncPresStatusUI('');
         setPillValue('#fuPresPlatformPills', '#fuPresPlatformInput', '');
         setPillValue('#fuPresFeedbackPills', '#fuPresFeedbackInput', '');
+        $('#fuTalkMin, #fuTalkSec, #fuVisitDurMin, #fuVisitDurSec, #fuPresDurMin, #fuPresDurSec, #fuOtherDurMin, #fuOtherDurSec, #fuUnifiedDurationSeconds').val('');
 
         syncActivitySections();
         syncNoResponseNextDateRequirement();
@@ -915,13 +1002,21 @@ document.addEventListener('DOMContentLoaded', function () {
     function formatTypeDetails(item) {
         let main = escapeHtml(item.follow_up_type || '—');
         let extra = [];
+        const secs = (item.talk_time_seconds !== null && item.talk_time_seconds !== undefined && Number(item.talk_time_seconds) > 0)
+            ? Number(item.talk_time_seconds) : 0;
+        const fmtDur = (s) => {
+            const h = Math.floor(s / 3600);
+            const m = Math.floor((s % 3600) / 60);
+            const rem = s % 60;
+            if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+            return `${String(m).padStart(2, '0')}m ${String(rem).padStart(2, '0')}s`;
+        };
+        let durationShown = false;
         if (item.call_outcome) {
             let tt = '';
-            if (item.call_outcome === 'Connected' && item.talk_time_seconds !== null && item.talk_time_seconds !== undefined) {
-                const secs = Number(item.talk_time_seconds) || 0;
-                const m = Math.floor(secs / 60);
-                const s = secs % 60;
-                tt = ` · ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+            if (item.call_outcome === 'Connected' && secs > 0) {
+                tt = ` · ${fmtDur(secs)}`;
+                durationShown = true;
             }
             extra.push(`<span class="badge bg-light text-dark border" style="font-size:10px;">${escapeHtml(item.call_outcome)}${tt}</span>`);
         }
@@ -934,6 +1029,9 @@ document.addEventListener('DOMContentLoaded', function () {
         if (item.presentation_status || item.presentation_platform) {
             const ps = [item.presentation_status, item.presentation_platform, item.presentation_feedback].filter(Boolean).join(' · ');
             extra.push(`<span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size:10px;">${escapeHtml(ps)}</span>`);
+        }
+        if (!durationShown && secs > 0) {
+            extra.push(`<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:10px;"><i class="fa-regular fa-clock me-1"></i>${fmtDur(secs)}</span>`);
         }
         return main + (extra.length ? `<div class="mt-1 d-flex flex-wrap gap-1">${extra.join('')}</div>` : '');
     }
@@ -1025,14 +1123,41 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 
-    $(document).on('click', '.create-followup-btn', function () {
-        let leadId = $(this).attr('data-lead-id');
-        if (leadId) $('#createFollowUpLeadId').val(leadId);
+    function redirectToFollowUpPage(leadId, editId) {
+        if (!leadId) return false;
+        const returnUrl = encodeURIComponent(window.location.pathname + window.location.search + window.location.hash);
+        const editQuery = editId ? `&edit_id=${encodeURIComponent(editId)}` : '';
+        window.location.href = `${baseUrl}/follow-up-leads/${encodeURIComponent(leadId)}?return_url=${returnUrl}${editQuery}`;
+        return true;
+    }
+
+    $(document).on('click', '.history-modal-edit-btn', function (e) {
+        const fuid = $(this).data('fuid');
+        const leadId = $(this).data('lead-id');
+        if (leadId) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            redirectToFollowUpPage(leadId, fuid);
+        }
+    });
+
+    $(document).on('click', '.create-followup-btn, [data-bs-target="#createFollowUpModal"]', function (e) {
+        let leadId = $(this).attr('data-lead-id') || $(this).data('lead-id');
+        if (leadId) {
+            e.preventDefault();
+            e.stopPropagation();
+            redirectToFollowUpPage(leadId);
+        }
     });
 
     $('#createFollowUpModal').on('show.bs.modal', function (event) {
-        let button = $(event.relatedTarget);
+        let button = event.relatedTarget ? $(event.relatedTarget) : $();
         let leadId = button.attr('data-lead-id') || $('#createFollowUpLeadId').val();
+        if (leadId) {
+            event.preventDefault();
+            redirectToFollowUpPage(leadId);
+            return;
+        }
         $('#createFollowUpLeadId').val(leadId);
         resetFormToCreateMode();
         renderLeadBanner(null, leadId);
@@ -1135,19 +1260,27 @@ document.addEventListener('DOMContentLoaded', function () {
             $('#createModalInterestedLocationName').val(item.interested_location_name);
         }
 
+        // Clear all duration inputs first
+        $('#fuTalkMin, #fuTalkSec, #fuVisitDurMin, #fuVisitDurSec, #fuPresDurMin, #fuPresDurSec, #fuOtherDurMin, #fuOtherDurSec, #fuUnifiedDurationSeconds').val('');
+
+        const editSecs = (item.talk_time_seconds !== null && item.talk_time_seconds !== undefined && Number(item.talk_time_seconds) > 0)
+            ? Number(item.talk_time_seconds) : 0;
+        const editMin = editSecs > 0 ? Math.floor(editSecs / 60) : '';
+        const editSec = editSecs > 0 ? (editSecs % 60) : '';
+
         // Populate Call details
         setPillValue('#fuCallOutcomePills', '#fuCallOutcomeInput', item.call_outcome || '');
         syncCallOutcomeUI(item.call_outcome || '');
-        if (item.call_outcome === 'Connected' && item.talk_time_seconds !== null && item.talk_time_seconds !== undefined) {
-            const secs = Number(item.talk_time_seconds) || 0;
-            $('#fuTalkMin').val(Math.floor(secs / 60));
-            $('#fuTalkSec').val(secs % 60);
+        if (item.call_outcome === 'Connected' && editSecs > 0) {
+            $('#fuTalkMin').val(editMin);
+            $('#fuTalkSec').val(editSec);
         }
 
         // Populate Site Visit details
         $('#fuVisitCodeBadge').text(item.visit_code ? ('Visit ID ' + item.visit_code) : 'Visit ID Auto');
         setPillValue('#fuVisitTypePills', '#fuVisitTypeInput', item.visit_type || 'Self Visit');
         setPillValue('#fuVisitStatusPills', '#fuVisitStatusInput', item.visit_status || 'Scheduled');
+        syncVisitStatusUI(item.visit_status || 'Scheduled');
         $('#fuVisitOwnerSelect').val(item.visit_owner_id || '');
         $('#fuVisitConductedBySelect').val(item.visit_conducted_by_id || '');
         $('#fuScheduledVisitAt').val(item.scheduled_visit_at ? item.scheduled_visit_at.replace(' ', 'T').slice(0, 16) : '');
@@ -1157,9 +1290,24 @@ document.addEventListener('DOMContentLoaded', function () {
         setPillValue('#fuPresOfferedPills', '#fuPresOfferedInput', item.presentation_offered || '');
         setPillValue('#fuPresOfferRespPills', '#fuPresOfferRespInput', item.presentation_offer_response || '');
         setPillValue('#fuPresStatusPills', '#fuPresStatusInput', item.presentation_status || '');
-        $('#fuPresStatusBadge').text(item.presentation_status || 'Pending');
+        syncPresStatusUI(item.presentation_status || '');
         setPillValue('#fuPresPlatformPills', '#fuPresPlatformInput', item.presentation_platform || '');
         setPillValue('#fuPresFeedbackPills', '#fuPresFeedbackInput', item.presentation_feedback || '');
+
+        // Populate duration into the matching non-call card if present
+        const editTypeLower = String(item.follow_up_type || '').trim().toLowerCase();
+        if (editSecs > 0) {
+            if (['site visit', 'visit', 'face to face'].includes(editTypeLower)) {
+                $('#fuVisitDurMin').val(editMin);
+                $('#fuVisitDurSec').val(editSec);
+            } else if (editTypeLower === 'online presentation') {
+                $('#fuPresDurMin').val(editMin);
+                $('#fuPresDurSec').val(editSec);
+            } else if (!['call', 'inbound call', 'phone call', 'wa call', 'imo call', 'messenger call'].includes(editTypeLower)) {
+                $('#fuOtherDurMin').val(editMin);
+                $('#fuOtherDurSec').val(editSec);
+            }
+        }
 
         syncActivitySections();
         syncNoResponseNextDateRequirement();
@@ -1192,6 +1340,66 @@ document.addEventListener('DOMContentLoaded', function () {
                 return false;
             }
         }
+
+        // Validate & sync unified activity duration (talk_time_seconds)
+        const rawType = String($('#fuFollowUpTypeSelect').val() || '').trim();
+        const typeLower = rawType.toLowerCase();
+        const isCallType = ['call', 'inbound call', 'phone call', 'wa call', 'imo call', 'messenger call'].includes(typeLower);
+        const isVisitType = ['site visit', 'visit', 'face to face'].includes(typeLower);
+        const isPresType = typeLower === 'online presentation';
+        const isNonContact = NON_CONTACT_TYPES.includes(typeLower);
+
+        const readMinSec = (minSel, secSel) => {
+            const m = Math.max(0, parseInt($(minSel).val(), 10) || 0);
+            const s = Math.max(0, Math.min(59, parseInt($(secSel).val(), 10) || 0));
+            return (m * 60) + s;
+        };
+
+        let totalDurationSecs = 0;
+        let durationError = '';
+        let focusSelector = '';
+
+        if (isCallType) {
+            const outcome = String($('#fuCallOutcomeInput').val() || '').trim();
+            if (!outcome) {
+                durationError = 'Please select a Call Outcome (Connected, No Response, Busy, or Wrong Number).';
+            } else if (outcome === 'Connected') {
+                totalDurationSecs = readMinSec('#fuTalkMin', '#fuTalkSec');
+                if (totalDurationSecs <= 0) {
+                    durationError = 'Talk Time (duration) is required when Call Outcome is Connected.';
+                    focusSelector = '#fuTalkMin';
+                }
+            }
+        } else if (isVisitType) {
+            const vStatus = String($('#fuVisitStatusInput').val() || '').trim();
+            totalDurationSecs = readMinSec('#fuVisitDurMin', '#fuVisitDurSec');
+            if (vStatus === 'Conducted' && totalDurationSecs <= 0) {
+                durationError = 'Visit Time Spent (duration) is required when Site Visit is Conducted.';
+                focusSelector = '#fuVisitDurMin';
+            }
+        } else if (isPresType) {
+            const pStatus = String($('#fuPresStatusInput').val() || '').trim();
+            totalDurationSecs = readMinSec('#fuPresDurMin', '#fuPresDurSec');
+            if (pStatus === 'Conducted' && totalDurationSecs <= 0) {
+                durationError = 'Presentation Time Spent (duration) is required when Online Presentation is Conducted.';
+                focusSelector = '#fuPresDurMin';
+            }
+        } else if (rawType !== '') {
+            totalDurationSecs = readMinSec('#fuOtherDurMin', '#fuOtherDurSec');
+            if (!isNonContact && totalDurationSecs <= 0) {
+                durationError = `Time Spent (duration) is required for ${rawType}.`;
+                focusSelector = '#fuOtherDurMin';
+            }
+        }
+
+        if (durationError) {
+            if (typeof Swal !== 'undefined') Swal.fire({ icon: 'warning', title: 'Time Duration Required', text: durationError });
+            else alert(durationError);
+            if (focusSelector) $(focusSelector).focus();
+            return false;
+        }
+
+        $('#fuUnifiedDurationSeconds').val(totalDurationSecs > 0 ? totalDurationSecs : '');
 
         submitBtn.prop('disabled', true).html(isEditMode ? 'Updating...' : 'Saving...');
 

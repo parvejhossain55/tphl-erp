@@ -1380,7 +1380,12 @@ class TrackerCalculationService
                     'total_not_contacted' => 0,
                     'connected_calls' => 0,
                     'talk_time_seconds' => 0,
+                    'total_time_spent_seconds' => 0,
                     'online_pres_conducted' => 0,
+                    'self_visits_count' => 0,
+                    'collab_visits_count' => 0,
+                    'self_visits_conducted' => 0,
+                    'collab_visits_conducted' => 0,
                     'interested' => 0,
                     'not_interested' => 0,
                     'will_visit' => 0,
@@ -1390,8 +1395,11 @@ class TrackerCalculationService
                     'volume_unassigned' => 0,
                     'total_volume_achieved' => 0,
                     'performance_score' => 0,
+                    'card_breakdown' => [],
+                    'type_breakdown' => [],
                     'daily_follow_ups' => [],
                     'daily_visits' => [],
+                    'daily_presentations' => [],
                     'sold_units_details' => []
                 ];
             }
@@ -1432,19 +1440,29 @@ class TrackerCalculationService
             SELECT fu.id, fu.lead_id, fu.created_by, fu.follow_up_type, fu.lead_status, fu.next_action, fu.next_follow_up_date,
                    fu.discussion_note, fu.created_at,
                    fu.call_outcome, fu.talk_time_seconds, fu.visit_code, fu.visit_type, fu.visit_status,
-                   fu.presentation_offered, fu.presentation_offer_response, fu.presentation_status, fu.presentation_platform,
+                   fu.scheduled_visit_at, fu.actual_visit_at,
+                   fu.presentation_offered, fu.presentation_offer_response, fu.presentation_status, fu.presentation_platform, fu.presentation_feedback,
                    COALESCE(NULLIF(l.full_name, ''), NULLIF(l.lead_name, ''), 'N/A') as lead_name,
                    COALESCE(NULLIF(l.phone, ''), NULLIF(l.phone_number, '')) as lead_phone,
-                   p.name as project_name
+                   p.name as project_name,
+                   u_vo.full_name as visit_owner_name,
+                   u_vc.full_name as visit_conducted_by_name
             FROM lead_follow_ups fu
             LEFT JOIN leads l ON fu.lead_id = l.id
             LEFT JOIN projects p ON fu.project_id = p.id
+            LEFT JOIN users u_vo ON fu.visit_owner_id = u_vo.id
+            LEFT JOIN users u_vc ON fu.visit_conducted_by_id = u_vc.id
             WHERE fu.deleted_at IS NULL AND fu.created_at BETWEEN '$start' AND '$end' AND fu.created_by IN ($userIds)
             ORDER BY fu.created_at ASC
         ";
         $fuRes = $this->db->query($fuQ);
         
         $leadLatestState = [];
+        $callTypesLower = ['call', 'inbound call', 'phone call', 'wa call', 'imo call', 'messenger call'];
+        $visitTypesLower = ['site visit', 'visit', 'face to face'];
+        $empCardBuckets = [];
+        $empTypeBuckets = [];
+
         if ($fuRes) {
             while ($row = $fuRes->fetch_assoc()) {
                 $uid = (int)$row['created_by'];
@@ -1465,12 +1483,20 @@ class TrackerCalculationService
                 }
                 
                 $invalidTypes = ['Number Off', 'Wrong Number', 'Invalid Number'];
+                $rawType = trim((string)($row['follow_up_type'] ?? ''));
+                $typeLabel = $rawType !== '' ? $rawType : 'Unspecified';
+                $typeLower = strtolower($rawType);
+                $rowSecs = ($row['talk_time_seconds'] !== null && (int)$row['talk_time_seconds'] > 0) ? (int)$row['talk_time_seconds'] : 0;
+
+                // Always add to total time spent across all follow-up types
+                $employees[$uid]['total_time_spent_seconds'] += $rowSecs;
+
                 $callOutcome = trim((string)($row['call_outcome'] ?? ''));
                 if ($callOutcome !== '') {
                     $isContacted = ($callOutcome === 'Connected');
                     if ($isContacted) {
                         $employees[$uid]['connected_calls']++;
-                        $employees[$uid]['talk_time_seconds'] += (int)($row['talk_time_seconds'] ?? 0);
+                        $employees[$uid]['talk_time_seconds'] += $rowSecs;
                     }
                 } else {
                     $isContacted = !in_array($row['follow_up_type'], $invalidTypes);
@@ -1499,22 +1525,128 @@ class TrackerCalculationService
                     }
                 }
 
-                // Activity breakdown detail for modal drilldown
+                // Categorize into Follow-Up Card Type
+                $isCallRow = in_array($typeLower, $callTypesLower, true) || $callOutcome !== '';
+                $isVisitRow = in_array($typeLower, $visitTypesLower, true) || $visitStatusLower !== '';
+                $isPresRow = ($typeLower === 'online presentation') || !empty($row['presentation_status']) || !empty($row['presentation_offered']);
+
+                if ($isCallRow) {
+                    $cardKey = 'call';
+                    $cardTitle = 'Calls';
+                } elseif ($isVisitRow) {
+                    $cardKey = 'site_visit';
+                    $cardTitle = 'Site Visits';
+                } elseif ($isPresRow) {
+                    $cardKey = 'online_presentation';
+                    $cardTitle = 'Online Presentations';
+                } else {
+                    $cardKey = 'other';
+                    $cardTitle = 'Messages & Other';
+                }
+
+                if (!isset($empCardBuckets[$uid][$cardKey])) {
+                    $empCardBuckets[$uid][$cardKey] = [
+                        'key' => $cardKey,
+                        'title' => $cardTitle,
+                        'count' => 0,
+                        'time_spent_seconds' => 0,
+                        'connected' => 0,
+                        'not_connected' => 0,
+                        'conducted' => 0,
+                        'scheduled' => 0,
+                        'cancelled' => 0,
+                        'self_visits' => 0,
+                        'collab_visits' => 0,
+                        'offered' => 0,
+                        'declined' => 0,
+                    ];
+                }
+                $empCardBuckets[$uid][$cardKey]['count']++;
+                $empCardBuckets[$uid][$cardKey]['time_spent_seconds'] += $rowSecs;
+
+                if ($cardKey === 'call') {
+                    if ($callOutcome === 'Connected' || ($callOutcome === '' && $isContacted)) {
+                        $empCardBuckets[$uid][$cardKey]['connected']++;
+                    } else {
+                        $empCardBuckets[$uid][$cardKey]['not_connected']++;
+                    }
+                } elseif ($cardKey === 'site_visit') {
+                    $vTypeNorm = trim((string)($row['visit_type'] ?? ''));
+                    $isCollab = (strcasecmp($vTypeNorm, 'Collaboration Visit') === 0);
+                    if ($isCollab) {
+                        $empCardBuckets[$uid][$cardKey]['collab_visits']++;
+                        $employees[$uid]['collab_visits_count']++;
+                        if ($isVisited || $visitStatusLower === 'conducted') {
+                            $employees[$uid]['collab_visits_conducted']++;
+                        }
+                    } else {
+                        $empCardBuckets[$uid][$cardKey]['self_visits']++;
+                        $employees[$uid]['self_visits_count']++;
+                        if ($isVisited || $visitStatusLower === 'conducted') {
+                            $employees[$uid]['self_visits_conducted']++;
+                        }
+                    }
+                    if ($isVisited || $visitStatusLower === 'conducted') {
+                        $empCardBuckets[$uid][$cardKey]['conducted']++;
+                    } elseif (in_array($visitStatusLower, ['cancelled', 'no-show'], true)) {
+                        $empCardBuckets[$uid][$cardKey]['cancelled']++;
+                    } else {
+                        $empCardBuckets[$uid][$cardKey]['scheduled']++;
+                    }
+                } elseif ($cardKey === 'online_presentation') {
+                    if (($row['presentation_offered'] ?? '') === 'Yes') {
+                        $empCardBuckets[$uid][$cardKey]['offered']++;
+                    }
+                    $pStat = trim((string)($row['presentation_status'] ?? ''));
+                    if ($pStat === 'Conducted') {
+                        $empCardBuckets[$uid][$cardKey]['conducted']++;
+                    } elseif ($pStat === 'Scheduled') {
+                        $empCardBuckets[$uid][$cardKey]['scheduled']++;
+                    } elseif ($pStat === 'Declined') {
+                        $empCardBuckets[$uid][$cardKey]['declined']++;
+                    }
+                }
+
+                // Per exact follow_up_type breakdown
+                if (!isset($empTypeBuckets[$uid][$typeLabel])) {
+                    $empTypeBuckets[$uid][$typeLabel] = [
+                        'type' => $typeLabel,
+                        'category' => $cardKey,
+                        'count' => 0,
+                        'contacted_count' => 0,
+                        'time_spent_seconds' => 0,
+                    ];
+                }
+                $empTypeBuckets[$uid][$typeLabel]['count']++;
+                if ($isContacted) {
+                    $empTypeBuckets[$uid][$typeLabel]['contacted_count']++;
+                }
+                $empTypeBuckets[$uid][$typeLabel]['time_spent_seconds'] += $rowSecs;
+
+                // Activity breakdown detail for modal & dedicated page drilldown
                 $employees[$uid]['daily_follow_ups'][] = [
                     'id' => (int)$row['id'],
                     'lead_id' => (int)$row['lead_id'],
                     'lead_name' => $row['lead_name'],
                     'lead_phone' => $row['lead_phone'] ?: '-',
                     'project_name' => $row['project_name'] ?: '-',
-                    'follow_up_type' => $row['follow_up_type'],
+                    'follow_up_type' => $typeLabel,
+                    'card_category' => $cardKey,
                     'call_outcome' => $row['call_outcome'] ?: null,
-                    'talk_time_seconds' => $row['talk_time_seconds'] !== null ? (int)$row['talk_time_seconds'] : null,
+                    'talk_time_seconds' => $rowSecs > 0 ? $rowSecs : null,
+                    'time_spent_seconds' => $rowSecs,
                     'visit_code' => $row['visit_code'] ?: null,
                     'visit_type' => $row['visit_type'] ?: null,
                     'visit_status' => $row['visit_status'] ?: null,
+                    'visit_owner_name' => $row['visit_owner_name'] ?: null,
+                    'visit_conducted_by_name' => $row['visit_conducted_by_name'] ?: null,
+                    'scheduled_visit_at' => $row['scheduled_visit_at'] ?: null,
+                    'actual_visit_at' => $row['actual_visit_at'] ?: null,
                     'presentation_offered' => $row['presentation_offered'] ?: null,
+                    'presentation_offer_response' => $row['presentation_offer_response'] ?: null,
                     'presentation_status' => $row['presentation_status'] ?: null,
                     'presentation_platform' => $row['presentation_platform'] ?: null,
+                    'presentation_feedback' => $row['presentation_feedback'] ?: null,
                     'lead_status' => $row['lead_status'] ?: 'Pending',
                     'next_action' => $row['next_action'] ?: '-',
                     'next_follow_up_date' => $row['next_follow_up_date'] ?: '-',
@@ -1523,9 +1655,9 @@ class TrackerCalculationService
                     'created_time' => date('h:i A', strtotime($row['created_at']))
                 ];
 
-                $isSiteVisitEntry = $isVisited || $isWillVisit || strtolower(trim($row['follow_up_type'] ?? '')) === 'site visit' || $visitStatusLower !== '';
+                $isSiteVisitEntry = $isVisited || $isWillVisit || $isVisitRow;
                 if ($isSiteVisitEntry) {
-                    $vLabel = $row['visit_status'] ?: ($isVisited ? 'Visited (Completed)' : 'Will Visit (Scheduled)');
+                    $vLabel = $row['visit_status'] ?: ($isVisited ? 'Conducted' : 'Scheduled');
                     $vBadge = 'bg-info';
                     if ($isVisited || $visitStatusLower === 'conducted') {
                         $vBadge = 'bg-success';
@@ -1539,15 +1671,59 @@ class TrackerCalculationService
                         'lead_phone' => $row['lead_phone'] ?: '-',
                         'project_name' => $row['project_name'] ?: 'Site Visit',
                         'visit_code' => $row['visit_code'] ?: null,
-                        'visit_type' => $row['visit_type'] ?: null,
+                        'visit_type' => $row['visit_type'] ?: 'Self Visit',
                         'visit_status' => $vLabel,
                         'visit_badge' => $vBadge,
+                        'visit_owner_name' => $row['visit_owner_name'] ?: null,
+                        'visit_conducted_by_name' => $row['visit_conducted_by_name'] ?: null,
+                        'scheduled_visit_at' => $row['scheduled_visit_at'] ?: null,
+                        'actual_visit_at' => $row['actual_visit_at'] ?: null,
+                        'time_spent_seconds' => $rowSecs,
                         'next_follow_up_date' => $row['next_follow_up_date'] ?: '-',
-                        'notes' => $row['discussion_note'] ?: '-'
+                        'notes' => $row['discussion_note'] ?: '-',
+                        'created_time' => date('h:i A', strtotime($row['created_at']))
+                    ];
+                }
+
+                if ($isPresRow) {
+                    $employees[$uid]['daily_presentations'][] = [
+                        'lead_name' => $row['lead_name'],
+                        'lead_phone' => $row['lead_phone'] ?: '-',
+                        'project_name' => $row['project_name'] ?: '-',
+                        'presentation_offered' => $row['presentation_offered'] ?: null,
+                        'presentation_offer_response' => $row['presentation_offer_response'] ?: null,
+                        'presentation_status' => $row['presentation_status'] ?: 'Pending',
+                        'presentation_platform' => $row['presentation_platform'] ?: '-',
+                        'presentation_feedback' => $row['presentation_feedback'] ?: '-',
+                        'time_spent_seconds' => $rowSecs,
+                        'notes' => $row['discussion_note'] ?: '-',
+                        'created_time' => date('h:i A', strtotime($row['created_at']))
                     ];
                 }
             }
         }
+
+        // Attach sorted card_breakdown & type_breakdown to each employee
+        $cardOrder = ['call', 'site_visit', 'online_presentation', 'other'];
+        foreach ($employees as $uid => &$empRef) {
+            $orderedCards = [];
+            foreach ($cardOrder as $ck) {
+                if (!empty($empCardBuckets[$uid][$ck])) {
+                    $orderedCards[] = $empCardBuckets[$uid][$ck];
+                }
+            }
+            $empRef['card_breakdown'] = $orderedCards;
+
+            $typesList = !empty($empTypeBuckets[$uid]) ? array_values($empTypeBuckets[$uid]) : [];
+            usort($typesList, function ($a, $b) {
+                if ($b['time_spent_seconds'] !== $a['time_spent_seconds']) {
+                    return $b['time_spent_seconds'] <=> $a['time_spent_seconds'];
+                }
+                return $b['count'] <=> $a['count'];
+            });
+            $empRef['type_breakdown'] = $typesList;
+        }
+        unset($empRef);
 
         $interestedStatuses = ['potential', 'high potential', 'qualification in progress', 'prospect', 'high prospect', 'future', 'cold', 'hot', 'warm', 'visit scheduled', 'visit completed', 'will visit', 'visited'];
         $notInterestedStatuses = ['not interested', "don't call again", 'invalid lead', 'irrelevant', 'refund'];
