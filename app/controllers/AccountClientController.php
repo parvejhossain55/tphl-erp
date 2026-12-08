@@ -2540,7 +2540,7 @@ public function addCedTransaction()
 
     $paymentType = $_POST['payment_type'] ?? '';
 
-    // Allow all standard payment types for CED just like Accounts
+    // Allow all standard payment types for CED (excluding 'others')
     $allowedCedPaymentTypes = [
         'booking_money',
         'registration',
@@ -2550,17 +2550,10 @@ public function addCedTransaction()
         'shop_service_charge',
         'emi',
         'emi_due_settlement',
-        'penalty_settlement',
-        'others'
+        'penalty_settlement'
     ];
     if (!in_array($paymentType, $allowedCedPaymentTypes)) {
         setError("Invalid payment type selected.");
-        header("Location: {$GLOBALS['base_url']}/ced-add-transaction-form?booking_id={$bookingId}");
-        exit;
-    }
-
-    if ($paymentType === 'others' && empty(trim($_POST['other_purpose'] ?? ''))) {
-        setError("Please specify the purpose for the 'Others' payment.");
         header("Location: {$GLOBALS['base_url']}/ced-add-transaction-form?booking_id={$bookingId}");
         exit;
     }
@@ -2653,7 +2646,7 @@ public function addCedTransaction()
         $transactionData = [
             'booking_id'        => $bookingId,
             'payment_type'      => $paymentType,
-            'other_purpose'     => ($paymentType === 'others') ? trim($_POST['other_purpose'] ?? '') : null,
+            'other_purpose'     => null,
             'amount'            => $_POST['amount'] ?? 0,
             'payment_method'    => $_POST['payment_method'] ?? 'cash',
             'payment_status'    => 'pending', // Always pending until verified
@@ -2715,23 +2708,15 @@ public function addCedTransaction()
         }
     }
 
-    // Route to correct model method
-    if ($transactionData['payment_type'] === 'others') {
-        // Use addTransaction for 'others' (incidental charges outside flat price)
-        $result = $this->clientModel->addTransaction($transactionData, null);
-    } else {
-        $result = $this->clientModel->addTransactionWithEMI($transactionData, $emiScheduleData);
-    }
+    $result = $this->clientModel->addTransactionWithEMI($transactionData, $emiScheduleData);
 
     if ($result['success']) {
         $smsMsg = "";
         if (!empty($result['payment_id'])) {
             if ($sendSms) {
                 $overrideAmount = $_POST['amount'] ?? null;
-                $overridePaymentType = !empty($_POST['payment_type']) 
-                    ? (($paymentType === 'others' && !empty($_POST['other_purpose'])) 
-                        ? 'Others (' . trim($_POST['other_purpose']) . ')' 
-                        : ucfirst(str_replace('_', ' ', $_POST['payment_type']))) 
+                $overridePaymentType = !empty($_POST['payment_type'])
+                    ? ucfirst(str_replace('_', ' ', $_POST['payment_type']))
                     : null;
                 $smsResult = $smsService->sendPaymentReceivedSms($result['payment_id'], $isTestingMode, $overrideAmount, $overridePaymentType);
                 if ($isTestingMode) {
@@ -2984,6 +2969,11 @@ public function addTransaction()
         if (session_status() === PHP_SESSION_NONE) session_start();
 
         $paymentType = $_POST['payment_type'] ?? '';
+        if ($paymentType === 'others') {
+            setError("Invalid payment type selected.");
+            header("Location: {$GLOBALS['base_url']}/client-cash-in-form?booking_id={$bookingId}");
+            exit;
+        }
 
         // Update agreement_value if total_booking_money is provided (booking_money ONLY)
         if (isset($_POST['total_booking_money']) && is_numeric($_POST['total_booking_money']) && $paymentType === 'booking_money') {
@@ -3016,7 +3006,7 @@ public function addTransaction()
         $transactionData = [
             'booking_id'       => $bookingId,
             'payment_type'     => $paymentType,
-            'other_purpose'    => ($paymentType === 'others') ? trim($_POST['other_purpose'] ?? '') : null,
+            'other_purpose'    => null,
             'amount'           => $_POST['amount'] ?? 0,
             'payment_method'   => $_POST['payment_method'] ?? 'cash',
             'payment_status'   => 'pending', // Always pending until verified
@@ -3063,23 +3053,15 @@ public function addTransaction()
             }
         }
 
-        // Route to correct model method
-        if ($transactionData['payment_type'] === 'others') {
-            // Use addTransaction for 'others' (incidental charges outside flat price)
-            $result = $this->clientModel->addTransaction($transactionData, null);
-        } else {
-            $result = $this->clientModel->addTransactionWithEMI($transactionData, $emiScheduleData);
-        }
+        $result = $this->clientModel->addTransactionWithEMI($transactionData, $emiScheduleData);
 
         if ($result['success']) {
             $smsMsg = "";
             if (!empty($result['payment_id'])) {
                 if ($sendSms) {
                     $overrideAmount = $_POST['amount'] ?? null;
-                    $overridePaymentType = !empty($_POST['payment_type']) 
-                        ? (($paymentType === 'others' && !empty($_POST['other_purpose'])) 
-                            ? 'Others (' . trim($_POST['other_purpose']) . ')' 
-                            : ucfirst(str_replace('_', ' ', $_POST['payment_type']))) 
+                    $overridePaymentType = !empty($_POST['payment_type'])
+                        ? ucfirst(str_replace('_', ' ', $_POST['payment_type']))
                         : null;
                     $smsResult = $smsService->sendPaymentReceivedSms($result['payment_id'], $isTestingMode, $overrideAmount, $overridePaymentType);
                     if ($isTestingMode) {
@@ -3325,9 +3307,11 @@ public function updateTransaction()
         }
 
         $postedPaymentType = $_POST['payment_type'] ?? 'emi';
-        if ($postedPaymentType === 'others' && empty(trim($_POST['other_purpose'] ?? ''))) {
-            setError("Please specify the purpose for the 'Others' payment.");
-            $redirectFail = !empty($_POST['redirect_to']) ? "{$GLOBALS['base_url']}/" . ltrim($_POST['redirect_to'], '/') : "{$GLOBALS['base_url']}/clients-cash-in-history-view/{$bookingId}";
+        if ($postedPaymentType === 'others') {
+            setError("Invalid payment type selected.");
+            $redirectFail = !empty($_POST['from_unverified_modal'])
+                ? (!empty($_POST['redirect_to']) ? "{$GLOBALS['base_url']}/" . ltrim($_POST['redirect_to'], '/') : "{$GLOBALS['base_url']}/clients-cash-in-history-view/{$bookingId}")
+                : "{$GLOBALS['base_url']}/edit-client-cash-in/{$paymentId}";
             header("Location: {$redirectFail}");
             exit;
         }
@@ -3337,7 +3321,7 @@ public function updateTransaction()
             'payment_id'       => $paymentId,
             'booking_id'       => $bookingId,
             'payment_type'     => $postedPaymentType,
-            'other_purpose'    => ($postedPaymentType === 'others') ? trim($_POST['other_purpose'] ?? '') : null,
+            'other_purpose'    => null,
             'amount'           => $_POST['amount'] ?? 0,
             'payment_method'   => $_POST['payment_method'] ?? 'cash',
             'payment_status'   => 'pending', // Always pending until verified
@@ -4666,7 +4650,12 @@ public function addPayment()
 {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $data = $_POST;
-        
+
+        if (($data['payment_type'] ?? '') === 'others') {
+            echo json_encode(['success' => false, 'message' => 'Invalid payment type selected.']);
+            return;
+        }
+
         $accountModel = new AccountClient();
         
         // Prepare transaction data
@@ -4694,12 +4683,7 @@ public function addPayment()
             ];
         }
         
-        // Route to correct model method (waterfall for flat price components, single for others)
-        if ($transactionData['payment_type'] === 'others') {
-            $result = $accountModel->addTransaction($transactionData, null);
-        } else {
-            $result = $accountModel->addTransactionWithEMI($transactionData, $emiScheduleData);
-        }
+        $result = $accountModel->addTransactionWithEMI($transactionData, $emiScheduleData);
         
         if (!empty($result['success']) && !empty($result['payment_id'])) {
             $overrideAmount = $data['amount'] ?? null;

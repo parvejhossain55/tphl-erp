@@ -73,6 +73,11 @@ class AccountShopClientController extends AccountClientController
             if (session_status() === PHP_SESSION_NONE) session_start();
 
             $paymentType = $_POST['payment_type'] ?? '';
+            if ($paymentType === 'others') {
+                setError("Invalid payment type selected.");
+                header("Location: {$GLOBALS['base_url']}/shop-client-cash-in-form?booking_id={$bookingId}");
+                exit;
+            }
             
             if ($paymentType === 'emi_due_settlement') {
                 $parentPaymentId = !empty($_POST['parent_payment_id']) ? (int)$_POST['parent_payment_id'] : null;
@@ -91,7 +96,7 @@ class AccountShopClientController extends AccountClientController
             $transactionData = [
                 'booking_id'       => $bookingId,
                 'payment_type'     => $paymentType,
-                'other_purpose'    => ($paymentType === 'others') ? trim($_POST['other_purpose'] ?? '') : null,
+                'other_purpose'    => null,
                 'amount'           => $_POST['amount'] ?? 0,
                 'payment_method'   => $_POST['payment_method'] ?? 'cash',
                 'payment_status'   => $_POST['payment_status'] ?? 'paid',
@@ -116,11 +121,7 @@ class AccountShopClientController extends AccountClientController
                 ];
             }
 
-            if ($transactionData['payment_type'] === 'others') {
-                $result = $this->clientModel->addTransaction($transactionData, null);
-            } else {
-                $result = $this->clientModel->addTransactionWithEMI($transactionData, $emiScheduleData);
-            }
+            $result = $this->clientModel->addTransactionWithEMI($transactionData, $emiScheduleData);
 
             if ($result['success']) {
                 setSuccess($result['message']);
