@@ -1,0 +1,20 @@
+/* ==========================================================================
+   TPHL-ERP — CRYSTAL SPATIAL GLASS LEGACY COMPATIBILITY BRIDGE
+   --------------------------------------------------------------------------
+   This monolithic file has been cleanly split into modular stylesheets:
+     - public/assets/css/glass/core.css   (Global tokens, layout, UI & print)
+     - public/assets/css/glass/hrm.css    (HRM, Payroll, Attendance, ATS)
+     - public/assets/css/glass/crm.css    (Sales, CRM, Marketing, WhatsApp)
+     - public/assets/css/glass/ced.css    (CED Dashboard, Reports, Collections, Engagement)
+     - public/assets/css/glass/shared.css (My Work, Tasks, Approvals, Features)
+
+   Active pages load ONLY glass/core.css + their active module stylesheet
+   via app/views/layouts/header.php (routed by app/config/glass_routes.php).
+   This lightweight bridge remains solely so any stale cached HTML or direct
+   reference never breaks with a 404.
+   ========================================================================== */
+@import url('./glass/core.css?v=2.2.0');
+@import url('./glass/hrm.css?v=2.2.0');
+@import url('./glass/crm.css?v=2.2.0');
+@import url('./glass/ced.css?v=2.2.0');
+@import url('./glass/shared.css?v=2.2.0');

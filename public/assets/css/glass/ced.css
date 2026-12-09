@@ -1,0 +1,711 @@
+/* ==========================================================================
+   TPHL-ERP — CED (CLIENT EXPERIENCE DEPARTMENT) CRYSTAL SPATIAL GLASS MODULE
+   File: public/assets/css/glass/ced.css
+   Scoped ONLY to CED Dashboard, Team/Central Reports, Project Dashboard,
+   Collection Statement, Clients Cash In & History, Due Tracking, EMI Tracking,
+   Follow-Ups, Project Notices, Polling Agent, Client Broadcast, CED Projects,
+   Project EMI & Bank Registry.
+   Requires glass/core.css loaded before this file.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. CED SHARED CSS VARIABLE BRIDGES (Airy Light, Deep Light & Dark Glass)
+   -------------------------------------------------------------------------- */
+html[data-v2-glass="airy"] body.hrm-v2-glass,
+html[data-v2-glass="deep"] body.hrm-v2-glass,
+html:not([data-v2-glass]) body.hrm-v2-glass {
+    --cb-brand: #0f6b43;
+    --cb-brand-hover: #0b5233;
+    --cb-brand-soft: rgba(15, 107, 67, 0.12);
+    --cb-brand-border: rgba(15, 107, 67, 0.28);
+    --cb-border: var(--v2-glass-border-subtle);
+    --cb-surface: var(--v2-glass-card);
+    --cb-subtle: var(--v2-glass-sub);
+    --cb-text: var(--v2-text);
+    --cb-muted: var(--v2-text-muted);
+    --ced-sticky-bg: rgba(242, 250, 247, 0.94);
+    --ced-sticky-th-bg: rgba(230, 245, 240, 0.96);
+    --ced-sticky-hover-bg: rgba(226, 244, 237, 0.98);
+    --ced-sticky-border: rgba(11, 59, 46, 0.18);
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass {
+    --cb-brand: #2ec486;
+    --cb-brand-hover: #34d399;
+    --cb-brand-soft: rgba(46, 196, 134, 0.18);
+    --cb-brand-border: rgba(46, 196, 134, 0.36);
+    --cb-border: var(--v2-glass-border-subtle);
+    --cb-surface: var(--v2-glass-card);
+    --cb-subtle: var(--v2-glass-sub);
+    --cb-text: var(--v2-text);
+    --cb-muted: var(--v2-text-muted);
+    --ced-sticky-bg: rgba(12, 30, 25, 0.95);
+    --ced-sticky-th-bg: rgba(15, 38, 31, 0.97);
+    --ced-sticky-hover-bg: rgba(22, 54, 44, 0.98);
+    --ced-sticky-border: rgba(123, 183, 179, 0.28);
+}
+
+/* --------------------------------------------------------------------------
+   2. UNIVERSAL CED FROSTED CRYSTAL CARDS & CONTAINERS (ALL 17+ CED VIEWS)
+   -------------------------------------------------------------------------- */
+/* High-specificity guard against late-loaded collection-statement.css */
+html[data-v2-glass] body.hrm-v2-glass .ced-stat-card,
+html[data-v2-glass] body.hrm-v2-glass .collection-stat-card,
+body.hrm-v2-glass .ced-report-wrap .report-card,
+body.hrm-v2-glass .report-card,
+body.hrm-v2-glass .ced-kpi-card,
+body.hrm-v2-glass .kpi-card,
+body.hrm-v2-glass .ced-pd-card,
+body.hrm-v2-glass .ced-pd-kpi,
+body.hrm-v2-glass .card-custom,
+body.hrm-v2-glass .notice-feed-card,
+body.hrm-v2-glass .poll-feed-card,
+body.hrm-v2-glass .cb-card,
+body.hrm-v2-glass .cs-table-card,
+body.hrm-v2-glass .collection-stat-card,
+body.hrm-v2-glass .ced-stat-card,
+body.hrm-v2-glass .summary-stat-card,
+body.hrm-v2-glass .cl-kpi-card,
+body.hrm-v2-glass .followup-stat-card,
+body.hrm-v2-glass .due-stat-card,
+body.hrm-v2-glass .emi-stat-card,
+body.hrm-v2-glass .ced-card,
+body.hrm-v2-glass .emi-card,
+body.hrm-v2-glass .history-card,
+body.hrm-v2-glass .summary-metric-card,
+body.hrm-v2-glass .metric-card-history {
+    background: var(--v2-glass-card) !important;
+    background-color: transparent !important;
+    backdrop-filter: blur(18px) saturate(165%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(165%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+/* Preserve accent left borders on KPI cards without breaking glass rim */
+body.hrm-v2-glass .ced-kpi-card,
+body.hrm-v2-glass .collection-stat-card,
+body.hrm-v2-glass .ced-stat-card,
+body.hrm-v2-glass .metric-card-history,
+body.hrm-v2-glass .summary-metric-card {
+    border-left-width: 4px !important;
+    border-left-style: solid !important;
+}
+
+body.hrm-v2-glass .ced-kpi-card:hover,
+body.hrm-v2-glass .kpi-card:hover,
+body.hrm-v2-glass .collection-stat-card:hover,
+body.hrm-v2-glass .ced-stat-card:hover,
+body.hrm-v2-glass .summary-stat-card:hover,
+body.hrm-v2-glass .followup-stat-card:hover,
+body.hrm-v2-glass .due-stat-card:hover,
+body.hrm-v2-glass .emi-stat-card:hover,
+body.hrm-v2-glass .summary-metric-card:hover,
+body.hrm-v2-glass .metric-card-history:hover {
+    background: var(--v2-glass-card-hover) !important;
+    transform: translateY(-2px);
+}
+
+/* Inner card headers & footers stay translucent glass instead of white bricks */
+body.hrm-v2-glass .cs-card-header,
+body.hrm-v2-glass .cs-card-footer,
+body.hrm-v2-glass .client-due-tracking-wrapper .card-header,
+body.hrm-v2-glass .client-due-tracking-wrapper .card-footer,
+body.hrm-v2-glass .ced-report-wrap .card-header,
+body.hrm-v2-glass .ced-report-wrap .card-footer,
+body.hrm-v2-glass .ced-card .card-header,
+body.hrm-v2-glass .emi-card .card-header,
+body.hrm-v2-glass .history-card .card-header {
+    background: var(--v2-glass-sub) !important;
+    background-color: transparent !important;
+    border-color: var(--v2-divider) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .card-title-divider {
+    color: var(--v2-text) !important;
+    border-bottom-color: var(--v2-divider) !important;
+}
+
+/* Override Bootstrap .bg-white / .bg-light bricks inside CED wrappers */
+body.hrm-v2-glass .ced-report-wrap .bg-white,
+body.hrm-v2-glass .ced-report-wrap .bg-light,
+body.hrm-v2-glass .client-due-tracking-wrapper .bg-white,
+body.hrm-v2-glass .client-due-tracking-wrapper .bg-light,
+body.hrm-v2-glass .project-notices-container .bg-white,
+body.hrm-v2-glass .project-notices-container .bg-light,
+body.hrm-v2-glass .project-polls-container .bg-white,
+body.hrm-v2-glass .project-polls-container .bg-light,
+body.hrm-v2-glass .cb-page-wrap .bg-white,
+body.hrm-v2-glass .cb-page-wrap .bg-light,
+body.hrm-v2-glass .app__slide-wrapper .card__wrapper.bg-white {
+    background: var(--v2-glass-card) !important;
+    background-color: transparent !important;
+    color: var(--v2-text) !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. PAGE HEADERS, KPI TYPOGRAPHY & DEEP-LIGHT / DARK-GLASS READABILITY
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .ced-report-header h1,
+body.hrm-v2-glass .ced-kpi-value,
+body.hrm-v2-glass .kpi-value,
+body.hrm-v2-glass .ced-pd-kpi .kpi-value,
+body.hrm-v2-glass .metric-value,
+body.hrm-v2-glass .cl-kpi-val,
+body.hrm-v2-glass .summary-stat-card .amount-display,
+body.hrm-v2-glass .c-amount {
+    color: var(--v2-text) !important;
+    font-family: var(--v2-font-heading);
+    font-variant-numeric: tabular-nums;
+}
+
+body.hrm-v2-glass .ced-kpi-label,
+body.hrm-v2-glass .ced-kpi-sub,
+body.hrm-v2-glass .kpi-title,
+body.hrm-v2-glass .ced-pd-kpi .kpi-label,
+body.hrm-v2-glass .metric-label,
+body.hrm-v2-glass .cl-kpi-label,
+body.hrm-v2-glass .cl-kpi-meta,
+body.hrm-v2-glass .cb-header-sub,
+body.hrm-v2-glass .cb-filter-label,
+body.hrm-v2-glass .ced-filter-grid .form-label {
+    color: var(--v2-text-muted) !important;
+}
+
+body.hrm-v2-glass .cb-header-title {
+    color: var(--cb-brand) !important;
+}
+
+/* Deep Light canvas safety: titles directly on the dark-emerald background */
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .container-fluid > .d-flex p.text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .ced-report-header h1,
+html[data-v2-glass="deep"] body.hrm-v2-glass .cb-header-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .cb-header-sub {
+    color: #f0fdf4 !important;
+    text-shadow: 0 1px 6px rgba(0, 20, 14, 0.35);
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper h4[style*="color: #0f172a"],
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper h5[style*="color: #0f172a"],
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper h4.text-dark,
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .text-dark {
+    color: var(--v2-text) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .text-muted {
+    color: var(--v2-text-muted) !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. CED DASHBOARD (ced-dashboard.php) — CHARTS, PERIOD BADGES & ACTION ICONS
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .period-badge {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    color: var(--v2-text-sec) !important;
+    border-radius: 999px !important;
+    padding: 3px 10px !important;
+}
+
+body.hrm-v2-glass .no-data-placeholder {
+    color: var(--v2-text-muted) !important;
+}
+
+body.hrm-v2-glass .card__icon span,
+body.hrm-v2-glass .theme-header-icon,
+body.hrm-v2-glass .cb-header-icon,
+body.hrm-v2-glass .kpi-icon-wrapper {
+    background: rgba(15, 107, 67, 0.14) !important;
+    color: #0f6b43 !important;
+    border: 1px solid rgba(15, 107, 67, 0.22) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .card__icon span,
+html[data-v2-glass="dark"] body.hrm-v2-glass .theme-header-icon,
+html[data-v2-glass="dark"] body.hrm-v2-glass .cb-header-icon,
+html[data-v2-glass="dark"] body.hrm-v2-glass .kpi-icon-wrapper {
+    background: rgba(46, 196, 134, 0.18) !important;
+    color: #5eead4 !important;
+    border-color: rgba(46, 196, 134, 0.34) !important;
+}
+
+body.hrm-v2-glass .table__icon {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    color: var(--v2-text) !important;
+    border-radius: 8px !important;
+}
+
+body.hrm-v2-glass .table__icon:hover {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: #0f6b43 !important;
+    color: #ffffff !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. CED COLLECTION STATEMENT (collection-statement.php & collection-statement.css)
+   -------------------------------------------------------------------------- */
+html[data-v2-glass] body.hrm-v2-glass .cs-header-btns .btn-outline-primary,
+html[data-v2-glass] body.hrm-v2-glass .cs-header-btns .btn-outline-success,
+html[data-v2-glass] body.hrm-v2-glass .cs-header-btns .btn-outline-secondary,
+body.hrm-v2-glass .cs-header-btns .btn-outline-primary,
+body.hrm-v2-glass .cs-header-btns .btn-outline-success,
+body.hrm-v2-glass .cs-header-btns .btn-outline-secondary {
+    background: var(--v2-glass-sub) !important;
+    background-color: transparent !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
+    border-radius: 10px !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .cs-header-btns .btn-outline-primary {
+    color: #93c5fd !important;
+    border-color: rgba(147, 197, 253, 0.45) !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .cs-header-btns .btn-outline-success {
+    color: #6ee7b7 !important;
+    border-color: rgba(110, 231, 183, 0.45) !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .cs-header-btns .btn-outline-secondary {
+    color: #cbd5e1 !important;
+    border-color: rgba(203, 213, 225, 0.35) !important;
+}
+
+/* Light Glass translucent tinted collection columns */
+html[data-v2-glass="airy"] body.hrm-v2-glass th.col-land-share,
+html[data-v2-glass="deep"] body.hrm-v2-glass th.col-land-share,
+html:not([data-v2-glass]) body.hrm-v2-glass th.col-land-share { background-color: rgba(6, 182, 212, 0.14) !important; }
+html[data-v2-glass="airy"] body.hrm-v2-glass td.col-land-share,
+html[data-v2-glass="deep"] body.hrm-v2-glass td.col-land-share,
+html:not([data-v2-glass]) body.hrm-v2-glass td.col-land-share { background-color: rgba(6, 182, 212, 0.06) !important; }
+
+html[data-v2-glass="airy"] body.hrm-v2-glass th.col-dev-charge,
+html[data-v2-glass="deep"] body.hrm-v2-glass th.col-dev-charge,
+html:not([data-v2-glass]) body.hrm-v2-glass th.col-dev-charge { background-color: rgba(245, 158, 11, 0.14) !important; }
+html[data-v2-glass="airy"] body.hrm-v2-glass td.col-dev-charge,
+html[data-v2-glass="deep"] body.hrm-v2-glass td.col-dev-charge,
+html:not([data-v2-glass]) body.hrm-v2-glass td.col-dev-charge { background-color: rgba(245, 158, 11, 0.06) !important; }
+
+html[data-v2-glass="airy"] body.hrm-v2-glass th.col-emi,
+html[data-v2-glass="deep"] body.hrm-v2-glass th.col-emi,
+html:not([data-v2-glass]) body.hrm-v2-glass th.col-emi,
+html[data-v2-glass="airy"] body.hrm-v2-glass th.col-settlement,
+html[data-v2-glass="deep"] body.hrm-v2-glass th.col-settlement,
+html:not([data-v2-glass]) body.hrm-v2-glass th.col-settlement { background-color: rgba(16, 185, 129, 0.15) !important; }
+html[data-v2-glass="airy"] body.hrm-v2-glass td.col-emi,
+html[data-v2-glass="deep"] body.hrm-v2-glass td.col-emi,
+html:not([data-v2-glass]) body.hrm-v2-glass td.col-emi,
+html[data-v2-glass="airy"] body.hrm-v2-glass td.col-settlement,
+html[data-v2-glass="deep"] body.hrm-v2-glass td.col-settlement,
+html:not([data-v2-glass]) body.hrm-v2-glass td.col-settlement { background-color: rgba(16, 185, 129, 0.06) !important; }
+
+html[data-v2-glass="airy"] body.hrm-v2-glass th.col-booking,
+html[data-v2-glass="deep"] body.hrm-v2-glass th.col-booking,
+html:not([data-v2-glass]) body.hrm-v2-glass th.col-booking { background-color: rgba(139, 92, 246, 0.13) !important; }
+html[data-v2-glass="airy"] body.hrm-v2-glass td.col-booking,
+html[data-v2-glass="deep"] body.hrm-v2-glass td.col-booking,
+html:not([data-v2-glass]) body.hrm-v2-glass td.col-booking { background-color: rgba(139, 92, 246, 0.05) !important; }
+
+html[data-v2-glass="airy"] body.hrm-v2-glass th.col-penalty,
+html[data-v2-glass="deep"] body.hrm-v2-glass th.col-penalty,
+html:not([data-v2-glass]) body.hrm-v2-glass th.col-penalty { background-color: rgba(239, 68, 68, 0.13) !important; }
+html[data-v2-glass="airy"] body.hrm-v2-glass td.col-penalty,
+html[data-v2-glass="deep"] body.hrm-v2-glass td.col-penalty,
+html:not([data-v2-glass]) body.hrm-v2-glass td.col-penalty { background-color: rgba(239, 68, 68, 0.05) !important; }
+
+html[data-v2-glass="airy"] body.hrm-v2-glass th.col-total,
+html[data-v2-glass="deep"] body.hrm-v2-glass th.col-total,
+html:not([data-v2-glass]) body.hrm-v2-glass th.col-total,
+html[data-v2-glass="airy"] body.hrm-v2-glass td.col-total,
+html[data-v2-glass="deep"] body.hrm-v2-glass td.col-total,
+html:not([data-v2-glass]) body.hrm-v2-glass td.col-total { background-color: rgba(15, 107, 67, 0.10) !important; }
+
+/* Dark Glass translucent tinted collection columns */
+html[data-v2-glass="dark"] body.hrm-v2-glass th.col-land-share { background-color: rgba(6, 182, 212, 0.20) !important; color: #cffafe !important; }
+html[data-v2-glass="dark"] body.hrm-v2-glass td.col-land-share { background-color: rgba(6, 182, 212, 0.08) !important; }
+
+html[data-v2-glass="dark"] body.hrm-v2-glass th.col-dev-charge { background-color: rgba(245, 158, 11, 0.20) !important; color: #fef3c7 !important; }
+html[data-v2-glass="dark"] body.hrm-v2-glass td.col-dev-charge { background-color: rgba(245, 158, 11, 0.08) !important; }
+
+html[data-v2-glass="dark"] body.hrm-v2-glass th.col-emi,
+html[data-v2-glass="dark"] body.hrm-v2-glass th.col-settlement { background-color: rgba(16, 185, 129, 0.22) !important; color: #d1fae5 !important; }
+html[data-v2-glass="dark"] body.hrm-v2-glass td.col-emi,
+html[data-v2-glass="dark"] body.hrm-v2-glass td.col-settlement { background-color: rgba(16, 185, 129, 0.08) !important; }
+
+html[data-v2-glass="dark"] body.hrm-v2-glass th.col-booking { background-color: rgba(139, 92, 246, 0.20) !important; color: #ede9fe !important; }
+html[data-v2-glass="dark"] body.hrm-v2-glass td.col-booking { background-color: rgba(139, 92, 246, 0.08) !important; }
+
+html[data-v2-glass="dark"] body.hrm-v2-glass th.col-penalty { background-color: rgba(239, 68, 68, 0.20) !important; color: #fee2e2 !important; }
+html[data-v2-glass="dark"] body.hrm-v2-glass td.col-penalty { background-color: rgba(239, 68, 68, 0.08) !important; }
+
+html[data-v2-glass="dark"] body.hrm-v2-glass th.col-total,
+html[data-v2-glass="dark"] body.hrm-v2-glass td.col-total { background-color: rgba(46, 196, 134, 0.14) !important; color: #ecfdf5 !important; }
+
+body.hrm-v2-glass .cs-tfoot-row,
+body.hrm-v2-glass .cs-tfoot-row td {
+    background: var(--v2-thead-bg) !important;
+    border-top: 2px solid var(--ced-sticky-border) !important;
+    color: var(--v2-text) !important;
+    font-weight: 700 !important;
+}
+
+body.hrm-v2-glass .cs-grand-label {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .cs-view-switcher-bar {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    border-radius: 12px !important;
+}
+
+/* --------------------------------------------------------------------------
+   6. CLIENTS CASH IN FREEZE TABLE & STICKY TABLES (clients-cashin-view.php,
+      ced-central-report.php, ced-project-dashboard.php, due-tracking, followups)
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .freeze-table-wrapper,
+body.hrm-v2-glass .table-container,
+body.hrm-v2-glass .ced-pd-drill-scroll-wrap {
+    background: var(--v2-glass-card) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-radius: 12px !important;
+    box-shadow: var(--v2-glass-subshadow) !important;
+}
+
+body.hrm-v2-glass .freeze-table thead th,
+body.hrm-v2-glass .table-sticky thead th,
+body.hrm-v2-glass .table-due thead th,
+body.hrm-v2-glass .table-followup thead th,
+body.hrm-v2-glass .ced-pd-table thead tr.col-row th {
+    background: var(--ced-sticky-th-bg) !important;
+    color: var(--v2-text) !important;
+    border-bottom: 2px solid var(--ced-sticky-border) !important;
+}
+
+/* Sticky left columns: frosted high-opacity glass so scrolled columns never bleed through */
+body.hrm-v2-glass .freeze-table td.col-sticky-name,
+body.hrm-v2-glass .freeze-table td.col-sticky-contact {
+    background-color: var(--ced-sticky-bg) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .freeze-table thead th.col-sticky-name,
+body.hrm-v2-glass .freeze-table thead th.col-sticky-contact {
+    background-color: var(--ced-sticky-th-bg) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .freeze-table th.col-sticky-contact,
+body.hrm-v2-glass .freeze-table td.col-sticky-contact {
+    border-right: 2px solid var(--ced-sticky-border) !important;
+}
+
+body.hrm-v2-glass .freeze-table tbody tr:hover td.col-sticky-name,
+body.hrm-v2-glass .freeze-table tbody tr:hover td.col-sticky-contact {
+    background-color: var(--ced-sticky-hover-bg) !important;
+}
+
+body.hrm-v2-glass .table-sticky tbody td,
+body.hrm-v2-glass .table-due tbody td,
+body.hrm-v2-glass .table-followup tbody td,
+body.hrm-v2-glass .ced-pd-table td {
+    border-bottom-color: var(--v2-divider) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .table-sticky tbody tr:hover,
+body.hrm-v2-glass .table-due tbody tr:hover,
+body.hrm-v2-glass .table-followup tbody tr:hover,
+body.hrm-v2-glass .ced-pd-table tbody tr.project-row:hover {
+    background-color: var(--v2-row-hover) !important;
+}
+
+/* CED Project Dashboard drilldown rows */
+body.hrm-v2-glass .ced-pd-table tbody tr.project-row.is-open {
+    background-color: rgba(15, 107, 67, 0.12) !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .ced-pd-table tbody tr.project-row.is-open {
+    background-color: rgba(46, 196, 134, 0.16) !important;
+}
+
+body.hrm-v2-glass .ced-pd-drill-row td,
+body.hrm-v2-glass .ced-pd-drill-box {
+    background: var(--v2-glass-sub) !important;
+    border-left-color: #0f6b43 !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .ced-pd-drill-table {
+    background: transparent !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .ced-pd-drill-table th {
+    background: var(--ced-sticky-th-bg) !important;
+    color: var(--v2-text) !important;
+    border-bottom: 1px solid var(--ced-sticky-border) !important;
+}
+
+body.hrm-v2-glass .ced-pd-expand-icon {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass tr.project-row.is-open .ced-pd-expand-icon {
+    background: #0f6b43 !important;
+    border-color: #0f6b43 !important;
+    color: #ffffff !important;
+}
+
+body.hrm-v2-glass .ced-pd-table tfoot td {
+    background: linear-gradient(135deg, #0b3b2e 0%, #0f6b43 100%) !important;
+    color: #ffffff !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. DUE TRACKING, FOLLOW-UPS & PILLS (client-due-tracking.php, followups-list.php)
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .due-type-pill,
+body.hrm-v2-glass .followup-tab-pill,
+body.hrm-v2-glass .emi-category-pills .nav-link,
+body.hrm-v2-glass .project-chip,
+body.hrm-v2-glass .project-checkbox-item,
+body.hrm-v2-glass .ced-project-pill {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .due-type-pill:hover,
+body.hrm-v2-glass .followup-tab-pill:hover,
+body.hrm-v2-glass .emi-category-pills .nav-link:hover,
+body.hrm-v2-glass .project-chip:hover,
+body.hrm-v2-glass .project-checkbox-item:hover {
+    background: var(--v2-glass-sub-hover) !important;
+    border-color: rgba(15, 107, 67, 0.45) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .due-type-pill.active,
+body.hrm-v2-glass .followup-tab-pill.active,
+body.hrm-v2-glass .emi-category-pills .nav-link.active,
+body.hrm-v2-glass .project-chip.active,
+body.hrm-v2-glass .project-checkbox-item.checked {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: #0f6b43 !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(15, 107, 67, 0.28) !important;
+}
+
+body.hrm-v2-glass .project-chip.active .text-muted,
+body.hrm-v2-glass .project-chip.active small,
+body.hrm-v2-glass .project-checkbox-item.checked .text-muted {
+    color: rgba(255, 255, 255, 0.86) !important;
+}
+
+body.hrm-v2-glass .followup-tab-pill.active-danger {
+    background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%) !important;
+    border-color: #dc2626 !important;
+    color: #ffffff !important;
+}
+
+body.hrm-v2-glass .due-toolbar .select2-container--default .select2-selection--single {
+    background-color: var(--v2-glass-input) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .due-toolbar .select2-container--default .select2-selection--single .select2-selection__rendered {
+    color: var(--v2-text) !important;
+}
+
+/* Central Report & Projects History semantic badges */
+body.hrm-v2-glass .unit-badge,
+body.hrm-v2-glass .project-pill,
+body.hrm-v2-glass .badge-status {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    color: var(--v2-text) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .badge-due {
+    background-color: rgba(239, 68, 68, 0.20) !important;
+    color: #fecaca !important;
+    border-color: rgba(239, 68, 68, 0.42) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .badge-cleared {
+    background-color: rgba(16, 185, 129, 0.20) !important;
+    color: #a7f3d0 !important;
+    border-color: rgba(16, 185, 129, 0.42) !important;
+}
+
+/* --------------------------------------------------------------------------
+   8. CLIENT ENGAGEMENT (ced-project-notices.php, ced-project-polls.php,
+      ced-client-broadcast.php) — SEARCHABLE DROPDOWNS, DROPZONE & TABS
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .project-select-trigger,
+body.hrm-v2-glass .project-search-input {
+    background: var(--v2-glass-input) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .project-dropdown-menu {
+    background: var(--v2-glass-modal) !important;
+    backdrop-filter: blur(20px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .project-option-item {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .project-option-item:hover {
+    background: var(--v2-row-hover) !important;
+    color: var(--cb-brand) !important;
+}
+
+body.hrm-v2-glass .project-option-item.selected {
+    background: var(--cb-brand-soft) !important;
+    color: var(--cb-brand) !important;
+}
+
+body.hrm-v2-glass .attachment-dropzone,
+body.hrm-v2-glass .btn-add-option-dashed {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--cb-brand-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .attachment-dropzone:hover,
+body.hrm-v2-glass .btn-add-option-dashed:hover {
+    background: var(--cb-brand-soft) !important;
+    border-color: var(--cb-brand) !important;
+}
+
+body.hrm-v2-glass .upload-link-text {
+    color: var(--cb-brand) !important;
+}
+
+body.hrm-v2-glass .poll-option-row .btn-remove-option {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border-subtle) !important;
+}
+
+/* Broadcast Studio Tabs */
+body.hrm-v2-glass .cb-tabs {
+    border-bottom-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .cb-tabs .nav-link {
+    color: var(--v2-text-muted) !important;
+}
+
+body.hrm-v2-glass .cb-tabs .nav-link:hover {
+    background: var(--v2-glass-sub) !important;
+    color: var(--cb-brand) !important;
+}
+
+body.hrm-v2-glass .cb-tabs .nav-link.active {
+    background: var(--cb-brand-soft) !important;
+    color: var(--cb-brand) !important;
+    border-bottom-color: var(--cb-brand) !important;
+}
+
+/* --------------------------------------------------------------------------
+   9. HERO BANNERS ON CED PROJECTS HISTORY (my-projects-history.php)
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .officer-hero-banner,
+body.hrm-v2-glass .project-header-banner {
+    background: linear-gradient(135deg, rgba(11, 59, 46, 0.90) 0%, rgba(15, 107, 67, 0.86) 60%, rgba(18, 128, 95, 0.82) 100%) !important;
+    backdrop-filter: blur(18px) saturate(165%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(165%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.24) !important;
+    color: #ffffff !important;
+}
+
+/* --------------------------------------------------------------------------
+   10. MULTI-DEVICE RESPONSIVENESS (PC 1920, Laptop 1366x768, Tablet & Mobile)
+   -------------------------------------------------------------------------- */
+@media (max-width: 1399px) {
+    body.hrm-v2-glass .cb-filter-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+    body.hrm-v2-glass .ced-kpi-value,
+    body.hrm-v2-glass .metric-value {
+        font-size: 1.45rem !important;
+    }
+}
+
+@media (max-width: 991px) {
+    body.hrm-v2-glass .cb-filter-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    body.hrm-v2-glass .freeze-table th.col-sticky-contact,
+    body.hrm-v2-glass .freeze-table td.col-sticky-contact {
+        position: static !important;
+        left: auto !important;
+        box-shadow: none !important;
+    }
+}
+
+@media (max-width: 767px) {
+    body.hrm-v2-glass .cb-page-wrap {
+        padding: 10px 8px 24px !important;
+    }
+    body.hrm-v2-glass .cb-filter-grid {
+        grid-template-columns: 1fr !important;
+    }
+    body.hrm-v2-glass .cb-filter-field.span-2,
+    body.hrm-v2-glass .cb-filter-field.span-3 {
+        grid-column: span 1 !important;
+    }
+    body.hrm-v2-glass .ced-report-header {
+        padding-right: 0 !important;
+    }
+    body.hrm-v2-glass .freeze-table th.col-sticky-name,
+    body.hrm-v2-glass .freeze-table td.col-sticky-name {
+        position: static !important;
+        left: auto !important;
+        min-width: 150px !important;
+        width: auto !important;
+    }
+    body.hrm-v2-glass .card-custom {
+        padding: 16px !important;
+    }
+    body.hrm-v2-glass .followup-tab-pill,
+    body.hrm-v2-glass .due-type-pill {
+        min-height: 40px !important;
+        padding: 8px 14px !important;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   11. PRINT SAFETY (Preserve Pure White Paper on Any Print Action)
+   -------------------------------------------------------------------------- */
+@media print {
+    body.hrm-v2-glass .report-card,
+    body.hrm-v2-glass .cs-table-card,
+    body.hrm-v2-glass .ced-card,
+    body.hrm-v2-glass .emi-card,
+    body.hrm-v2-glass .history-card,
+    body.hrm-v2-glass .freeze-table-wrapper,
+    body.hrm-v2-glass .table-container {
+        background: #ffffff !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: none !important;
+        border-color: #cbd5e1 !important;
+        color: #000000 !important;
+    }
+}

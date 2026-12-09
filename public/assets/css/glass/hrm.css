@@ -1,0 +1,291 @@
+/* ==========================================================================
+   TPHL-ERP — HRM & PAYROLL CRYSTAL SPATIAL GLASS MODULE (glass/hrm.css)
+   Scoped ONLY to HRM, Employee Directory, Attendance, Tipsoi, Leave,
+   Payroll, Meal Tracker, ATS & Employee Self-Service routes.
+   Requires glass/core.css loaded before this file.
+   ========================================================================== */
+
+/* Employee Directory KPI Cards (.stat-kpi-card) — Strict 2-Color TPHL Theme Harmony */
+body.hrm-v2-glass .app__slide-wrapper .stat-kpi-card {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 16px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .stat-kpi-card:hover {
+    background: var(--v2-glass-card-hover) !important;
+    border-color: var(--v2-glass-border-hi) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .stat-kpi-card.is-active {
+    border: 2px solid #0f6b43 !important;
+    box-shadow: 0 0 0 3px rgba(15, 107, 67, 0.20), var(--v2-glass-shadow) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .stat-kpi-title,
+body.hrm-v2-glass .app__slide-wrapper .stat-kpi-sub {
+    color: var(--v2-text-muted) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .stat-kpi-val {
+    color: var(--v2-text) !important;
+}
+
+/* Harmonize KPI Icons & Primary Text strictly to TPHL Emerald + Sage Teal (+ Red only for Inactive/Resign) */
+body.hrm-v2-glass .stat-theme-total .stat-kpi-icon,
+body.hrm-v2-glass .stat-theme-active .stat-kpi-icon {
+    background: rgba(15, 107, 67, 0.14) !important;
+    color: #0f6b43 !important;
+    border: 1px solid rgba(15, 107, 67, 0.22);
+}
+
+body.hrm-v2-glass .stat-theme-join .stat-kpi-icon {
+    background: rgba(15, 118, 110, 0.14) !important;
+    color: #0f766e !important;
+    border: 1px solid rgba(15, 118, 110, 0.24);
+}
+
+body.hrm-v2-glass .stat-theme-inactive .stat-kpi-icon,
+body.hrm-v2-glass .stat-theme-resign .stat-kpi-icon {
+    background: rgba(220, 38, 38, 0.12) !important;
+    color: #dc2626 !important;
+    border: 1px solid rgba(220, 38, 38, 0.24);
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .stat-theme-total .stat-kpi-icon,
+html[data-v2-glass="dark"] body.hrm-v2-glass .stat-theme-active .stat-kpi-icon {
+    background: rgba(46, 196, 134, 0.18) !important;
+    color: #34D399 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .stat-theme-join .stat-kpi-icon {
+    background: rgba(123, 183, 179, 0.18) !important;
+    color: #7BB7B3 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .stat-theme-inactive .stat-kpi-icon,
+html[data-v2-glass="dark"] body.hrm-v2-glass .stat-theme-resign .stat-kpi-icon {
+    background: rgba(239, 68, 68, 0.20) !important;
+    color: #FCA5A5 !important;
+}
+
+body.hrm-v2-glass #employeeGridView,
+body.hrm-v2-glass #employeeTableView {
+    position: relative;
+    z-index: 1;
+}
+
+body.hrm-v2-glass #employeeSuggestions {
+    z-index: 500 !important;
+    background: var(--v2-glass-modal) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    box-shadow: 0 16px 38px rgba(4, 24, 18, 0.22) !important;
+}
+
+/* Employee Card Typography & Social Circles (TPHL Brand Contrast) */
+body.hrm-v2-glass .employee__meta h4 a {
+    color: var(--v2-text) !important;
+    font-weight: 700 !important;
+}
+
+body.hrm-v2-glass .employee__meta p {
+    color: var(--v2-text-sec) !important;
+}
+
+body.hrm-v2-glass .common-social a {
+    background: rgba(15, 107, 67, 0.12) !important;
+    border: 1px solid rgba(15, 107, 67, 0.28) !important;
+    color: #0f6b43 !important;
+}
+
+body.hrm-v2-glass .common-social a:hover {
+    background: #0f6b43 !important;
+    color: #ffffff !important;
+    border-color: #0f6b43 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .common-social a {
+    background: rgba(46, 196, 134, 0.16) !important;
+    border-color: rgba(46, 196, 134, 0.34) !important;
+    color: #6EE7B7 !important;
+}
+
+/* HR Dashboard Sticky Attendance Header & Calendar / Holidays Glass */
+body.hrm-v2-glass .attendance-scrollable thead th,
+body.hrm-v2-glass .v2-att-scrollable thead th {
+    background: var(--v2-thead-bg) !important;
+    color: var(--v2-text-sec) !important;
+    box-shadow: inset 0 -1px 0 var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .cal-cell {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border-subtle) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .cal-cell.today {
+    background: #0f6b43 !important;
+    color: #ffffff !important;
+    border-color: #0f6b43 !important;
+}
+
+body.hrm-v2-glass .cal-title,
+body.hrm-v2-glass .section-title-holiday {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .cal-day-label,
+body.hrm-v2-glass .legend-item {
+    color: var(--v2-text-sec) !important;
+}
+
+body.hrm-v2-glass .holiday-item {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border-subtle) !important;
+    border-radius: 12px !important;
+    color: var(--v2-text) !important;
+}
+
+/* Responsive Employee Profile & Form Polish on Mobile */
+@media (max-width: 767.98px) {
+    body.hrm-v2-glass .personal-info-wrapper li {
+        flex-direction: column;
+        gap: 2px;
+    }
+    body.hrm-v2-glass .breadcrumb__wrapper {
+        padding: 10px 14px !important;
+    }
+    body.hrm-v2-glass .breadcrumb__btn .btn {
+        width: 100%;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .stat-kpi-card {
+        padding: 12px 13px !important;
+        gap: 10px !important;
+    }
+    body.hrm-v2-glass .app__slide-wrapper .stat-kpi-val {
+        font-size: 18px !important;
+    }
+}
+
+/* Phase 4: Payroll Reports Tab Cards & Meal Tracker Widgets */
+body.hrm-v2-glass .app__slide-wrapper .pr-tab-card,
+body.hrm-v2-glass .app__slide-wrapper .stat-widget {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 16px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .pr-tab-card.active {
+    background: var(--v2-glass-card-hover) !important;
+    border: 1.5px solid #0f6b43 !important;
+    box-shadow: 0 0 0 2px rgba(15, 107, 67, 0.22), var(--v2-glass-shadow) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .pr-tab-card.active::after {
+    background: #0f6b43 !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .meal-badge-consumed {
+    background-color: rgba(15, 107, 67, 0.16) !important;
+    color: #045c32 !important;
+    border-color: rgba(15, 107, 67, 0.34) !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .meal-badge-consumed {
+    background-color: rgba(46, 196, 134, 0.20) !important;
+    color: #6ee7b7 !important;
+    border-color: rgba(46, 196, 134, 0.40) !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .meal-badge-skipped {
+    background-color: rgba(220, 38, 38, 0.14) !important;
+    color: #b91c1c !important;
+    border-color: rgba(220, 38, 38, 0.34) !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .meal-badge-skipped {
+    background-color: rgba(239, 68, 68, 0.22) !important;
+    color: #fca5a5 !important;
+    border-color: rgba(248, 113, 113, 0.42) !important;
+}
+
+/* --------------------------------------------------------------------------
+   15J. Employee Self-Service Views (my-leaves.php, my-attendance.php)
+        Fixes sidebar collision from direct-child .row negative margin,
+        maps legacy --muted / --accent variables & styles .leave-table cleanly
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .app__slide-wrapper {
+    --muted: var(--v2-text-muted);
+    --accent: #0f6b43;
+    --accent2: #0f766e;
+    --accent3: #0f6b43;
+    --accent4: #d97706;
+    --accent5: #dc2626;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper {
+    --muted: #B6D4C8;
+    --accent: #2ec486;
+    --accent2: #7bb7b3;
+    --accent3: #34d399;
+    --accent4: #fbbf24;
+    --accent5: #f87171;
+}
+
+/* Prevent direct-child .row > .card__wrapper (like my-leaves.php) from pulling flush against the sidebar */
+body.hrm-v2-glass .app__slide-wrapper > .row:has(> .card__wrapper) {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper > .row > .card__wrapper {
+    padding: 20px 22px !important;
+}
+
+body.hrm-v2-glass .app__slide-wrapper .stat-card .stat-icon {
+    background: rgba(15, 107, 67, 0.14) !important;
+    border: 1px solid rgba(15, 107, 67, 0.24) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .app__slide-wrapper .stat-card .stat-icon {
+    background: rgba(46, 196, 134, 0.16) !important;
+    border-color: rgba(46, 196, 134, 0.30) !important;
+}
+
+body.hrm-v2-glass .leave-table {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .leave-table thead th {
+    background: var(--v2-thead-bg) !important;
+    color: var(--v2-text-sec) !important;
+    border-bottom: 1px solid var(--v2-divider) !important;
+    padding: 11px 14px !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .leave-table thead th {
+    background: rgba(10, 29, 23, 0.92) !important;
+    color: #DDF2EB !important;
+}
+
+body.hrm-v2-glass .leave-table tbody td {
+    color: var(--v2-text) !important;
+    border-bottom: 1px solid var(--v2-divider) !important;
+    padding: 11px 14px !important;
+}
+
