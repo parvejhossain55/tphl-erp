@@ -325,23 +325,99 @@ class FollowUp extends Model
         return $stmt->execute();
     }
 
-    private function isCallType(?string $type): bool
+    public function isCallType(?string $type): bool
     {
         return in_array(strtolower(trim((string)$type)), ['call', 'inbound call', 'phone call', 'wa call', 'imo call', 'messenger call'], true);
     }
 
-    private function isSiteVisitType(?string $type): bool
+    public function isSiteVisitType(?string $type): bool
     {
         return in_array(strtolower(trim((string)$type)), ['site visit', 'visit', 'face to face'], true);
     }
 
-    private function isOnlinePresentationType(?string $type): bool
+    public function isOnlinePresentationType(?string $type): bool
     {
         return strtolower(trim((string)$type)) === 'online presentation';
     }
 
+    public function isNonContactType(?string $type): bool
+    {
+        return in_array(strtolower(trim((string)$type)), ['number off', 'wrong number', 'invalid number'], true);
+    }
+
+    public function parseDurationSeconds(array $data): ?int
+    {
+        if (isset($data['talk_time_seconds']) && $data['talk_time_seconds'] !== '' && is_numeric($data['talk_time_seconds'])) {
+            return max(0, (int)$data['talk_time_seconds']);
+        }
+        $hasMin = isset($data['talk_time_min']) && $data['talk_time_min'] !== '';
+        $hasSec = isset($data['talk_time_sec']) && $data['talk_time_sec'] !== '';
+        if ($hasMin || $hasSec) {
+            $m = max(0, (int)($data['talk_time_min'] ?? 0));
+            $s = max(0, min(59, (int)($data['talk_time_sec'] ?? 0)));
+            return ($m * 60) + $s;
+        }
+        return null;
+    }
+
     /**
-     * Normalize Call, Site Visit, and Online Presentation fields uniformly for create/update.
+     * Validate mandatory duration entry rules for Create & Update.
+     * Returns error message string on failure, or null if valid.
+     */
+    public function validateActivityDuration(array $data): ?string
+    {
+        $type = trim((string)($data['follow_up_type'] ?? ''));
+        if ($type === '') {
+            return null;
+        }
+
+        $secs = $this->parseDurationSeconds($data);
+        $hasPositiveDuration = ($secs !== null && $secs > 0);
+
+        if ($this->isCallType($type)) {
+            $outcome = trim((string)($data['call_outcome'] ?? ''));
+            if ($outcome === '') {
+                return 'Please select a Call Outcome (Connected, No Response, Busy, or Wrong Number).';
+            }
+            if ($outcome === 'Connected' && !$hasPositiveDuration) {
+                return 'Talk Time (duration) is required when Call Outcome is Connected.';
+            }
+            return null;
+        }
+
+        if ($this->isSiteVisitType($type)) {
+            $vStatus = trim((string)($data['visit_status'] ?? ''));
+            if ($vStatus === '' && ($data['status'] ?? '') === 'completed') {
+                $vStatus = 'Conducted';
+            }
+            if ($vStatus === 'Conducted' && !$hasPositiveDuration) {
+                return 'Time Spent (duration) is required when Site Visit is Conducted.';
+            }
+            return null;
+        }
+
+        if ($this->isOnlinePresentationType($type)) {
+            $pStatus = trim((string)($data['presentation_status'] ?? ''));
+            if ($pStatus === 'Conducted' && !$hasPositiveDuration) {
+                return 'Time Spent (duration) is required when Online Presentation is Conducted.';
+            }
+            return null;
+        }
+
+        if ($this->isNonContactType($type)) {
+            return null;
+        }
+
+        // All other active follow-up types require time spent duration
+        if (!$hasPositiveDuration) {
+            return "Time Spent (duration) is required for {$type}.";
+        }
+
+        return null;
+    }
+
+    /**
+     * Normalize Call, Site Visit, Online Presentation, and Activity Duration fields uniformly for create/update.
      */
     private function normalizeActivityFields(array $data, ?string $type, ?string $fuDate, ?string $fuTime, string $status, ?array $existing = null): array
     {
@@ -362,21 +438,16 @@ class FollowUp extends Model
             'presentation_feedback' => null,
         ];
 
+        $parsedSecs = $this->parseDurationSeconds($data);
+        $positiveSecs = ($parsedSecs !== null && $parsedSecs > 0) ? $parsedSecs : null;
+
         if ($this->isCallType($type)) {
             $allowedOutcomes = ['Connected', 'No Response', 'Busy', 'Wrong Number'];
             $outcome = trim((string)($data['call_outcome'] ?? ''));
             $res['call_outcome'] = in_array($outcome, $allowedOutcomes, true) ? $outcome : null;
 
             if ($res['call_outcome'] === 'Connected') {
-                $secs = null;
-                if (isset($data['talk_time_seconds']) && $data['talk_time_seconds'] !== '' && is_numeric($data['talk_time_seconds'])) {
-                    $secs = max(0, (int)$data['talk_time_seconds']);
-                } elseif (isset($data['talk_time_min']) || isset($data['talk_time_sec'])) {
-                    $m = max(0, (int)($data['talk_time_min'] ?? 0));
-                    $s = max(0, min(59, (int)($data['talk_time_sec'] ?? 0)));
-                    $secs = ($m * 60) + $s;
-                }
-                $res['talk_time_seconds'] = $secs;
+                $res['talk_time_seconds'] = $positiveSecs;
             }
         } elseif ($this->isSiteVisitType($type)) {
             $vType = trim((string)($data['visit_type'] ?? 'Self Visit'));
@@ -421,6 +492,7 @@ class FollowUp extends Model
                     $res['actual_visit_at'] = !empty($fuDate) ? ($fuDate . ' ' . (!empty($fuTime) ? $fuTime : date('H:i:s'))) : date('Y-m-d H:i:s');
                 }
             }
+            $res['talk_time_seconds'] = $positiveSecs;
         } elseif ($this->isOnlinePresentationType($type)) {
             $off = trim((string)($data['presentation_offered'] ?? ''));
             $res['presentation_offered'] = in_array($off, ['Yes', 'No'], true) ? $off : null;
@@ -436,6 +508,10 @@ class FollowUp extends Model
 
             $fb = trim((string)($data['presentation_feedback'] ?? ''));
             $res['presentation_feedback'] = in_array($fb, ['Interested', 'Need Time', 'Not Interested', 'Not Applicable'], true) ? $fb : null;
+
+            $res['talk_time_seconds'] = $positiveSecs;
+        } elseif (trim((string)$type) !== '') {
+            $res['talk_time_seconds'] = $positiveSecs;
         }
 
         return $res;

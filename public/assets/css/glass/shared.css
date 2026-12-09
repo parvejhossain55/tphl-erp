@@ -1,0 +1,1036 @@
+/* ==========================================================================
+   TPHL-ERP — SHARED WORKSPACE CRYSTAL SPATIAL GLASS MODULE (glass/shared.css)
+   Scoped ONLY to Cross-Department Shared Modules: My Work, Tasks & Ledger,
+   Task Performance, Notifications, Approvals, Todo & Feature Requisitions.
+   Requires glass/core.css loaded before this file.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   MY WORK WORKSPACE INSIDE HRM V2 CRYSTAL GLASS (Airy Light / Deep / Dark)
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .my-work-workspace {
+    background: transparent !important;
+    color: var(--v2-text) !important;
+    padding: 6px 2px 34px !important;
+    font-family: var(--v2-font-body) !important;
+}
+
+body.hrm-v2-glass .my-work-workspace .mw-header-title {
+    font-family: var(--v2-font-heading) !important;
+    color: var(--v2-text) !important;
+    font-size: clamp(20px, 2.2vw, 27px) !important;
+}
+
+body.hrm-v2-glass .my-work-workspace .mw-header-tag,
+body.hrm-v2-glass .my-work-workspace .mw-header-subtitle {
+    color: var(--v2-text-muted) !important;
+}
+
+/* Deep Light Mode bare header text over emerald backdrop */
+html[data-v2-glass="deep"] body.hrm-v2-glass .my-work-workspace .mw-header-title {
+    color: #FFFFFF !important;
+    text-shadow: 0 2px 10px rgba(4, 22, 16, 0.52);
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .my-work-workspace .mw-header-tag,
+html[data-v2-glass="deep"] body.hrm-v2-glass .my-work-workspace .mw-header-subtitle,
+html[data-v2-glass="deep"] body.hrm-v2-glass .my-work-workspace .mw-tab-item:not(.active) {
+    color: rgba(241, 245, 249, 0.90) !important;
+    text-shadow: 0 1px 6px rgba(4, 22, 16, 0.42);
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .my-work-workspace .mw-tab-item.active {
+    color: #A7F3D0 !important;
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .my-work-workspace .mw-tab-item.active::after {
+    background-color: #34D399 !important;
+}
+
+/* Scope Tabs Bar in Crystal Glass */
+body.hrm-v2-glass .my-work-workspace .mw-tabs-wrap {
+    border-bottom-color: var(--v2-divider) !important;
+    margin-top: 16px !important;
+    margin-bottom: 18px !important;
+}
+
+body.hrm-v2-glass .my-work-workspace .mw-tab-item {
+    color: var(--v2-text-sec);
+}
+
+body.hrm-v2-glass .my-work-workspace .mw-tab-badge {
+    background: var(--v2-glass-sub) !important;
+    color: var(--v2-text) !important;
+    border: 1px solid var(--v2-glass-border-subtle);
+}
+
+/* Stat Cards & Main Task Cards as True Crystal Glass */
+body.hrm-v2-glass .my-work-workspace .mw-stat-card,
+body.hrm-v2-glass .my-work-workspace .mw-card {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(16px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-left-color: var(--v2-glass-border-left) !important;
+    border-radius: 18px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .my-work-workspace .mw-stat-card:hover {
+    background: var(--v2-glass-card-hover) !important;
+    border-color: var(--v2-glass-border-hi) !important;
+}
+
+body.hrm-v2-glass .my-work-workspace .mw-stat-card.active-metric {
+    border: 1.5px solid #0f6b43 !important;
+    box-shadow: 0 0 0 2px rgba(15, 107, 67, 0.22), var(--v2-glass-shadow) !important;
+}
+
+body.hrm-v2-glass .my-work-workspace .mw-stat-label,
+body.hrm-v2-glass .my-work-workspace .mw-stat-desc,
+body.hrm-v2-glass .my-work-workspace .mw-tasks-completed-text {
+    color: var(--v2-text-muted) !important;
+}
+
+body.hrm-v2-glass .my-work-workspace .mw-tasks-title,
+body.hrm-v2-glass .my-work-workspace .mw-stat-count.today {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .my-work-workspace .mw-search-input,
+body.hrm-v2-glass .my-work-workspace .mw-pill-btn {
+    background: var(--v2-glass-input) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    color: var(--v2-text) !important;
+    border-radius: 10px !important;
+}
+
+body.hrm-v2-glass .my-work-workspace .mw-header-tab:hover,
+body.hrm-v2-glass .my-work-workspace .mw-header-tab.active {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border) !important;
+}
+
+/* Task Detail Drawer & Confirm Modal in Crystal Glass */
+body.hrm-v2-glass .mw-td,
+body.hrm-v2-glass .mw-confirm-modal,
+body.hrm-v2-glass .mw-multi-panel,
+body.hrm-v2-glass .mw-mention-popup,
+body.hrm-v2-glass .mw-toast {
+    background: var(--v2-glass-modal) !important;
+    backdrop-filter: blur(26px) saturate(185%) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(185%) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+/* Dark Glass Contrast for My Work Elements */
+html[data-v2-glass="dark"] body.hrm-v2-glass .my-work-workspace .mw-tab-item:not(.active) {
+    color: #CBD5E1 !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .my-work-workspace .mw-tab-item.active {
+    color: #34D399 !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .my-work-workspace .mw-tab-item.active::after {
+    background-color: #34D399 !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .my-work-workspace table,
+html[data-v2-glass="dark"] body.hrm-v2-glass .my-work-workspace td,
+html[data-v2-glass="dark"] body.hrm-v2-glass .my-work-workspace th,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-td .mw-td-title,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-td .mw-td-val,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-td h4,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-td .mw-cl-item-text.unchecked,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-td .mw-act-head,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-confirm-title {
+    color: #F8FAFC !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-td .mw-td-label,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-td .mw-td-text,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-td .mw-act-comment,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-td .mw-act-time,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-confirm-desc {
+    color: #CBD5E1 !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-td .mw-figma-comment-box,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-td .mw-rev-textarea,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-td .mw-feedback-card,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-td .mw-td-file {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+    color: #F8FAFC !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .mw-td .mw-figma-comment-input {
+    color: #F8FAFC !important;
+}
+html[data-v2-glass="dark"] body.hrm-v2-glass .my-work-workspace .mw-search-box {
+    flex: 1 1 220px;
+}
+
+@media (max-width: 767.98px) {
+    body.hrm-v2-glass .my-work-workspace .mw-search-box {
+        width: 100% !important;
+        flex: 1 1 100% !important;
+    }
+    body.hrm-v2-glass .my-work-workspace .mw-toolbar {
+        padding: 0 12px 12px !important;
+        gap: 8px !important;
+    }
+    body.hrm-v2-glass .my-work-workspace .mw-tasks-header {
+        padding: 14px 12px 10px !important;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+}
+
+/* Notifications Center (/notifications) — Crystal Glass in Light, Deep & Dark + Mobile Responsive */
+body.hrm-v2-glass .notif-page-header,
+body.hrm-v2-glass .notif-card {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(22px) saturate(185%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(185%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 18px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .notif-page-header .border-top {
+    border-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .notif-pill {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    color: var(--v2-text-sec) !important;
+    white-space: nowrap;
+}
+
+body.hrm-v2-glass .notif-pill:hover {
+    background: rgba(15, 107, 67, 0.14) !important;
+    border-color: rgba(15, 107, 67, 0.36) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .notif-pill.active {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: #0f6b43 !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(15, 107, 67, 0.28) !important;
+}
+
+body.hrm-v2-glass .notif-pill .pill-cnt {
+    background: rgba(15, 107, 67, 0.12) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .notif-pill.active .pill-cnt {
+    background: rgba(255, 255, 255, 0.24) !important;
+    color: #ffffff !important;
+}
+
+body.hrm-v2-glass .notif-item {
+    border-bottom: 1px solid var(--v2-divider) !important;
+    background: transparent !important;
+    color: var(--v2-text) !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .notif-item:hover,
+html[data-v2-glass="deep"] body.hrm-v2-glass .notif-item:hover,
+html:not([data-v2-glass]) body.hrm-v2-glass .notif-item:hover {
+    background: rgba(255, 255, 255, 0.56) !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .notif-item.is-unread,
+html[data-v2-glass="deep"] body.hrm-v2-glass .notif-item.is-unread,
+html:not([data-v2-glass]) body.hrm-v2-glass .notif-item.is-unread {
+    background: rgba(15, 107, 67, 0.10) !important;
+    border-left: 3px solid #0f6b43 !important;
+}
+
+html[data-v2-glass="airy"] body.hrm-v2-glass .notif-item.is-unread:hover,
+html[data-v2-glass="deep"] body.hrm-v2-glass .notif-item.is-unread:hover,
+html:not([data-v2-glass]) body.hrm-v2-glass .notif-item.is-unread:hover {
+    background: rgba(15, 107, 67, 0.16) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .notif-item:hover {
+    background: rgba(255, 255, 255, 0.06) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .notif-item.is-unread {
+    background: rgba(15, 107, 67, 0.22) !important;
+    border-left: 3px solid #34D399 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .notif-item.is-unread:hover {
+    background: rgba(15, 107, 67, 0.30) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .notif-icon-box,
+html[data-v2-glass="dark"] body.hrm-v2-glass .notif-action-badge {
+    background: rgba(46, 196, 134, 0.18) !important;
+    color: #6EE7B7 !important;
+    border: 1px solid rgba(46, 196, 134, 0.32) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .notif-open-link {
+    color: #34D399 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .notif-unread-dot {
+    background: #34D399 !important;
+}
+
+body.hrm-v2-glass .notif-btn-brand {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: #0f6b43 !important;
+    color: #ffffff !important;
+}
+
+body.hrm-v2-glass .notif-btn-brand-outline {
+    background: var(--v2-glass-sub) !important;
+    border: 1.5px solid rgba(15, 107, 67, 0.45) !important;
+    color: #045C32 !important;
+}
+
+body.hrm-v2-glass .notif-btn-brand-outline:hover:not(:disabled) {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    color: #ffffff !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .notif-btn-brand-outline {
+    border-color: rgba(52, 211, 153, 0.52) !important;
+    color: #6EE7B7 !important;
+}
+
+@media (max-width: 767.98px) {
+    body.hrm-v2-glass .notif-page-header {
+        padding: 14px !important;
+    }
+    body.hrm-v2-glass #notifFilterPills {
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 4px;
+    }
+    body.hrm-v2-glass #notifFilterPills::-webkit-scrollbar {
+        display: none;
+    }
+    body.hrm-v2-glass .notif-item {
+        padding: 12px 14px !important;
+        gap: 10px !important;
+        flex-wrap: wrap;
+    }
+    body.hrm-v2-glass .notif-icon-box {
+        width: 34px !important;
+        height: 34px !important;
+        font-size: 14px !important;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   15F. Combined / Shared Modules Visible Across Sales & All Departments
+        (All Approval Requests, My Approval History, General Approval Requests,
+         My Todo Lists, Project Cameras & Email Station)
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .module-mini-card {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(18px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 12px !important;
+    box-shadow: var(--v2-glass-subshadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .module-mini-card:hover {
+    background: var(--v2-glass-card-hover) !important;
+    border-color: var(--v2-glass-border-hi) !important;
+}
+
+body.hrm-v2-glass .module-mini-card.is-active-filter {
+    border: 2px solid #0f6b43 !important;
+    background: rgba(15, 107, 67, 0.14) !important;
+    box-shadow: 0 0 0 3px rgba(15, 107, 67, 0.22), var(--v2-glass-subshadow) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .module-mini-card.is-active-filter {
+    border-color: #2ec486 !important;
+    background: rgba(46, 196, 134, 0.18) !important;
+    box-shadow: 0 0 0 3px rgba(46, 196, 134, 0.24) !important;
+}
+
+body.hrm-v2-glass #approvalTableTopScroll {
+    background: var(--v2-glass-sub) !important;
+    border-bottom-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .clickable-approval-row.actionable-approval-row td {
+    background-color: rgba(15, 107, 67, 0.06) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .clickable-approval-row.actionable-approval-row td {
+    background-color: rgba(46, 196, 134, 0.10) !important;
+}
+
+body.hrm-v2-glass .clickable-approval-row:hover td {
+    background-color: rgba(15, 107, 67, 0.11) !important;
+}
+
+/* My Todo Lists (/todo) — Crystal Glass Workspace + Mobile Responsive */
+body.hrm-v2-glass .todo-container {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(22px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .todo-sidebar {
+    background: var(--v2-glass-sub) !important;
+    border-right: 1px solid var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .todo-main {
+    background: transparent !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .nav-item-custom {
+    color: var(--v2-text-sec) !important;
+}
+
+body.hrm-v2-glass .nav-item-custom:hover {
+    background: rgba(15, 107, 67, 0.10) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .nav-item-custom.active {
+    background: linear-gradient(135deg, rgba(15, 107, 67, 0.18) 0%, rgba(123, 183, 179, 0.16) 100%) !important;
+    border-color: rgba(15, 107, 67, 0.34) !important;
+    color: #065f46 !important;
+}
+
+body.hrm-v2-glass .nav-item-custom.active i {
+    color: #0f6b43 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .nav-item-custom.active,
+html[data-v2-glass="dark"] body.hrm-v2-glass .nav-item-custom.active i {
+    color: #6EE7B7 !important;
+}
+
+body.hrm-v2-glass .project-header,
+body.hrm-v2-glass .task-desc,
+body.hrm-v2-glass .task-meta {
+    color: var(--v2-text-muted) !important;
+}
+
+body.hrm-v2-glass .task-header,
+body.hrm-v2-glass .task-title {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .task-item,
+body.hrm-v2-glass .add-task-form {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .task-item:hover {
+    background: var(--v2-glass-sub-hover) !important;
+    border-color: var(--v2-glass-border-hi) !important;
+}
+
+body.hrm-v2-glass .btn-add-task {
+    background: rgba(15, 107, 67, 0.12) !important;
+    border: 1.5px dashed rgba(15, 107, 67, 0.45) !important;
+    color: #065f46 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .btn-add-task {
+    background: rgba(46, 196, 134, 0.14) !important;
+    border-color: rgba(46, 196, 134, 0.45) !important;
+    color: #6EE7B7 !important;
+}
+
+@media (max-width: 991.98px) {
+    body.hrm-v2-glass .todo-wrapper {
+        flex-direction: column !important;
+    }
+    body.hrm-v2-glass .todo-sidebar {
+        width: 100% !important;
+        border-right: none !important;
+        border-bottom: 1px solid var(--v2-divider) !important;
+        padding: 16px 14px !important;
+    }
+    body.hrm-v2-glass .todo-main {
+        padding: 18px 14px !important;
+    }
+    body.hrm-v2-glass .task-header {
+        font-size: 1.25rem !important;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   15G. Task Performance & Management Dashboards (.tphl-team-container,
+        .tphl-perf-container, .mgmt-container) — Authentic Crystal Spatial Glass
+        + 4W/3M/6M Pill Spacing + 3-Mode Contrast & Mobile Responsiveness
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .tphl-team-container,
+body.hrm-v2-glass .tphl-perf-container,
+body.hrm-v2-glass .mgmt-container {
+    background: transparent !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .team-header-title,
+body.hrm-v2-glass .perf-header-title,
+body.hrm-v2-glass .mgmt-header-title {
+    color: var(--v2-text) !important;
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .team-header-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .perf-header-title,
+html[data-v2-glass="deep"] body.hrm-v2-glass .mgmt-header-title {
+    color: #FFFFFF !important;
+    text-shadow: 0 2px 12px rgba(0, 18, 12, 0.45);
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .team-header-tag,
+html[data-v2-glass="deep"] body.hrm-v2-glass .perf-header-tag,
+html[data-v2-glass="deep"] body.hrm-v2-glass .mgmt-header-tag {
+    color: #A7F3D0 !important;
+    text-shadow: 0 1px 8px rgba(0, 18, 12, 0.40);
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .team-header-tag,
+html[data-v2-glass="dark"] body.hrm-v2-glass .perf-header-tag,
+html[data-v2-glass="dark"] body.hrm-v2-glass .mgmt-header-tag {
+    color: #34D399 !important;
+}
+
+/* Convert Solid White Task Performance / Management Cards to Authentic Crystal Glass */
+body.hrm-v2-glass .team-filter-card,
+body.hrm-v2-glass .team-kpi-card,
+body.hrm-v2-glass .team-chart-card,
+body.hrm-v2-glass .team-table-card,
+body.hrm-v2-glass .perf-filter-card,
+body.hrm-v2-glass .perf-kpi-card,
+body.hrm-v2-glass .perf-chart-card,
+body.hrm-v2-glass .perf-table-card,
+body.hrm-v2-glass .mgmt-filter-card,
+body.hrm-v2-glass .mgmt-kpi-card,
+body.hrm-v2-glass .mgmt-chart-card,
+body.hrm-v2-glass .mgmt-table-card {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .team-kpi-val,
+body.hrm-v2-glass .perf-kpi-val,
+body.hrm-v2-glass .mgmt-kpi-val,
+body.hrm-v2-glass .team-chart-title,
+body.hrm-v2-glass .workload-name,
+body.hrm-v2-glass .team-table td {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .team-kpi-title,
+body.hrm-v2-glass .team-kpi-sub,
+body.hrm-v2-glass .perf-kpi-label,
+body.hrm-v2-glass .perf-kpi-sub,
+body.hrm-v2-glass .team-chart-subtitle,
+body.hrm-v2-glass .team-filter-label,
+body.hrm-v2-glass .mgmt-filter-label,
+body.hrm-v2-glass .workload-count,
+body.hrm-v2-glass .team-tab-item:not(.active) {
+    color: var(--v2-text-muted) !important;
+}
+
+/* Mode Pills, Export & Select Pills */
+body.hrm-v2-glass .team-mode-pills,
+body.hrm-v2-glass .mgmt-mode-pills {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    backdrop-filter: blur(14px) saturate(165%) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(165%) !important;
+    gap: 4px !important;
+    align-items: center !important;
+}
+
+body.hrm-v2-glass .team-mode-pill,
+body.hrm-v2-glass .mgmt-mode-pill {
+    color: var(--v2-text-sec) !important;
+}
+
+body.hrm-v2-glass .team-mode-pill.active,
+body.hrm-v2-glass .mgmt-mode-pill.active {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    color: #ffffff !important;
+    box-shadow: 0 3px 10px rgba(15, 107, 67, 0.28) !important;
+}
+
+/* Fix Squished 4W / 3M / 6M Trend Time Pills */
+body.hrm-v2-glass .perf-time-pill {
+    border: none !important;
+    background: transparent !important;
+    color: var(--v2-text-sec) !important;
+    padding: 4px 11px !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    border-radius: 14px !important;
+    line-height: 1.3 !important;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+}
+
+body.hrm-v2-glass .perf-time-pill:hover {
+    background: rgba(15, 107, 67, 0.12) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .perf-time-pill.active {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    color: #ffffff !important;
+    box-shadow: 0 2px 8px rgba(15, 107, 67, 0.28) !important;
+}
+
+body.hrm-v2-glass .team-btn-export,
+body.hrm-v2-glass .perf-btn-export,
+body.hrm-v2-glass .mgmt-btn-export {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+    backdrop-filter: blur(14px) !important;
+    -webkit-backdrop-filter: blur(14px) !important;
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .team-btn-export,
+html[data-v2-glass="deep"] body.hrm-v2-glass .perf-btn-export,
+html[data-v2-glass="deep"] body.hrm-v2-glass .mgmt-btn-export,
+html[data-v2-glass="deep"] body.hrm-v2-glass .team-mode-pills,
+html[data-v2-glass="deep"] body.hrm-v2-glass .mgmt-mode-pills {
+    background: rgba(255, 255, 255, 0.88) !important;
+    border-color: rgba(255, 255, 255, 0.96) !important;
+    color: #064E2E !important;
+}
+
+body.hrm-v2-glass .team-btn-add,
+body.hrm-v2-glass .perf-btn-add,
+body.hrm-v2-glass .mgmt-btn-add {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: rgba(255, 255, 255, 0.26) !important;
+    color: #ffffff !important;
+}
+
+body.hrm-v2-glass .team-select-pill,
+body.hrm-v2-glass .perf-select-pill,
+body.hrm-v2-glass .mgmt-select-pill,
+body.hrm-v2-glass .perf-search-input {
+    background: var(--v2-glass-input) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .workload-item:hover {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border) !important;
+}
+
+body.hrm-v2-glass .workload-avatar,
+body.hrm-v2-glass .workload-bar-wrap,
+body.hrm-v2-glass .team-tab-pill {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .workload-callout {
+    background: rgba(15, 107, 67, 0.12) !important;
+    border-color: rgba(15, 107, 67, 0.28) !important;
+    color: var(--v2-text) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .workload-callout {
+    background: rgba(46, 196, 134, 0.15) !important;
+    border-color: rgba(46, 196, 134, 0.32) !important;
+}
+
+body.hrm-v2-glass .team-table-header {
+    border-bottom-color: var(--v2-divider) !important;
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+}
+
+body.hrm-v2-glass .team-table th {
+    background: var(--v2-thead-bg) !important;
+    color: var(--v2-text-sec) !important;
+    border-bottom-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .team-table td {
+    border-bottom-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .team-table tbody tr:hover {
+    background-color: var(--v2-row-hover) !important;
+}
+
+@media (max-width: 767.98px) {
+    body.hrm-v2-glass .team-select-pill,
+    body.hrm-v2-glass .perf-select-pill,
+    body.hrm-v2-glass .mgmt-select-pill {
+        width: 100% !important;
+        min-height: 40px;
+    }
+    body.hrm-v2-glass .team-tabs {
+        overflow-x: auto;
+        white-space: nowrap;
+        width: 100%;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   15I. Employee Task Ledger & Task Sheets (all-employee-tasks.php, task-sheets.php)
+        Full Crystal Spatial Glass across Airy Light, Deep Light & Dark Glass
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .app__slide-wrapper {
+    --paper: transparent;
+    --bg-main: transparent;
+    --text-main: var(--v2-text);
+    --text-muted: var(--v2-text-muted);
+    --rule: var(--v2-divider);
+}
+
+body.hrm-v2-glass .ledger-header,
+body.hrm-v2-glass .sheet-panel,
+body.hrm-v2-glass .entry-panel {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 16px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .card__wrapper > .ledger-header {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+body.hrm-v2-glass .brand h1,
+body.hrm-v2-glass .header-meta strong,
+body.hrm-v2-glass .stat-pill strong,
+body.hrm-v2-glass .sheet-panel h3,
+body.hrm-v2-glass .sheet-panel h4,
+body.hrm-v2-glass .sheet-panel h5,
+body.hrm-v2-glass .sheet-panel .empty-state h3,
+body.hrm-v2-glass .sheet-panel .empty-state h4 {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .brand h1 span,
+body.hrm-v2-glass .header-meta,
+body.hrm-v2-glass .filter-label,
+body.hrm-v2-glass .toolbar-label,
+body.hrm-v2-glass .sheet-panel .empty-state p {
+    color: var(--v2-text-muted) !important;
+}
+
+body.hrm-v2-glass .sheet-toolbar {
+    background: var(--v2-glass-sub) !important;
+    border-bottom: 1px solid var(--v2-divider) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .filter-status-row {
+    border-top-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .filter-control,
+body.hrm-v2-glass .filter-bar .select2-container .select2-selection--single {
+    background: var(--v2-glass-input) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .filter-bar .select2-container--default .select2-selection--single .select2-selection__rendered {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .filter-checkbox-label,
+body.hrm-v2-glass .filter-divider span,
+body.hrm-v2-glass .stat-pill,
+body.hrm-v2-glass .btn-reset,
+body.hrm-v2-glass .btn-icon,
+body.hrm-v2-glass .btn-all-time:not(.active) {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .filter-checkbox-label:hover,
+body.hrm-v2-glass .btn-reset:hover,
+body.hrm-v2-glass .btn-icon:hover,
+body.hrm-v2-glass .btn-all-time:not(.active):hover {
+    background: var(--v2-glass-sub-hover) !important;
+    border-color: rgba(15, 107, 67, 0.45) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .btn-apply,
+body.hrm-v2-glass .btn-all-time.active,
+body.hrm-v2-glass .btn-export-excel {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff !important;
+}
+
+body.hrm-v2-glass .filter-indicator-badge {
+    background: rgba(15, 107, 67, 0.14) !important;
+    border-color: rgba(15, 107, 67, 0.30) !important;
+    color: #065f46 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .filter-indicator-badge {
+    background: rgba(46, 196, 134, 0.18) !important;
+    border-color: rgba(46, 196, 134, 0.36) !important;
+    color: #6EE7B7 !important;
+}
+
+body.hrm-v2-glass .sheet-panel .empty-state {
+    background: transparent !important;
+    color: var(--v2-text) !important;
+}
+
+/* --------------------------------------------------------------------------
+   15K. Feature Requisitions Module (index.php, create.php, show.php)
+        Full Crystal Spatial Glass across Airy Light, Deep Light, Dark Glass
+        + Tablet & Mobile Responsive Stepper / Filters / Tabs
+   -------------------------------------------------------------------------- */
+body.hrm-v2-glass .fr-wrap,
+body.hrm-v2-glass .fr-detail-wrap {
+    padding: 6px 2px 32px !important;
+}
+
+body.hrm-v2-glass .fr-hero {
+    background: linear-gradient(135deg, rgba(15, 107, 67, 0.88) 0%, rgba(15, 118, 110, 0.84) 100%) !important;
+    backdrop-filter: blur(20px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.32) !important;
+    border-radius: 18px !important;
+    box-shadow: 0 12px 28px rgba(6, 46, 32, 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.35) !important;
+}
+
+body.hrm-v2-glass .fr-kpi-card,
+body.hrm-v2-glass .fr-card,
+body.hrm-v2-glass .fr-form-card,
+body.hrm-v2-glass .fr-box,
+body.hrm-v2-glass .fr-case-card,
+body.hrm-v2-glass .fr-mywork-card,
+body.hrm-v2-glass .fr-assign-card,
+body.hrm-v2-glass .fr-uat-box,
+body.hrm-v2-glass .fr-uat-card,
+body.hrm-v2-glass .fr-approval-box,
+body.hrm-v2-glass .fr-review-box {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(20px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-radius: 16px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .fr-kpi-card:hover {
+    background: var(--v2-glass-card-hover) !important;
+    border-color: var(--v2-glass-border-hi) !important;
+}
+
+/* Harmonize Feature Requisition KPI & Action Accents to TPHL 2-Color Palette */
+body.hrm-v2-glass .fr-kpi-card[style*="#2563eb"],
+body.hrm-v2-glass .fr-kpi-card[style*="#6366f1"],
+body.hrm-v2-glass .fr-review-box,
+body.hrm-v2-glass .fr-uat-box {
+    border-left: 3.5px solid #0f766e !important;
+}
+
+body.hrm-v2-glass .fr-approval-box,
+body.hrm-v2-glass .fr-mywork-card {
+    border-left: 4px solid #0f6b43 !important;
+}
+
+body.hrm-v2-glass .fr-kpi-card[style*="#f59e0b"] {
+    border-left: 3.5px solid #d97706 !important;
+}
+
+body.hrm-v2-glass .fr-kpi-val,
+body.hrm-v2-glass .fr-section-title,
+body.hrm-v2-glass .fr-box-title,
+body.hrm-v2-glass .fr-case-body,
+body.hrm-v2-glass .fr-mw-chip strong,
+body.hrm-v2-glass .fr-card h5,
+body.hrm-v2-glass .fr-card h6 {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .fr-kpi-lbl,
+body.hrm-v2-glass .fr-filter-grid .form-label,
+body.hrm-v2-glass .fr-tl-sys-text,
+body.hrm-v2-glass .fr-mw-chip {
+    color: var(--v2-text-muted) !important;
+}
+
+body.hrm-v2-glass .fr-section-title,
+body.hrm-v2-glass .fr-box-title,
+body.hrm-v2-glass .fr-case-head,
+body.hrm-v2-glass .fr-mw-head {
+    border-bottom-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .fr-tab-pill:not(.active),
+body.hrm-v2-glass .fr-tl-chip:not(.active),
+body.hrm-v2-glass .fr-step:not(.is-active):not(.is-done),
+body.hrm-v2-glass .fr-composer,
+body.hrm-v2-glass .fr-mw-chip,
+body.hrm-v2-glass .fr-mw-progress-wrap,
+body.hrm-v2-glass .fr-cmt-file-chip,
+body.hrm-v2-glass .fr-cmt-att-doc,
+body.hrm-v2-glass .fr-tl-bubble,
+body.hrm-v2-glass .fr-sh-row,
+body.hrm-v2-glass .fr-reset-btn {
+    background: var(--v2-glass-sub) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .fr-tab-pill:not(.active):hover,
+body.hrm-v2-glass .fr-tl-chip:not(.active):hover {
+    background: var(--v2-glass-sub-hover) !important;
+    border-color: rgba(15, 107, 67, 0.45) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .fr-tab-pill.active,
+body.hrm-v2-glass .fr-tl-chip.active,
+body.hrm-v2-glass .fr-step.is-active,
+body.hrm-v2-glass .fr-btn-approve {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    border-color: rgba(255, 255, 255, 0.30) !important;
+    color: #ffffff !important;
+    box-shadow: 0 5px 14px rgba(15, 107, 67, 0.28) !important;
+}
+
+body.hrm-v2-glass .fr-step.is-done {
+    background: rgba(15, 107, 67, 0.14) !important;
+    border-color: rgba(15, 107, 67, 0.36) !important;
+    color: #065f46 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass .fr-step.is-done {
+    background: rgba(46, 196, 134, 0.18) !important;
+    border-color: rgba(46, 196, 134, 0.38) !important;
+    color: #6EE7B7 !important;
+}
+
+body.hrm-v2-glass .fr-card .bg-light,
+body.hrm-v2-glass .fr-card .border-bottom.bg-light {
+    background: var(--v2-glass-sub) !important;
+    border-bottom-color: var(--v2-divider) !important;
+    color: var(--v2-text-muted) !important;
+}
+
+body.hrm-v2-glass .fr-table th,
+body.hrm-v2-glass .fr-assign-table thead th,
+body.hrm-v2-glass .fr-diff-table th {
+    background: var(--v2-thead-bg) !important;
+    color: var(--v2-text-sec) !important;
+    border-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .fr-table td,
+body.hrm-v2-glass .fr-assign-table tbody td,
+body.hrm-v2-glass .fr-diff-table td {
+    color: var(--v2-text) !important;
+    border-color: var(--v2-divider) !important;
+}
+
+body.hrm-v2-glass .fr-table tr:hover td,
+body.hrm-v2-glass .fr-assign-table tbody tr:hover td {
+    background: var(--v2-row-hover) !important;
+}
+
+body.hrm-v2-glass .fr-mention-popup {
+    background: var(--v2-glass-modal) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .fr-approval-note {
+    background: var(--v2-glass-input) !important;
+    border-color: var(--v2-glass-border) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass .fr-case-body.is-clamped::after {
+    background: transparent !important;
+}
+
+/* Deep Light Wall Header for Create / Show Feature Requisition */
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .py-3 > .d-flex h4,
+html[data-v2-glass="deep"] body.hrm-v2-glass .fr-detail-wrap > .d-flex h4 {
+    color: #FFFFFF !important;
+    text-shadow: 0 2px 12px rgba(0, 18, 12, 0.45);
+}
+
+html[data-v2-glass="deep"] body.hrm-v2-glass .app__slide-wrapper > .py-3 > .d-flex a.text-muted,
+html[data-v2-glass="deep"] body.hrm-v2-glass .fr-detail-wrap > .d-flex a.text-muted {
+    color: rgba(236, 253, 245, 0.94) !important;
+    text-shadow: 0 1px 8px rgba(0, 18, 12, 0.36);
+}
+
+@media (max-width: 991.98px) {
+    body.hrm-v2-glass .fr-stepper {
+        grid-template-columns: repeat(3, 1fr) !important;
+    }
+}
+
+@media (max-width: 767.98px) {
+    body.hrm-v2-glass .fr-stepper {
+        grid-template-columns: repeat(2, 1fr) !important;
+    }
+    body.hrm-v2-glass .fr-hero {
+        padding: 14px 16px !important;
+    }
+    body.hrm-v2-glass .fr-filter-search,
+    body.hrm-v2-glass .fr-filter-field,
+    body.hrm-v2-glass .fr-filter-actions {
+        flex: 1 1 100% !important;
+        min-width: 100% !important;
+    }
+}
+

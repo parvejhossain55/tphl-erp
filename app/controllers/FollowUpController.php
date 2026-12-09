@@ -25,18 +25,47 @@ class FollowUpController extends Controller
         if (session_status() === PHP_SESSION_NONE) session_start();
 
         // Save where the user came from so we can redirect back after creating a follow-up
-        // Only save if referer is NOT the follow-up page itself (avoids overwriting on page refresh)
-        $referer = $_SERVER['HTTP_REFERER'] ?? '';
+        // Only save if referer/return_url is NOT the follow-up page itself (avoids overwriting on page refresh)
         $followUpUrl = $GLOBALS['base_url'] . '/follow-up-leads';
-        if (!empty($referer) && strpos($referer, $followUpUrl) === false) {
-            $_SESSION['follow_up_return_url'] = $referer;
+        $reqReturnUrl = trim((string)($_GET['return_url'] ?? ''));
+        if ($reqReturnUrl !== '' && strpos($reqReturnUrl, $followUpUrl) === false) {
+            // Allow only relative paths or URLs matching our base_url
+            if (str_starts_with($reqReturnUrl, '/') || str_starts_with($reqReturnUrl, (string)$GLOBALS['base_url'])) {
+                $_SESSION['follow_up_return_url'] = $reqReturnUrl;
+            }
+        } else {
+            $referer = $_SERVER['HTTP_REFERER'] ?? '';
+            if (!empty($referer) && strpos($referer, $followUpUrl) === false) {
+                $_SESSION['follow_up_return_url'] = $referer;
+            }
         }
+        $backUrl = $_SESSION['follow_up_return_url'] ?? ($GLOBALS['base_url'] . '/my-assigned-leads');
 
         $leads = [];
+        $leadMeta = null;
         if ($lead_id) {
             $singleLead = $this->leadModel->find($lead_id);
             if ($singleLead) {
                 $leads[] = $singleLead;
+            }
+            $metaStmt = $this->db->prepare("
+                SELECT l.id,
+                       COALESCE(NULLIF(l.full_name, ''), NULLIF(l.lead_name, ''), CONCAT('Lead #', l.id)) AS full_name,
+                       COALESCE(NULLIF(l.phone, ''), NULLIF(l.phone_number, '')) AS phone,
+                       l.assigned_id, l.project_id, l.lead_type,
+                       u_own.full_name AS assigned_to_name,
+                       p.name AS project_name
+                FROM leads l
+                LEFT JOIN users u_own ON l.assigned_id = u_own.id
+                LEFT JOIN projects p ON l.project_id = p.id
+                WHERE l.id = ? LIMIT 1
+            ");
+            if ($metaStmt) {
+                $lidInt = (int)$lead_id;
+                $metaStmt->bind_param("i", $lidInt);
+                $metaStmt->execute();
+                $leadMeta = $metaStmt->get_result()->fetch_assoc();
+                $metaStmt->close();
             }
         } else {
             $leads = $this->leadModel->getAll(); // fallback
@@ -64,18 +93,30 @@ class FollowUpController extends Controller
             $teamMembers = []; // no team assigned → empty
         }
 
+        // Interested locations datalist
+        $interestedLocations = [];
+        $locRes = $this->db->query("SELECT DISTINCT interested_location_name FROM leads WHERE interested_location_name IS NOT NULL AND interested_location_name != '' ORDER BY interested_location_name ASC LIMIT 100");
+        if ($locRes) {
+            while ($lr = $locRes->fetch_assoc()) {
+                $interestedLocations[] = $lr['interested_location_name'];
+            }
+        }
+
         $this->view("sales-developments/followUp-leads/followUpLeads", [
             "current_route" => "follow-up-leads",
-            "page_title" => "Follow Up Lead List",
+            "page_title" => "Follow Up Lead",
             "followUpLeads" => $followUpLeads,
             "projects" => $projects,
             "flats" => $flats,
             "leads" => $leads,
+            "leadMeta" => $leadMeta,
             "selected_lead_id" => $lead_id,
             "assignedUsers" => $assignedUsers,
             "teams" => $teams,
             "teamMembers" => $teamMembers,
             "transferableUsers" => $this->userModel->getSalesTransferableUsers(),
+            "interestedLocations" => $interestedLocations,
+            "backUrl" => $backUrl,
         ]);
 
         // print_r($followUpLeads);
@@ -155,6 +196,19 @@ public function store()
             header("Location: " . ($_SERVER['HTTP_REFERER'] ?? "{$GLOBALS['base_url']}/follow-up-leads/{$leadId}"));
             exit;
         }
+    }
+
+    // Validation: Mandatory time/duration entry for Connected calls, Conducted visits/presentations, and active follow-up types
+    $durationErr = $this->followUpModel->validateActivityDuration($followUpData);
+    if ($durationErr !== null) {
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['status' => 'error', 'message' => $durationErr]);
+            exit;
+        }
+        setError($durationErr);
+        header("Location: " . ($_SERVER['HTTP_REFERER'] ?? "{$GLOBALS['base_url']}/follow-up-leads/{$leadId}"));
+        exit;
     }
 
     $currentUserId = $_SESSION['user']['id'] ?? 0;
@@ -458,6 +512,19 @@ public function store()
                 header("Location: " . ($_SERVER['HTTP_REFERER'] ?? "{$GLOBALS['base_url']}/my-assigned-leads"));
                 exit;
             }
+        }
+
+        // Validation: Mandatory time/duration entry for Connected calls, Conducted visits/presentations, and active follow-up types
+        $durationErr = $this->followUpModel->validateActivityDuration($followUpData);
+        if ($durationErr !== null) {
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                echo json_encode(['status' => 'error', 'message' => $durationErr]);
+                exit;
+            }
+            setError($durationErr);
+            header("Location: " . ($_SERVER['HTTP_REFERER'] ?? "{$GLOBALS['base_url']}/my-assigned-leads"));
+            exit;
         }
 
         // Update Lead Transferred if provided

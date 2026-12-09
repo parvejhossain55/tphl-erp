@@ -298,7 +298,7 @@ class AccountClientController extends Controller
             "totalClients" => $totalClients,
             "totalPages" => $totalPages,
             "currentPage" => $page,
-            "limit" => $limit,
+            "limit" => $limitParam,
             "search" => $search,
             "paymentType" => $paymentType,
             "paymentStats" => $paymentStats,
@@ -1084,15 +1084,24 @@ public function indexTwo($bookingId = null)
         if (empty($endDate)) $endDate = null;
 
         $page = max(1, (int)($_GET['page'] ?? 1));
-        $limit = min(100, max(5, (int)($_GET['limit'] ?? 20)));
-        $offset = ($page - 1) * $limit;
+        $rawLimit = strtolower(trim((string)($_GET['limit'] ?? '20')));
+        $isAllLimit = ($rawLimit === 'all');
+        $limit = $isAllLimit ? null : min(100, max(5, (int)$rawLimit ?: 20));
+        $limitParam = $isAllLimit ? 'all' : $limit;
+        $offset = $isAllLimit ? 0 : (($page - 1) * $limit);
 
         // Get total count & paginated clients
         $totalClients = $this->clientModel->getTotalClientsCount($effectiveProjectId, $verificationStatus, $search, $hasConflict, $dateType, $startDate, $endDate);
-        $totalPages = $totalClients > 0 ? (int)ceil($totalClients / $limit) : 1;
-        if ($page > $totalPages && $totalPages > 0) {
-            $page = $totalPages;
-            $offset = ($page - 1) * $limit;
+        if ($isAllLimit) {
+            $page = 1;
+            $totalPages = 1;
+            $offset = 0;
+        } else {
+            $totalPages = $totalClients > 0 ? (int)ceil($totalClients / $limit) : 1;
+            if ($page > $totalPages && $totalPages > 0) {
+                $page = $totalPages;
+                $offset = ($page - 1) * $limit;
+            }
         }
 
         $clients = $this->clientModel->getAllClients($effectiveProjectId, $verificationStatus, $search, $limit, $offset, $hasConflict, $dateType, $startDate, $endDate);
@@ -1209,10 +1218,19 @@ public function indexTwo($bookingId = null)
 
         if ($isAjax) {
             $tableHtml = $this->renderCedRowsHtml($clients);
-            $paginationHtml = $this->generateAjaxPagination($page, $totalPages, $totalClients, $limit, 'loadCedClientsPage');
-            $startEntry = $totalClients > 0 ? (($page - 1) * $limit) + 1 : 0;
-            $endEntry = min($totalClients, $page * $limit);
-            $infoText = "Showing {$startEntry} to {$endEntry} of {$totalClients} entries";
+            if ($isAllLimit) {
+                $startEntry = $totalClients > 0 ? 1 : 0;
+                $endEntry = $totalClients;
+                $infoText = "Showing {$startEntry} to {$endEntry} of {$totalClients} entries";
+                $paginationHtml = $totalClients > 0
+                    ? '<div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2 w-100"><div class="text-muted fs-13 font-semibold pagination-info-text">Showing <span class="text-dark fw-bold">1</span> to <span class="text-dark fw-bold">' . $totalClients . '</span> of <span class="text-dark fw-bold">' . $totalClients . '</span> entries (All)</div></div>'
+                    : '';
+            } else {
+                $paginationHtml = $this->generateAjaxPagination($page, $totalPages, $totalClients, $limit, 'loadCedClientsPage');
+                $startEntry = $totalClients > 0 ? (($page - 1) * $limit) + 1 : 0;
+                $endEntry = min($totalClients, $page * $limit);
+                $infoText = "Showing {$startEntry} to {$endEntry} of {$totalClients} entries";
+            }
 
             $paymentStats = $this->clientModel->getPaymentStatistics($effectiveProjectId);
 
@@ -1226,7 +1244,7 @@ public function indexTwo($bookingId = null)
                 'full_payment_completed' => (int)($paymentStats['full_payment_completed'] ?? 0),
                 'approved_bookings' => (int)($paymentStats['approved_bookings'] ?? 0),
                 'units_booked' => (int)($paymentStats['units_booked'] ?? $paymentStats['total_units_booked'] ?? $paymentStats['approved_bookings'] ?? 0),
-                'limit' => $limit,
+                'limit' => $limitParam,
                 'table_html' => $tableHtml,
                 'pagination_html' => $paginationHtml,
                 'info_text' => $infoText
@@ -1273,7 +1291,7 @@ public function indexTwo($bookingId = null)
             "totalClients" => $totalClients,
             "totalPages" => $totalPages,
             "currentPage" => $page,
-            "limit" => $limit,
+            "limit" => $limitParam,
             "search" => $search,
             "paymentStats" => $paymentStats,
             "collectionStats" => $collectionStats,
@@ -2540,11 +2558,10 @@ public function addCedTransaction()
 
     $paymentType = $_POST['payment_type'] ?? '';
 
-    // Allow all standard payment types for CED (excluding 'others')
+    // Allow all standard payment types for CED (excluding 'others' and 'mutation_cost')
     $allowedCedPaymentTypes = [
         'booking_money',
         'registration',
-        'mutation_cost',
         'land_share',
         'development_charge',
         'shop_service_charge',
@@ -2969,7 +2986,7 @@ public function addTransaction()
         if (session_status() === PHP_SESSION_NONE) session_start();
 
         $paymentType = $_POST['payment_type'] ?? '';
-        if ($paymentType === 'others') {
+        if (in_array($paymentType, ['others', 'mutation_cost'], true)) {
             setError("Invalid payment type selected.");
             header("Location: {$GLOBALS['base_url']}/client-cash-in-form?booking_id={$bookingId}");
             exit;
@@ -3307,7 +3324,7 @@ public function updateTransaction()
         }
 
         $postedPaymentType = $_POST['payment_type'] ?? 'emi';
-        if ($postedPaymentType === 'others') {
+        if (in_array($postedPaymentType, ['others', 'mutation_cost'], true)) {
             setError("Invalid payment type selected.");
             $redirectFail = !empty($_POST['from_unverified_modal'])
                 ? (!empty($_POST['redirect_to']) ? "{$GLOBALS['base_url']}/" . ltrim($_POST['redirect_to'], '/') : "{$GLOBALS['base_url']}/clients-cash-in-history-view/{$bookingId}")
@@ -4651,7 +4668,7 @@ public function addPayment()
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $data = $_POST;
 
-        if (($data['payment_type'] ?? '') === 'others') {
+        if (in_array($data['payment_type'] ?? '', ['others', 'mutation_cost'], true)) {
             echo json_encode(['success' => false, 'message' => 'Invalid payment type selected.']);
             return;
         }

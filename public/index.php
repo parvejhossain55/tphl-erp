@@ -2,6 +2,10 @@
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+// Auto-invalidate short-lived session dashboard micro-cache on any mutating POST request
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_SESSION['_tphl_fast_cache'])) {
+    $_SESSION['_tphl_fast_cache'] = [];
+}
 
 // =========================================================================
 // Maintenance Mode (লাইভে অন করতে true করুন, অফ করতে false করুন)
@@ -25,6 +29,7 @@ mysqli_report(MYSQLI_REPORT_OFF);
 // ini_set('display_errors', 0);
 // Load helper functions and composer autoloader
 require_once("../app/helpers/helper.php");
+require_once __DIR__ . '/../app/helpers/hrm_v2_helper.php';
 require_once __DIR__ . '/../vendor/autoload.php';
 
 // Custom Autoloader Fallback for Controllers & Models
@@ -68,6 +73,7 @@ $routes = array_merge(
     require $root . '/app/routes/web.php',
     require $root . '/app/routes/crm.php',
     require $root . '/app/routes/hrm.php',
+    require $root . '/app/routes/hrm_v2.php',
     require $root . '/app/routes/construction.php',
     require $root . '/app/routes/accounts.php'
 );

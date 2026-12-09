@@ -683,6 +683,7 @@ if (!isset($discountApprovalReq)) {
         $kpiBookingMoney    = (float)($paymentSummary['booking_money'] ?? 0);
         $kpiDiscountAmt     = (float)($paymentSummary['discount_amount'] ?? 0);
         $kpiNetReceived     = (float)($paymentSummary['net_received'] ?? 0);
+        $kpiUnverifiedPaid  = (float)($paymentSummary['total_unverified_paid'] ?? 0);
         $kpiTotalDue        = (float)($paymentSummary['total_due'] ?? 0);
         $liveAccruedPenaltyCard = round((float)($paymentSummary['accrued_penalty'] ?? 0), 2);
         $displayTotalPenaltyDue = (float)($paymentSummary['total_penalty_due'] ?? max(0, $totalPenaltyChargedCalculated - $totalPenaltyWaivedCalculated - $displayTotalPenaltyPaid));
@@ -753,6 +754,13 @@ if (!isset($discountApprovalReq)) {
                         <i class="fa-light fa-calendar-check me-1"></i>Last Paid:
                         <strong><?= !empty($paymentSummary['last_payment_date']) ? date('d M, Y', strtotime($paymentSummary['last_payment_date'])) : 'N/A' ?></strong>
                     </span>
+                    <?php if ($kpiUnverifiedPaid > 0): ?>
+                        <span class="cl-kpi-pill" style="background:rgba(245,158,11,0.12);color:#b45309;border:1px solid rgba(245,158,11,0.28);font-size:10.5px;padding:2px 7px;" title="Total unverified payments awaiting verification">
+                            <i class="fa-light fa-clock me-1"></i>Unverified: <strong>TK. <?= number_format($kpiUnverifiedPaid, 2) ?></strong>
+                        </span>
+                    <?php else: ?>
+                        <span class="text-muted">Unverified: <strong>TK. 0.00</strong></span>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -3224,9 +3232,6 @@ if (!isset($discountApprovalReq)) {
                             <select name="payment_type" id="edit_unverified_payment_type" class="form-select" required>
                                 <option value="booking_money">Booking Money</option>
                                 <option value="registration">Registration</option>
-                                <?php if (!$isShop): ?>
-                                <option value="mutation_cost">Mutation Cost</option>
-                                <?php endif; ?>
                                 <option value="development_charge">Development Charge</option>
                                 <?php if ($isShop): ?>
                                 <option value="shop_service_charge">Shop Service Charge</option>

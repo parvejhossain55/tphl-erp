@@ -333,15 +333,25 @@ class ClientRefundController extends Controller
     // TEAM REFUNDS PORTAL (For Team Leaders & Sales Executives)
     // =========================================================================
 
+    /** Check whether a refund belongs to the given Sales Executive */
+    private function isSalesExecOwnRefund(array $refund, int $userId): bool
+    {
+        $salesById  = (int)($refund['sales_by_id'] ?? 0);
+        $assignedId = (int)($refund['assigned_id'] ?? 0);
+        $reqById    = (int)($refund['requested_by'] ?? 0);
+
+        if ($salesById > 0) {
+            return $salesById === $userId || $reqById === $userId;
+        }
+        return $assignedId === $userId || $reqById === $userId;
+    }
+
     public function teamRefunds()
     {
         $allRoles = $this->getAllUserRoles();
-        if (in_array(38, $allRoles, true) || (function_exists('isSalesManager') && isSalesManager())) {
-            $teamScope = $this->model->getManagerTeamIds($this->userId);
-        } else {
-            $singleTeam = $this->model->getUserTeamId($this->userId);
-            $teamScope  = $singleTeam ? [$singleTeam] : [];
-        }
+        $isSalesMgr = in_array(38, $allRoles, true) || (function_exists('isSalesManager') && isSalesManager());
+        $isTeamLeader = ((int)$this->userRole === 5);
+        $isSalesExec = ((int)$this->userRole === 8) && !$isTeamLeader && !$isSalesMgr;
 
         $filters = [
             'search'     => trim($_GET['search'] ?? ''),
@@ -349,21 +359,34 @@ class ClientRefundController extends Controller
             'status'     => trim($_GET['status'] ?? 'all'),
         ];
 
-        $teamRefunds  = !empty($teamScope) ? $this->model->getTeamRefunds($teamScope, $filters) : [];
-        $teamBookings = !empty($teamScope) ? $this->model->getTeamOnboardedBookings($teamScope, $filters) : [];
-        $projects     = $this->db->query("SELECT id, name FROM projects WHERE deleted_at IS NULL ORDER BY name ASC")->fetch_all(MYSQLI_ASSOC);
+        $teamScope = [];
+        if ($isSalesExec) {
+            $teamRefunds  = $this->model->getUserRefunds($this->userId, $filters);
+            $teamBookings = [];
+        } else {
+            if ($isSalesMgr) {
+                $teamScope = $this->model->getManagerTeamIds($this->userId);
+            } else {
+                $singleTeam = $this->model->getUserTeamId($this->userId);
+                $teamScope  = $singleTeam ? [$singleTeam] : [];
+            }
+            $teamRefunds  = !empty($teamScope) ? $this->model->getTeamRefunds($teamScope, $filters) : [];
+            $teamBookings = !empty($teamScope) ? $this->model->getTeamOnboardedBookings($teamScope, $filters) : [];
+        }
+
+        $projects = $this->db->query("SELECT id, name FROM projects WHERE deleted_at IS NULL ORDER BY name ASC")->fetch_all(MYSQLI_ASSOC);
 
         $this->view('sales-developments/refunds/team-refunds', [
             'current_route' => 'team-refunds',
-            'page_title'    => 'Team Refunds & Onboarded Projects',
+            'page_title'    => $isSalesExec ? 'My Refunds' : 'Team Refunds & Onboarded Projects',
             'teamRefunds'   => $teamRefunds,
             'teamBookings'  => $teamBookings,
             'projects'      => $projects,
             'filters'       => $filters,
             'teamId'        => $teamScope[0] ?? null,
             'userRole'      => $this->userRole,
-            'isTeamLeader'  => ((int)$this->userRole === 5),
-            'isSalesExec'   => ((int)$this->userRole === 8),
+            'isTeamLeader'  => $isTeamLeader,
+            'isSalesExec'   => $isSalesExec,
         ]);
     }
 
@@ -617,6 +640,13 @@ class ClientRefundController extends Controller
         if (!$refund) {
             setError('Refund request not found.');
             header("Location: {$GLOBALS['base_url']}/client-refunds");
+            exit;
+        }
+
+        // Sales Executive (Role 8) can only view refunds for their own bookings
+        if ((int)$this->userRole === 8 && !$this->isSalesExecOwnRefund($refund, (int)$this->userId)) {
+            setError('You can only view refund requests for your own bookings.');
+            header("Location: {$GLOBALS['base_url']}/team-refunds");
             exit;
         }
 
@@ -1532,7 +1562,7 @@ class ClientRefundController extends Controller
                    l.present_add_bn, l.permanent_address, l.address AS lead_address,
                    p.name AS project_name, p.category_id,
                    f.flat_name, f.floor_no, f.price_value AS flat_price,
-                   lb.booking_date, lb.agreement_value, lb.booking_status,
+                   lb.booking_date, lb.agreement_value, lb.booking_status, lb.sales_by_id, l.assigned_id,
                    u_req.full_name AS requested_by_name, r_req.name AS requested_by_role,
                    u_app.full_name AS approved_by_name, r_app.name AS approved_by_role
             FROM client_refund_requests crr
@@ -1553,6 +1583,13 @@ class ClientRefundController extends Controller
         if (!$refund) {
             setError('Refund request record not found.');
             header("Location: {$GLOBALS['base_url']}/client-refunds");
+            exit;
+        }
+
+        // Sales Executive (Role 8) can only view receipts for their own bookings
+        if ((int)$this->userRole === 8 && !$this->isSalesExecOwnRefund($refund, (int)$this->userId)) {
+            setError('You can only access refund receipts for your own bookings.');
+            header("Location: {$GLOBALS['base_url']}/team-refunds");
             exit;
         }
 
