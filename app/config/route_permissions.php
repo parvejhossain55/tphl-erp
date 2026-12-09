@@ -588,8 +588,9 @@ return [
             'helpers'     => ['isSalesManager', 'isCedUser'],
         ],
         'ProjectCategoryController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
-            'permissions' => ['Project Manage', 'sales & business', 'Construction Management'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
+            'permissions' => ['Project Manage', 'sales & business', 'Construction Management', 'CED Manage'],
+            'helpers'     => ['isCedUser'],
         ],
         'ProjectInventoryController' => [
             'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $ACCOUNTS_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
@@ -605,16 +606,19 @@ return [
             'permissions' => ['Project Manage', 'sales & business', 'Construction Management', 'CED Manage'],
         ],
         'LocationController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $OPS_ROLES),
-            'permissions' => ['sales & business', 'Project Manage'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $OPS_ROLES),
+            'permissions' => ['sales & business', 'Project Manage', 'CED Manage'],
+            'helpers'     => ['isCedUser'],
         ],
         'AmenityController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $OPS_ROLES),
-            'permissions' => ['sales & business', 'Project Manage'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $OPS_ROLES),
+            'permissions' => ['sales & business', 'Project Manage', 'CED Manage'],
+            'helpers'     => ['isCedUser'],
         ],
         'CommunityController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $OPS_ROLES),
-            'permissions' => ['sales & business', 'whatsapp panel'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $OPS_ROLES),
+            'permissions' => ['sales & business', 'whatsapp panel', 'CED Manage'],
+            'helpers'     => ['isCedUser'],
         ],
         'ContactController' => [
             'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $DM_ROLES),

@@ -13,9 +13,12 @@ if (!isset($page)) {
             <ol class="breadcrumb mb-0">
                 <li class="breadcrumb-item fs-5">
                     <?php
-                    $bcHomeUrl = (class_exists('AuthMiddleware') && AuthMiddleware::isStrictUser() && !AuthMiddleware::canAccessUrl('/home'))
-                        ? ($GLOBALS['base_url'] . '/employee-dashboard')
-                        : ($GLOBALS['base_url'] . '/home');
+                    $bcHomeUrl = $GLOBALS['base_url'] . '/home';
+                    if ((function_exists('isClientsCommunicated') && isClientsCommunicated()) || in_array((int)($_SESSION['user']['role_id'] ?? 0), [7, 37, 39], true)) {
+                        $bcHomeUrl = $GLOBALS['base_url'] . '/ced-dashboard';
+                    } elseif (class_exists('AuthMiddleware') && AuthMiddleware::isStrictUser() && !AuthMiddleware::canAccessUrl('/home')) {
+                        $bcHomeUrl = $GLOBALS['base_url'] . '/employee-dashboard';
+                    }
                     ?>
                     <a href="<?= $bcHomeUrl ?>">Home</a>
                 </li>
