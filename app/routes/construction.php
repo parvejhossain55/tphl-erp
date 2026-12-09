@@ -30,6 +30,21 @@ return [
     'qc-audit/trail' => ['controller' => 'QcAuditController', 'method' => 'getAuditTrail'],
 
     // =========================================================================
+    // Controller: AuditReportController (Universal Role-Permission Controlled)
+    // =========================================================================
+    'audit-dept-cashout'              => ['controller' => 'AuditReportController', 'method' => 'deptCashout'],
+    'audit-dept-cashout/print'        => ['controller' => 'AuditReportController', 'method' => 'printDeptCashout'],
+    'audit-dept-cashout/export'       => ['controller' => 'AuditReportController', 'method' => 'exportDeptCashout'],
+    'audit-collection-report'         => ['controller' => 'AuditReportController', 'method' => 'collectionReconciliation'],
+    'audit-collection-report/print'   => ['controller' => 'AuditReportController', 'method' => 'printCollectionReconciliation'],
+    'audit-collection-report/export'  => ['controller' => 'AuditReportController', 'method' => 'exportCollectionReconciliation'],
+    'audit-red-flags'                 => ['controller' => 'AuditReportController', 'method' => 'redFlagMonitor'],
+    'audit-red-flags/export'          => ['controller' => 'AuditReportController', 'method' => 'exportRedFlags'],
+    'audit-executive-pack'            => ['controller' => 'AuditReportController', 'method' => 'executivePack'],
+    'audit-executive-pack/print'      => ['controller' => 'AuditReportController', 'method' => 'printExecutivePack'],
+    'audit-executive-pack/export'     => ['controller' => 'AuditReportController', 'method' => 'exportExecutivePack'],
+
+    // =========================================================================
     // Controller: Phase2\Con_ProjectLegalSheetController
     // =========================================================================
     'legal-sheet-lists' => ['controller' => 'Phase2\Con_ProjectLegalSheetController', 'method' => 'index'],

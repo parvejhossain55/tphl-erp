@@ -7,6 +7,10 @@ class RolePermissionController extends Controller
     {
         $this->permissionModel = new Permission($db);
         $this->roleModel = new Role($db);
+        if ($db && file_exists(__DIR__ . '/../models/AuditReportModel.php')) {
+            require_once __DIR__ . '/../models/AuditReportModel.php';
+            (new AuditReportModel($db))->ensurePermissionsExist();
+        }
     }
   // List all permissions
     public function index()
