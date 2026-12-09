@@ -805,7 +805,7 @@ class AuditReportModel
                 lp.cheque_no,
                 lp.bank_name,
                 COALESCE(p.name, 'Unassigned Project') AS project_name,
-                COALESCE(l.name, 'Client') AS client_name,
+                COALESCE(l.full_name, 'Client') AS client_name,
                 COALESCE(u.full_name, 'System') AS entered_by_name,
                 COALESCE(r.name, '') AS entered_by_role,
                 COALESCE(d.name, '') AS entered_by_dept,
@@ -992,7 +992,7 @@ class AuditReportModel
         $trashedPayments = $this->tableExists('lead_payments') ? $this->queryAll("
             SELECT lp.id, lp.booking_id, lp.payment_date, lp.payment_type, lp.amount, lp.payment_method,
                    lp.trashed_at, COALESCE(ut.full_name, 'Unknown') AS trashed_by_name,
-                   COALESCE(p.name, 'N/A') AS project_name, COALESCE(l.name, 'Client') AS client_name
+                   COALESCE(p.name, 'N/A') AS project_name, COALESCE(l.full_name, 'Client') AS client_name
             FROM lead_payments lp
             LEFT JOIN lead_bookings lb ON lb.id = lp.booking_id
             LEFT JOIN leads l ON l.id = lb.lead_id
@@ -1009,7 +1009,7 @@ class AuditReportModel
             SELECT lp.id, lp.booking_id, lp.payment_date, lp.amount, lp.payment_method,
                    lp.force_verify_note, lp.verified_at,
                    COALESCE(uv.full_name, 'Unknown') AS verified_by_name,
-                   COALESCE(p.name, 'N/A') AS project_name, COALESCE(l.name, 'Client') AS client_name
+                   COALESCE(p.name, 'N/A') AS project_name, COALESCE(l.full_name, 'Client') AS client_name
             FROM lead_payments lp
             LEFT JOIN lead_bookings lb ON lb.id = lp.booking_id
             LEFT JOIN leads l ON l.id = lb.lead_id
@@ -1029,7 +1029,7 @@ class AuditReportModel
                    COALESCE(lp.penalty_waived, 0) AS penalty_waived,
                    lp.waiver_status, lp.waiver_reason,
                    COALESCE(ua.full_name, 'Pending') AS approved_by_name,
-                   COALESCE(p.name, 'N/A') AS project_name, COALESCE(l.name, 'Client') AS client_name
+                   COALESCE(p.name, 'N/A') AS project_name, COALESCE(l.full_name, 'Client') AS client_name
             FROM lead_payments lp
             LEFT JOIN lead_bookings lb ON lb.id = lp.booking_id
             LEFT JOIN leads l ON l.id = lb.lead_id
