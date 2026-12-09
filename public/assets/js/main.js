@@ -9,6 +9,10 @@
   // 	$('#preloader').delay(100).fadeOut(100);
   // });
 
+  $(function () {
+    $("#preloader").hide();
+  });
+
   $(window).on("load", function () {
     $("#preloader").hide();
   });
@@ -65,9 +69,9 @@
   }
   smoothSctollTop();
 
-  /* footer year */
-  var yearElement = document.getElementById("year");
-  if (yearElement) {
+  /* footer year (never overwrite <select id="year"> or <input id="year"> form controls!) */
+  var yearElement = document.querySelector("footer #year") || document.getElementById("year");
+  if (yearElement && !/^(SELECT|INPUT|TEXTAREA)$/i.test(yearElement.tagName)) {
     yearElement.innerHTML = new Date().getFullYear();
   }
   /* footer year */

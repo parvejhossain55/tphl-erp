@@ -320,6 +320,32 @@ return [
     // Central Requisition Revision (Send Back for Review)
     'requisition-revision/send-back' => ['controller' => 'RequisitionRevisionController', 'method' => 'sendBack'],
     'requisition-revision/resubmit-rejected' => ['controller' => 'RequisitionRevisionController', 'method' => 'resubmitRejected'],
+
+    // =========================================================================
+    // Controller: FeatureRequisitionController (Company-Wide Software Feature Intake)
+    // =========================================================================
+    'feature-requisitions' => ['controller' => 'FeatureRequisitionController', 'method' => 'index'],
+    'feature-requisitions/create' => ['controller' => 'FeatureRequisitionController', 'method' => 'create'],
+    'feature-requisitions/store' => ['controller' => 'FeatureRequisitionController', 'method' => 'store'],
+    'feature-requisitions/export-csv' => ['controller' => 'FeatureRequisitionController', 'method' => 'exportCsv'],
+    'feature-requisitions/settings' => ['controller' => 'FeatureRequisitionController', 'method' => 'saveSettings'],
+    'feature-requisitions/attachment/(\d+)' => ['controller' => 'FeatureRequisitionController', 'method' => 'downloadAttachment'],
+    'feature-requisitions/(\d+)' => ['controller' => 'FeatureRequisitionController', 'method' => 'show'],
+    'feature-requisitions/(\d+)/submit' => ['controller' => 'FeatureRequisitionController', 'method' => 'submitDraft'],
+    'feature-requisitions/(\d+)/edit-fields' => ['controller' => 'FeatureRequisitionController', 'method' => 'editFields'],
+    'feature-requisitions/(\d+)/approve' => ['controller' => 'FeatureRequisitionController', 'method' => 'approvalAction'],
+    'feature-requisitions/(\d+)/resubmit' => ['controller' => 'FeatureRequisitionController', 'method' => 'resubmit'],
+    'feature-requisitions/(\d+)/mark-reviewed' => ['controller' => 'FeatureRequisitionController', 'method' => 'markReviewed'],
+    'feature-requisitions/(\d+)/stakeholders/add' => ['controller' => 'FeatureRequisitionController', 'method' => 'addStakeholder'],
+    'feature-requisitions/(\d+)/stakeholders/remove' => ['controller' => 'FeatureRequisitionController', 'method' => 'removeStakeholder'],
+    'feature-requisitions/(\d+)/comment' => ['controller' => 'FeatureRequisitionController', 'method' => 'addComment'],
+    'feature-requisitions/(\d+)/upload' => ['controller' => 'FeatureRequisitionController', 'method' => 'uploadAttachment'],
+    'feature-requisitions/(\d+)/it-triage' => ['controller' => 'FeatureRequisitionController', 'method' => 'saveItTriage'],
+    'feature-requisitions/(\d+)/assignment-status' => ['controller' => 'FeatureRequisitionController', 'method' => 'updateAssignmentStatus'],
+    'feature-requisitions/(\d+)/create-task' => ['controller' => 'FeatureRequisitionController', 'method' => 'createLinkedTask'],
+    'feature-requisitions/(\d+)/status' => ['controller' => 'FeatureRequisitionController', 'method' => 'changeStatus'],
+    'feature-requisitions/(\d+)/uat-confirm' => ['controller' => 'FeatureRequisitionController', 'method' => 'confirmUat'],
+    'feature-requisitions/(\d+)/uat-gap' => ['controller' => 'FeatureRequisitionController', 'method' => 'reportUatGap'],
 ];
 
 

@@ -17,7 +17,8 @@ class DesignTypeController extends Controller {
             exit;
         }
 
-        if ((int)($_SESSION['user']['role_id'] ?? 0) !== 16) {
+        $hasRbacAccess = \class_exists('AuthMiddleware') && (\AuthMiddleware::isStrictUser() || \AuthMiddleware::hasDynamicControllerAccess('Phase2\\DesignTypeController'));
+        if (!$hasRbacAccess && (int)($_SESSION['user']['role_id'] ?? 0) !== 16) {
             setError('Access Denied: Only Draftsman can manage Drawing Types.');
             header("Location: " . $GLOBALS['base_url'] . "/con-project-drawings");
             exit;

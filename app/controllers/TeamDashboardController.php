@@ -325,28 +325,37 @@ class TeamDashboardController extends Controller
             $titlePeriod = 'This Month (' . date('d M', strtotime($fromDate)) . ' - ' . date('d M, Y', strtotime($toDate)) . ')';
         }
 
-        // Fetch Metrics: Individual member vs Team Aggregate
+        // Fetch Metrics: Individual member vs Team Aggregate (short 45s auto-invalidated cache)
         $memberUserIds = array_values(array_filter(array_map('intval', array_column($teamMembers, 'user_id'))));
-
-        if ($selectedMemberId > 0) {
-            // Individual Executive Mode
-            if ($hasFilter) {
-                $stats = $this->salesTargetModel->getRangeStats($selectedMemberId, $selectedYear, $selectedStartMonth, $selectedEndMonth, $fromDate, $toDate);
-                $matrixMetrics = $this->leadModel->getExecutiveDashboardMetrics($selectedMemberId, $selectedYear, $selectedStartMonth, $selectedEndMonth, true, $fromDate, $toDate);
+        $tdCacheKey = 'team_dash_' . md5(json_encode([
+            $loggedUserId, $roleId, $teamScopeParam, $selectedMemberId, $hasFilter,
+            $selectedYear, $selectedStartMonth, $selectedEndMonth, $fromDate, $toDate
+        ]));
+        $tdCached = tphlFastCacheRemember($tdCacheKey, 45, function () use (
+            $selectedMemberId, $hasFilter, $selectedYear, $selectedStartMonth, $selectedEndMonth,
+            $fromDate, $toDate, $teamScopeParam, $memberUserIds
+        ) {
+            if ($selectedMemberId > 0) {
+                if ($hasFilter) {
+                    $stats = $this->salesTargetModel->getRangeStats($selectedMemberId, $selectedYear, $selectedStartMonth, $selectedEndMonth, $fromDate, $toDate);
+                    $matrixMetrics = $this->leadModel->getExecutiveDashboardMetrics($selectedMemberId, $selectedYear, $selectedStartMonth, $selectedEndMonth, true, $fromDate, $toDate);
+                } else {
+                    $stats = $this->salesTargetModel->getRangeStats($selectedMemberId, null, null, null, null, null);
+                    $matrixMetrics = $this->leadModel->getExecutiveDashboardMetrics($selectedMemberId, null, null, null, false, null, null);
+                }
             } else {
-                $stats = $this->salesTargetModel->getRangeStats($selectedMemberId, null, null, null, null, null);
-                $matrixMetrics = $this->leadModel->getExecutiveDashboardMetrics($selectedMemberId, null, null, null, false, null, null);
+                if ($hasFilter) {
+                    $stats = $this->salesTargetModel->getTeamRangeStats($teamScopeParam, $memberUserIds, $selectedYear, $selectedStartMonth, $selectedEndMonth, $fromDate, $toDate);
+                    $matrixMetrics = $this->leadModel->getTeamDashboardMetrics($teamScopeParam, null, $selectedYear, $selectedStartMonth, $selectedEndMonth, true, $fromDate, $toDate);
+                } else {
+                    $stats = $this->salesTargetModel->getTeamRangeStats($teamScopeParam, $memberUserIds, null, null, null, null, null);
+                    $matrixMetrics = $this->leadModel->getTeamDashboardMetrics($teamScopeParam, null, null, null, null, false, null, null);
+                }
             }
-        } else {
-            // Whole Team / All Teams Aggregate Mode
-            if ($hasFilter) {
-                $stats = $this->salesTargetModel->getTeamRangeStats($teamScopeParam, $memberUserIds, $selectedYear, $selectedStartMonth, $selectedEndMonth, $fromDate, $toDate);
-                $matrixMetrics = $this->leadModel->getTeamDashboardMetrics($teamScopeParam, null, $selectedYear, $selectedStartMonth, $selectedEndMonth, true, $fromDate, $toDate);
-            } else {
-                $stats = $this->salesTargetModel->getTeamRangeStats($teamScopeParam, $memberUserIds, null, null, null, null, null);
-                $matrixMetrics = $this->leadModel->getTeamDashboardMetrics($teamScopeParam, null, null, null, null, false, null, null);
-            }
-        }
+            $memberSalesPerformance = $this->leadModel->getTeamMemberSalesPerformance($teamScopeParam, $fromDate, $toDate, $hasFilter);
+            return [$stats, $matrixMetrics, $memberSalesPerformance];
+        });
+        [$stats, $matrixMetrics, $memberSalesPerformance] = $tdCached;
 
         $monthlySiteVisitTarget   = $stats['site_visit_target'] ?? 0;
         $monthlyBookingTarget     = $stats['booking_target'] ?? 0;
@@ -360,9 +369,6 @@ class TeamDashboardController extends Controller
         $dealsClosed = $stats['deals_closed'] ?? 0;
         $dealsWon    = $stats['deals_won'] ?? 0;
         $dealsLost   = $stats['deals_lost'] ?? 0;
-
-        // Team member sales & leads performance breakdown (deducting refunds)
-        $memberSalesPerformance = $this->leadModel->getTeamMemberSalesPerformance($teamScopeParam, $fromDate, $toDate, $hasFilter);
 
         // Build lead query string for card links
         $leadQueryDate = '';

@@ -385,10 +385,11 @@ $show_breadcrumb = true;
                     <div class="d-flex align-items-center gap-1" style="width: 120px;">
                         <span class="text-muted extra-small text-nowrap">Show:</span>
                         <select id="cedLimitSelect" class="form-select form-select-sm" style="width: 75px !important; height: 36px; border-radius: 6px;" title="Rows per page">
-                            <option value="10" <?= ($limit == 10) ? 'selected' : '' ?>>10</option>
-                            <option value="20" <?= ($limit == 20 || empty($limit)) ? 'selected' : '' ?>>20</option>
-                            <option value="50" <?= ($limit == 50) ? 'selected' : '' ?>>50</option>
-                            <option value="100" <?= ($limit == 100) ? 'selected' : '' ?>>100</option>
+                            <option value="10" <?= ((string)($limit ?? '') === '10') ? 'selected' : '' ?>>10</option>
+                            <option value="20" <?= ((string)($limit ?? '') === '20' || empty($limit)) ? 'selected' : '' ?>>20</option>
+                            <option value="50" <?= ((string)($limit ?? '') === '50') ? 'selected' : '' ?>>50</option>
+                            <option value="100" <?= ((string)($limit ?? '') === '100') ? 'selected' : '' ?>>100</option>
+                            <option value="all" <?= (strtolower((string)($limit ?? '')) === 'all') ? 'selected' : '' ?>>All</option>
                         </select>
                     </div>
 
@@ -521,7 +522,14 @@ $show_breadcrumb = true;
             <!-- Pagination Container -->
             <div id="clientsCedPaginationContainer">
                 <?php
-                echo $controllerInstance->generateAjaxPagination($currentPage ?? 1, $totalPages ?? 1, $totalClients ?? count($clients), $limit ?? 20, 'loadCedClientsPage');
+                if (strtolower((string)($limit ?? '')) === 'all') {
+                    $totDisp = (int)($totalClients ?? count($clients));
+                    if ($totDisp > 0) {
+                        echo '<div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2 w-100"><div class="text-muted fs-13 font-semibold pagination-info-text">Showing <span class="text-dark fw-bold">1</span> to <span class="text-dark fw-bold">' . $totDisp . '</span> of <span class="text-dark fw-bold">' . $totDisp . '</span> entries (All)</div></div>';
+                    }
+                } else {
+                    echo $controllerInstance->generateAjaxPagination($currentPage ?? 1, $totalPages ?? 1, $totalClients ?? count($clients), $limit ?? 20, 'loadCedClientsPage');
+                }
                 ?>
             </div>
         </div>

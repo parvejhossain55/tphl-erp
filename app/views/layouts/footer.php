@@ -1,5 +1,6 @@
         </div> <!-- page__body-wrapper end -->
         </div> <!-- page__full-wrapper end -->
+        <script>if (window.__v2HideSkeleton) window.__v2HideSkeleton();</script>
 
         <!-- Back to top -->
         <div class="progress-wrap">
@@ -53,8 +54,10 @@
                         icon: 'error',
                         title: <?= json_encode($_SESSION['flash_error']); ?>,
                         showConfirmButton: false,
+                        showCloseButton: true,
                         timer: 20000,
-                        width: '320px',
+                        timerProgressBar: true,
+                        width: '460px',
                         backdrop: false,
                         didOpen: (toast) => {
                             const icon = toast.querySelector('.swal2-icon');
@@ -118,8 +121,8 @@
         <script src="<?= $GLOBALS['base_url'] ?>/assets/js/plugins/dataTables.bootstrap5.min.js"></script>
         <script src="<?= $GLOBALS['base_url'] ?>/assets/js/plugins/dataTables.buttons.min.js"></script>
         <script src="<?= $GLOBALS['base_url'] ?>/assets/js/plugins/jszip.min.js"></script>
-        <script src="<?= $GLOBALS['base_url'] ?>/assets/js/plugins/pdfmake.min.js"></script>
-        <script src="<?= $GLOBALS['base_url'] ?>/assets/js/plugins/vfs_fonts.js"></script>
+        <script src="<?= $GLOBALS['base_url'] ?>/assets/js/plugins/pdfmake.min.js" defer></script>
+        <script src="<?= $GLOBALS['base_url'] ?>/assets/js/plugins/vfs_fonts.js" defer></script>
         <script src="<?= $GLOBALS['base_url'] ?>/assets/js/plugins/buttons.html5.min.js"></script>
         <script src="<?= $GLOBALS['base_url'] ?>/assets/js/plugins/buttons.print.min.js"></script>
         <script src="<?= $GLOBALS['base_url'] ?>/assets/js/plugins/buttons.colVis.min.js"></script>
@@ -143,7 +146,7 @@
         <script src="<?= $GLOBALS['base_url'] ?>/assets/js/plugins/fullcalendar.min.js"></script>
         <script src="<?= $GLOBALS['base_url'] ?>/assets/js/plugins/ion.rangeSlider.min.js"></script>
 
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.14.0-beta3/js/bootstrap-select.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.14.0-beta3/js/bootstrap-select.min.js" defer></script>
         <!-- ✅ Custom scripts LAST -->
         <script src="<?= $GLOBALS['base_url'] ?>/assets/js/plugins/custom.js"></script>
         <script src="<?= $GLOBALS['base_url'] ?>/assets/js/vendor/custom-tagify.js"></script>
@@ -152,7 +155,7 @@
         <script src="<?= $GLOBALS['base_url'] ?>/assets/js/vendor/rangeslider-script.js"></script>
         <script src="<?= $GLOBALS['base_url'] ?>/assets/js/vendor/jquery.barrating.js"></script>
         <script src="<?= $GLOBALS['base_url'] ?>/assets/js/vendor/rating-script.js"></script>
-        <script src="<?= $GLOBALS['base_url'] ?>/assets/js/main.js?v=1.0.1"></script>
+        <script src="<?= $GLOBALS['base_url'] ?>/assets/js/main.js?v=1.0.3"></script>
         <script src="<?= $GLOBALS['base_url'] ?>/assets/js/vendor/sidebar.js?v=<?= defined('BASE_PATH') ? @filemtime(BASE_PATH . '/public/assets/js/vendor/sidebar.js') : '2.0.1' ?>"></script>
 
         <!-- ✅ Global Delete Handler & Client-Side Error Logging -->
@@ -1172,16 +1175,17 @@ if (isset($_SESSION['user']['role_id']) && in_array($_SESSION['user']['role_id']
             function showToast(item) {
                 const actKey = String(item.action_type || '').toLowerCase();
                 const isLead = (String(item.module || '').toLowerCase() === 'lead') || actKey.startsWith('lead_');
-                const isDeleted = !isLead && ((actKey === 'task_deleted') || (item.task_exists !== undefined && parseInt(item.task_exists, 10) === 0));
-                const meta = actionLabels[actKey] || { label: isLead ? 'Lead Notification' : 'New Notification', icon: 'fa-bell', color: '#006837', bg: '#ecfdf5' };
-                const taskId = (isDeleted || isLead) ? 0 : extractTaskId(item);
+                const isFeatureReq = (String(item.module || '').toLowerCase() === 'feature_requisition') || actKey.startsWith('fr_');
+                const isDeleted = !isLead && !isFeatureReq && ((actKey === 'task_deleted') || (item.task_exists !== undefined && parseInt(item.task_exists, 10) === 0));
+                const meta = actionLabels[actKey] || { label: isFeatureReq ? 'Feature Requisition' : (isLead ? 'Lead Notification' : 'New Notification'), icon: isFeatureReq ? 'fa-lightbulb' : 'fa-bell', color: '#006837', bg: '#ecfdf5' };
+                const taskId = (isDeleted || isLead || isFeatureReq) ? 0 : extractTaskId(item);
                 const resolvedCustomUrl = resolveNotifUrl(item.target_url);
                 const targetHref = taskId > 0
                     ? (baseUrl + '/my-work-dashboard?task_id=' + encodeURIComponent(taskId))
-                    : (resolvedCustomUrl || (baseUrl + (isLead ? '/lead-lists' : '/notifications')));
-                const openBtnLabel = isLead
-                    ? 'View Lead Details'
-                    : (taskId > 0 ? 'View Task Details' : 'Open Notifications');
+                    : (resolvedCustomUrl || (baseUrl + (isFeatureReq ? '/feature-requisitions' : (isLead ? '/lead-lists' : '/notifications'))));
+                const openBtnLabel = isFeatureReq
+                    ? 'View Feature Requisition'
+                    : (isLead ? 'View Lead Details' : (taskId > 0 ? 'View Task Details' : 'Open Notifications'));
 
                 const toast = document.createElement('div');
                 toast.className = 'tphl-notif-toast';
@@ -1193,9 +1197,9 @@ if (isset($_SESSION['user']['role_id']) && in_array($_SESSION['user']['role_id']
                             '<i class="fa-solid ' + meta.icon + '"></i>' +
                         '</div>' +
                         '<div style="min-width:0;padding-right:26px;">' +
-                            '<div style="font-size:17px;font-weight:700;color:#0f172a;line-height:1.25;">' + escHtml(meta.label) + '</div>' +
-                            '<div style="font-size:12.5px;color:#64748b;margin-top:2px;">' +
-                                (item.actor_name ? 'From <strong style="color:#334155;">' + escHtml(item.actor_name) + '</strong>' : (isLead ? 'Lead Notification' : 'Task Notification')) +
+                            '<div class="tphl-notif-toast-title" style="font-size:17px;font-weight:700;color:#0f172a;line-height:1.25;">' + escHtml(meta.label) + '</div>' +
+                            '<div class="tphl-notif-toast-sub" style="font-size:12.5px;color:#64748b;margin-top:2px;">' +
+                                (item.actor_name ? 'From <strong class="tphl-notif-toast-actor" style="color:#334155;">' + escHtml(item.actor_name) + '</strong>' : (isLead ? 'Lead Notification' : 'Task Notification')) +
                             '</div>' +
                         '</div>' +
                     '</div>' +
@@ -1259,6 +1263,113 @@ if (isset($_SESSION['user']['role_id']) && in_array($_SESSION['user']['role_id']
                 syncOverlayVisibility();
             }
 
+            const fuReminderKey = 'tphl_fu_reminder_last_shown_' + userId;
+            const FU_REMINDER_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
+
+            function getLastFuReminderTs() {
+                try {
+                    const v = parseInt(localStorage.getItem(fuReminderKey) || '0', 10);
+                    return isNaN(v) ? 0 : v;
+                } catch (e) { return 0; }
+            }
+
+            function markFuReminderShownNow() {
+                try {
+                    localStorage.setItem(fuReminderKey, String(Date.now()));
+                } catch (e) {}
+            }
+
+            function showFollowUpReminderCard(cfg) {
+                const toast = document.createElement('div');
+                toast.className = 'tphl-notif-toast tphl-fu-reminder-toast';
+                toast.style.borderTopColor = cfg.color;
+                toast.innerHTML =
+                    '<button type="button" class="tphl-notif-toast-close" title="Close">&times;</button>' +
+                    '<div class="tphl-notif-toast-header">' +
+                        '<div class="tphl-notif-toast-icon" style="background:' + cfg.bg + ';color:' + cfg.color + ';">' +
+                            '<i class="fa-solid ' + cfg.icon + '"></i>' +
+                        '</div>' +
+                        '<div style="min-width:0;padding-right:26px;">' +
+                            '<div class="tphl-notif-toast-title" style="font-size:17px;font-weight:700;color:#0f172a;line-height:1.25;">' + escHtml(cfg.title) + '</div>' +
+                            '<div class="tphl-notif-toast-sub" style="font-size:12.5px;color:#64748b;margin-top:2px;">' + escHtml(cfg.subtitle) + '</div>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div class="tphl-notif-toast-msg">' + escHtml(cfg.message) + '</div>' +
+                    '<div class="tphl-notif-toast-actions">' +
+                        '<button type="button" class="tphl-notif-btn-secondary tphl-fu-snooze">Remind in 1 Hour</button>' +
+                        '<button type="button" class="tphl-notif-btn-primary tphl-fu-open" style="background:' + cfg.color + ';">' +
+                            '<i class="fa-solid fa-arrow-up-right-from-square"></i> ' + escHtml(cfg.btnLabel) +
+                        '</button>' +
+                    '</div>';
+
+                function dismissCard() {
+                    markFuReminderShownNow();
+                    toast.style.opacity = '0';
+                    toast.style.transform = 'scale(0.95)';
+                    setTimeout(() => {
+                        toast.remove();
+                        syncOverlayVisibility();
+                    }, 180);
+                }
+
+                toast.querySelector('.tphl-notif-toast-close').addEventListener('click', dismissCard);
+                toast.querySelector('.tphl-fu-snooze').addEventListener('click', dismissCard);
+                toast.querySelector('.tphl-fu-open').addEventListener('click', function() {
+                    markFuReminderShownNow();
+                    window.location.href = cfg.href;
+                });
+
+                stack.appendChild(toast);
+                syncOverlayVisibility();
+            }
+
+            function maybeShowFollowUpReminders(rem) {
+                if (!rem || typeof rem !== 'object') return;
+                const todayCnt = parseInt(rem.today_count || 0, 10);
+                const upcCnt   = parseInt(rem.upcoming_count || 0, 10);
+                if (todayCnt <= 0 && upcCnt <= 0) return;
+
+                // Avoid stacking duplicate follow-up reminder cards if already open
+                if (stack.querySelector('.tphl-fu-reminder-toast')) return;
+
+                const now = Date.now();
+                if ((now - getLastFuReminderTs()) < FU_REMINDER_INTERVAL_MS) return;
+
+                markFuReminderShownNow();
+
+                if (todayCnt > 0) {
+                    const samples = Array.isArray(rem.today_samples) && rem.today_samples.length
+                        ? ' (e.g. ' + rem.today_samples.join(', ') + ')'
+                        : '';
+                    showFollowUpReminderCard({
+                        title: "Today's Pending Follow-Ups",
+                        subtitle: 'Hourly Follow-Up Alert • ' + todayCnt + ' lead' + (todayCnt > 1 ? 's' : '') + ' pending today',
+                        message: 'You have ' + todayCnt + ' scheduled follow-up' + (todayCnt > 1 ? 's' : '') + ' due today with no follow-up created yet' + samples + '. Please create follow-up updates to clear this reminder.',
+                        icon: 'fa-phone-volume',
+                        color: '#0F6B43',
+                        bg: '#ecfdf5',
+                        btnLabel: 'Open Today Follow-Up',
+                        href: baseUrl + '/today-follow-up'
+                    });
+                }
+
+                if (upcCnt > 0) {
+                    const samples = Array.isArray(rem.upcoming_samples) && rem.upcoming_samples.length
+                        ? ' (e.g. ' + rem.upcoming_samples.join(', ') + ')'
+                        : '';
+                    showFollowUpReminderCard({
+                        title: 'Upcoming Follow-Ups Reminder',
+                        subtitle: 'Hourly Follow-Up Alert • ' + upcCnt + ' upcoming lead' + (upcCnt > 1 ? 's' : '') + ' (next 3 days)',
+                        message: 'You have ' + upcCnt + ' upcoming scheduled follow-up' + (upcCnt > 1 ? 's' : '') + ' in the next 3 days' + samples + '.',
+                        icon: 'fa-calendar-check',
+                        color: '#0B5338',
+                        bg: '#ecfdf5',
+                        btnLabel: 'Open Upcoming Follow-Up',
+                        href: baseUrl + '/upcoming-follow-up'
+                    });
+                }
+            }
+
             let isPolling = false;
             function pollNotifications() {
                 if (isPolling || document.hidden) return;
@@ -1273,17 +1384,21 @@ if (isset($_SESSION['user']['role_id']) && in_array($_SESSION['user']['role_id']
                     updateSidebarBadge(data.unread_count);
 
                     const latest = Array.isArray(data.latest) ? data.latest : [];
-                    if (!latest.length) return;
+                    if (latest.length) {
+                        const lastSeen = getLastSeenId();
+                        const unseen = latest
+                            .filter(it => parseInt(it.id || 0, 10) > lastSeen)
+                            .sort((a, b) => parseInt(a.id, 10) - parseInt(b.id, 10));
 
-                    const lastSeen = getLastSeenId();
-                    const unseen = latest
-                        .filter(it => parseInt(it.id || 0, 10) > lastSeen)
-                        .sort((a, b) => parseInt(a.id, 10) - parseInt(b.id, 10));
+                        if (unseen.length) {
+                            const maxId = parseInt(unseen[unseen.length - 1].id, 10);
+                            setLastSeenId(maxId);
+                            unseen.slice(-3).forEach(showToast);
+                        }
+                    }
 
-                    if (unseen.length) {
-                        const maxId = parseInt(unseen[unseen.length - 1].id, 10);
-                        setLastSeenId(maxId);
-                        unseen.slice(-3).forEach(showToast);
+                    if (data.followup_reminders) {
+                        maybeShowFollowUpReminders(data.followup_reminders);
                     }
                 })
                 .catch(() => {})
@@ -1298,6 +1413,171 @@ if (isset($_SESSION['user']['role_id']) && in_array($_SESSION['user']['role_id']
         })();
     </script>
 <?php endif; ?>
+
+        <!-- Global Compact Pagination Compactor (1, 2, 3 ... N everywhere, incl. custom & AJAX tables) -->
+        <script>
+        (function () {
+            function compactPaginationList(ul) {
+                if (!ul || ul.getAttribute('data-v2-compact-done') === '1') return;
+                var items = Array.prototype.slice.call(ul.children).filter(function (el) {
+                    return el.tagName === 'LI' && !el.classList.contains('v2-pg-ellipsis');
+                });
+                var numItems = [];
+                var activeNum = 1;
+                var maxNum = 0;
+
+                for (var i = 0; i < items.length; i++) {
+                    var txt = (items[i].textContent || '').trim();
+                    if (/^\d+$/.test(txt)) {
+                        var n = parseInt(txt, 10);
+                        numItems.push({ el: items[i], num: n });
+                        if (n > maxNum) maxNum = n;
+                        if (items[i].classList.contains('active') || items[i].querySelector('.active')) {
+                            activeNum = n;
+                        }
+                    }
+                }
+
+                // Already compact (<= 5 numeric buttons) — leave untouched
+                if (numItems.length <= 5) return;
+
+                // Remove any previously injected ellipses before recomputing
+                Array.prototype.slice.call(ul.querySelectorAll(':scope > li.v2-pg-ellipsis')).forEach(function (e) {
+                    e.remove();
+                });
+
+                var total = numItems.length;
+                var keepSet = {};
+                var firstNum = numItems[0].num;
+                var lastNum = numItems[total - 1].num;
+                keepSet[firstNum] = true;
+                keepSet[lastNum] = true;
+
+                if (activeNum <= firstNum + 1) {
+                    keepSet[firstNum + 1] = true;
+                    keepSet[firstNum + 2] = true;
+                } else if (activeNum === firstNum + 2) {
+                    keepSet[firstNum + 1] = true;
+                    keepSet[firstNum + 2] = true;
+                    keepSet[firstNum + 3] = true;
+                } else if (activeNum >= lastNum - 1) {
+                    keepSet[lastNum - 2] = true;
+                    keepSet[lastNum - 1] = true;
+                } else if (activeNum === lastNum - 2) {
+                    keepSet[lastNum - 3] = true;
+                    keepSet[lastNum - 2] = true;
+                    keepSet[lastNum - 1] = true;
+                } else {
+                    keepSet[activeNum - 1] = true;
+                    keepSet[activeNum] = true;
+                    keepSet[activeNum + 1] = true;
+                }
+
+                var lastShown = null;
+                for (var j = 0; j < numItems.length; j++) {
+                    var entry = numItems[j];
+                    if (keepSet[entry.num]) {
+                        entry.el.style.display = '';
+                        if (lastShown !== null && entry.num - lastShown > 1) {
+                            var dots = document.createElement('li');
+                            dots.className = 'page-item disabled v2-pg-ellipsis';
+                            dots.innerHTML = '<span class="page-link">&hellip;</span>';
+                            ul.insertBefore(dots, entry.el);
+                        }
+                        lastShown = entry.num;
+                    } else {
+                        entry.el.style.display = 'none';
+                    }
+                }
+                ul.setAttribute('data-v2-compact-done', '1');
+            }
+
+            function compactAllPaginations() {
+                var lists = document.querySelectorAll('ul.pagination');
+                for (var i = 0; i < lists.length; i++) {
+                    compactPaginationList(lists[i]);
+                }
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', compactAllPaginations, { once: true });
+            } else {
+                compactAllPaginations();
+            }
+
+            // Re-compact automatically when AJAX / DataTables re-renders pagination
+            var pgTimer = null;
+            if (typeof MutationObserver !== 'undefined' && document.body) {
+                var obs = new MutationObserver(function (mutations) {
+                    for (var m = 0; m < mutations.length; m++) {
+                        var t = mutations[m].target;
+                        if (t && t.nodeType === 1 && (t.matches('ul.pagination') || t.closest('ul.pagination') || (t.querySelector && t.querySelector('ul.pagination')))) {
+                            if (t.matches && t.matches('ul.pagination')) {
+                                t.removeAttribute('data-v2-compact-done');
+                            }
+                            clearTimeout(pgTimer);
+                            pgTimer = setTimeout(compactAllPaginations, 40);
+                            break;
+                        }
+                    }
+                });
+                obs.observe(document.body, { childList: true, subtree: true });
+            }
+        })();
+        </script>
+
+        <!-- Global Instant Navigation Skeleton Trigger (shows content-area Glass Skeleton while next route loads) -->
+        <script>
+        (function () {
+            var navSafetyTimer = null;
+            var skipPattern = /(export|download|pdf|csv|excel|print|receipt|invoice|logout)/i;
+
+            document.addEventListener('click', function (e) {
+                if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+                if (!a) return;
+                if (a.hasAttribute('download') || a.getAttribute('target') === '_blank' || a.hasAttribute('data-bs-toggle') || a.hasAttribute('data-bs-dismiss') || a.hasAttribute('onclick')) return;
+
+                var rawHref = (a.getAttribute('href') || '').trim();
+                if (!rawHref || rawHref.charAt(0) === '#' || /^(javascript:|mailto:|tel:|blob:|data:)/i.test(rawHref)) return;
+                if (skipPattern.test(rawHref)) return;
+
+                try {
+                    var targetUrl = new URL(a.href, window.location.href);
+                    if (targetUrl.origin !== window.location.origin) return;
+                    if (targetUrl.pathname === window.location.pathname && targetUrl.search === window.location.search && targetUrl.hash) return;
+                } catch (err) {
+                    return;
+                }
+
+                if (typeof window.__v2ShowNavSkeleton === 'function') {
+                    window.__v2ShowNavSkeleton();
+                    clearTimeout(navSafetyTimer);
+                    navSafetyTimer = setTimeout(function () {
+                        if (window.__v2HideSkeleton) window.__v2HideSkeleton();
+                    }, 8000);
+                }
+            }, false);
+
+            // Also show content skeleton on normal GET filter form submissions (non-AJAX, non-download)
+            document.addEventListener('submit', function (e) {
+                if (e.defaultPrevented) return;
+                var form = e.target;
+                if (!form || form.tagName !== 'FORM') return;
+                var method = (form.getAttribute('method') || 'GET').toUpperCase();
+                var target = (form.getAttribute('target') || '').trim();
+                var action = (form.getAttribute('action') || '').trim();
+                if (method !== 'GET' || target === '_blank' || skipPattern.test(action)) return;
+                if (typeof window.__v2ShowNavSkeleton === 'function') {
+                    window.__v2ShowNavSkeleton();
+                    clearTimeout(navSafetyTimer);
+                    navSafetyTimer = setTimeout(function () {
+                        if (window.__v2HideSkeleton) window.__v2HideSkeleton();
+                    }, 8000);
+                }
+            }, false);
+        })();
+        </script>
 
         </body>
 

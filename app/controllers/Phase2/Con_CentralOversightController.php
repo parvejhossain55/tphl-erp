@@ -19,8 +19,9 @@ class Con_CentralOversightController extends Controller
         }
 
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
-        // Accessible by Management (1, 3, 33, 34, 35), Project Director / Dept. Head (22), Operation Head (20, 32)
-        if (!in_array($roleId, [1, 3, 20, 22, 32, 33, 34, 35], true)) {
+        $hasRbacAccess = \class_exists('AuthMiddleware') && (\AuthMiddleware::isStrictUser() || \AuthMiddleware::hasDynamicControllerAccess('Phase2\\Con_CentralOversightController'));
+        // Accessible by Management (1, 3, 33, 34, 35), Project Director / Dept. Head (22), Operation Head (20, 32), or RBAC permission
+        if (!$hasRbacAccess && !in_array($roleId, [1, 3, 20, 22, 32, 33, 34, 35], true)) {
             setError('You do not have permission to access the Central Construction Oversight Dashboard.');
             header("Location: " . $GLOBALS['base_url'] . "/con-dashboard");
             exit;

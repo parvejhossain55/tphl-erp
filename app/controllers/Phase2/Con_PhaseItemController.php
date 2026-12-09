@@ -22,7 +22,8 @@ class Con_PhaseItemController extends Controller {
             exit;
         }
 
-        if (!in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 15, 22])) {
+        $hasRbacAccess = \class_exists('AuthMiddleware') && (\AuthMiddleware::isStrictUser() || \AuthMiddleware::hasDynamicControllerAccess('Phase2\\Con_PhaseItemController'));
+        if (!$hasRbacAccess && !in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 15, 22])) {
             setError("You do not have permission.");
             header("Location: " . $GLOBALS['base_url'] . "/con-dashboard");
             exit;

@@ -3,10 +3,21 @@
 class MyWorkController extends Controller
 {
     private $db;
+    private bool $hrmV2Mode = false;
 
     public function __construct()
     {
         $this->db = $GLOBALS['db'] ?? null;
+    }
+
+    /**
+     * HRM V2 Suite Entry Point: Runs 100% identical My Work workspace inside HRM V2 Crystal Glass UI.
+     */
+    public function hrmV2Index()
+    {
+        $this->hrmV2Mode = true;
+        $GLOBALS['hrm_v2_glass_page'] = true;
+        return $this->index();
     }
 
     /**
@@ -589,8 +600,8 @@ class MyWorkController extends Controller
 
         // Full Page View
         $this->view("my-work/index", [
-            "current_route"          => "my-work-dashboard",
-            "page_title"             => "My Work - Personal Workspace",
+            "current_route"          => $this->hrmV2Mode ? "hrm-v2/my-work" : "my-work-dashboard",
+            "page_title"             => $this->hrmV2Mode ? "HRM V2 - My Work" : "My Work - Personal Workspace",
             "user"                   => $user,
             "userId"                 => $userId,
             "userDeptHeadMap"        => $userDeptHeadMap,
