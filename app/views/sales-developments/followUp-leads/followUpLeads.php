@@ -18,7 +18,7 @@ $safeBackUrl = !empty($backUrl) ? $backUrl : ($baseUrl . '/my-assigned-leads');
 .fup-page {
     max-width: 960px;
     margin: 0 auto;
-    padding-bottom: 5.5rem;
+    padding-bottom: 7rem;
 }
 .fup-topbar {
     position: sticky;
@@ -787,7 +787,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const baseUrl = "<?= $baseUrl ?>";
     const leadId = <?= $leadIdInt ?>;
     let modalHistoryData = [];
-    let currentLeadMeta = <?= json_encode($leadMeta ?? null) ?>;
+    let historyById = {};
+    let currentLeadMeta = <?= json_encode($leadMeta ?? null, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?: 'null' ?>;
 
     const NON_CONTACT_TYPES = ['number off', 'wrong number', 'invalid number'];
 
@@ -1118,6 +1119,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 $('#fuHistoryCountBadge').text(data.length);
                 modalHistoryData = data;
+                historyById = {};
+                data.forEach(function (it) {
+                    if (it && it.id !== undefined && it.id !== null) {
+                        historyById[String(it.id)] = it;
+                    }
+                });
 
                 if (!Array.isArray(data) || data.length === 0) {
                     tbody.html('<tr><td colspan="10" class="text-center text-muted py-3">No follow-up history yet.</td></tr>');
@@ -1136,9 +1143,10 @@ document.addEventListener('DOMContentLoaded', function () {
                         Number(item.visit_conducted_by_id) === Number(currentUserId)
                     )) || (currentUserRole === 1);
 
-                    const viewBtn = `<button type="button" class="btn btn-sm btn-outline-success py-1 px-2 view-modal-followup-note-btn" data-fuid="${item.id}" title="View note"><i class="fa-solid fa-eye"></i></button>`;
+                    const safeId = Number(item.id) || 0;
+                    const viewBtn = `<button type="button" class="btn btn-sm btn-outline-success py-1 px-2 view-modal-followup-note-btn" data-fuid="${safeId}" onclick="window.__fuViewNote(${safeId})" title="View note"><i class="fa-solid fa-eye"></i></button>`;
                     const editBtn = canEdit
-                        ? `<button type="button" class="btn btn-sm btn-outline-primary py-1 px-2 edit-modal-followup-btn" data-fuid="${item.id}"><i class="fa-solid fa-pen-to-square me-1"></i>Edit</button>`
+                        ? `<button type="button" class="btn btn-sm btn-outline-primary py-1 px-2 edit-modal-followup-btn" data-fuid="${safeId}" onclick="window.__fuEditItem(${safeId})"><i class="fa-solid fa-pen-to-square me-1"></i>Edit</button>`
                         : `<span class="badge bg-light text-muted border py-1 px-2"><i class="fa-solid fa-lock me-1"></i>Locked</span>`;
 
                     let lsBadge = '<span class="text-muted">—</span>';
@@ -1200,10 +1208,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const autoEditId = urlParams.get('edit_id');
                 if (autoEditId && !window.__fuAutoEditApplied) {
                     window.__fuAutoEditApplied = true;
-                    const editTarget = $(`.edit-modal-followup-btn[data-fuid="${autoEditId}"]`).first();
-                    if (editTarget.length) {
-                        editTarget.trigger('click');
-                    }
+                    window.__fuEditItem(autoEditId);
                 }
             })
             .catch(() => {
@@ -1233,9 +1238,8 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    $(document).on('click', '.view-modal-followup-note-btn', function () {
-        const fuid = $(this).data('fuid');
-        const item = modalHistoryData.find(x => Number(x.id) === Number(fuid));
+    function openFollowUpNote(fuid) {
+        const item = historyById[String(fuid)] || modalHistoryData.find(x => Number(x.id) === Number(fuid));
         if (!item) return;
 
         const noteText = (item.discussion_note || '').trim() || 'No discussion note saved.';
@@ -1244,43 +1248,46 @@ document.addEventListener('DOMContentLoaded', function () {
         const dateStr = [item.follow_up_date || '', item.follow_up_time || ''].filter(Boolean).join(' ');
 
         if (typeof Swal !== 'undefined') {
-            Swal.fire({
-                title: `<span style="font-size: 16px; font-weight: 700; color: #132a1e;">Follow-up Note #${item.id}</span>`,
-                html: `
-                    <div class="text-start">
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom text-muted" style="font-size: 11.5px;">
-                            <span><strong>By:</strong> ${escapeHtml(agentName)}</span>
-                            <span>${escapeHtml(dateStr || '—')}</span>
+            try {
+                Swal.fire({
+                    title: `<span style="font-size: 16px; font-weight: 700; color: #132a1e;">Follow-up Note #${item.id}</span>`,
+                    html: `
+                        <div class="text-start">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom text-muted" style="font-size: 11.5px;">
+                                <span><strong>By:</strong> ${escapeHtml(agentName)}</span>
+                                <span>${escapeHtml(dateStr || '—')}</span>
+                            </div>
+                            <div class="mb-3">
+                                <div class="text-uppercase fw-semibold mb-1" style="font-size: 10.5px; color: #0b6e41;">Discussion Note</div>
+                                <div class="p-3 rounded-3" style="white-space: pre-wrap; font-size: 15px; line-height: 1.55; font-weight: 600; color: #0d3b26; background: #eaf5ef; border: 1.5px solid #9fd4b8;">${escapeHtml(noteText)}</div>
+                            </div>
+                            ${planText ? `
+                            <div class="mb-1">
+                                <div class="fw-semibold text-muted mb-1" style="font-size: 11px;">Next Follow Up Plan Notes</div>
+                                <div class="p-2 rounded border bg-light text-muted" style="white-space: pre-wrap; font-size: 12.5px;">${escapeHtml(planText)}</div>
+                            </div>` : ''}
                         </div>
-                        <div class="mb-3">
-                            <div class="text-uppercase fw-semibold mb-1" style="font-size: 10.5px; color: #0b6e41;">Discussion Note</div>
-                            <div class="p-3 rounded-3" style="white-space: pre-wrap; font-size: 15px; line-height: 1.55; font-weight: 600; color: #0d3b26; background: #eaf5ef; border: 1.5px solid #9fd4b8;">${escapeHtml(noteText)}</div>
-                        </div>
-                        ${planText ? `
-                        <div class="mb-1">
-                            <div class="fw-semibold text-muted mb-1" style="font-size: 11px;">Next Follow Up Plan Notes</div>
-                            <div class="p-2 rounded border bg-light text-muted" style="white-space: pre-wrap; font-size: 12.5px;">${escapeHtml(planText)}</div>
-                        </div>` : ''}
-                    </div>
-                `,
-                confirmButtonText: 'Close',
-                confirmButtonColor: '#0c6b3d'
-            });
-        } else {
-            alert(`Follow-up #${item.id} (${agentName})\n\n${noteText}`);
+                    `,
+                    confirmButtonText: 'Close',
+                    confirmButtonColor: '#0c6b3d'
+                });
+                return;
+            } catch (err) {
+                console.error('Swal error:', err);
+            }
         }
-    });
+        alert(`Follow-up #${item.id} (${agentName})\n\nDiscussion Note:\n${noteText}` + (planText ? `\n\nNext Plan:\n${planText}` : ''));
+    }
 
-    $(document).on('click', '.edit-modal-followup-btn', function () {
-        const fuid = $(this).data('fuid');
-        const item = modalHistoryData.find(x => Number(x.id) === Number(fuid));
+    function startEditFollowUp(fuid) {
+        const item = historyById[String(fuid)] || modalHistoryData.find(x => Number(x.id) === Number(fuid));
         if (!item) return;
 
         $('#createFollowUpForm').attr('action', `${baseUrl}/update-follow-up`);
         $('#createFollowUpEditId').val(item.id);
         $('#followUpEditIdDisplay').text(item.id);
         $('#followUpEditCreatorDisplay').text(item.agent_name || 'You');
-        $('#followUpEditModeAlert').removeClass('d-none').addClass('d-flex').show();
+        $('#followUpEditModeAlert').removeClass('d-none').addClass('d-flex').css('display', 'flex');
         $('#fuPageTitle').text('Update Follow Up #' + item.id);
         $('#saveFollowUpBtn').removeClass('fup-btn-save').addClass('btn-warning text-dark fw-bold').html('Update Follow Up');
 
@@ -1290,9 +1297,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         loadFlatsForProject(item.project_id, item.flat_id);
 
-        let fDate = item.follow_up_date ? item.follow_up_date.split(' ')[0] : '';
-        let fTime = item.follow_up_time ? item.follow_up_time.substring(0, 5) : '';
-        let nextDate = (item.next_follow_up_date && item.next_follow_up_date !== '0000-00-00') ? item.next_follow_up_date.split(' ')[0] : '';
+        let fDate = item.follow_up_date ? String(item.follow_up_date).split(' ')[0] : '';
+        let fTime = item.follow_up_time ? String(item.follow_up_time).substring(0, 5) : '';
+        let nextDate = (item.next_follow_up_date && item.next_follow_up_date !== '0000-00-00') ? String(item.next_follow_up_date).split(' ')[0] : '';
 
         $('#createFollowUpForm input[name="follow_up_date"]').val(fDate);
         $('#createFollowUpForm input[name="follow_up_time"]').val(fTime);
@@ -1328,8 +1335,8 @@ document.addEventListener('DOMContentLoaded', function () {
         syncVisitStatusUI(item.visit_status || 'Scheduled');
         $('#fuVisitOwnerSelect').val(item.visit_owner_id || '');
         $('#fuVisitConductedBySelect').val(item.visit_conducted_by_id || '');
-        $('#fuScheduledVisitAt').val(item.scheduled_visit_at ? item.scheduled_visit_at.replace(' ', 'T').slice(0, 16) : '');
-        $('#fuActualVisitAt').val(item.actual_visit_at ? item.actual_visit_at.replace(' ', 'T').slice(0, 16) : '');
+        $('#fuScheduledVisitAt').val(item.scheduled_visit_at ? String(item.scheduled_visit_at).replace(' ', 'T').slice(0, 16) : '');
+        $('#fuActualVisitAt').val(item.actual_visit_at ? String(item.actual_visit_at).replace(' ', 'T').slice(0, 16) : '');
 
         setPillValue('#fuPresOfferedPills', '#fuPresOfferedInput', item.presentation_offered || '');
         setPillValue('#fuPresOfferRespPills', '#fuPresOfferRespInput', item.presentation_offer_response || '');
@@ -1354,8 +1361,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
         syncActivitySections();
         syncNoResponseNextDateRequirement();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
+
+        const scrollTarget = document.getElementById('followUpEditModeAlert') || document.getElementById('fuLeadContextBanner');
+        if (scrollTarget && typeof scrollTarget.scrollIntoView === 'function') {
+            scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    }
+
+    window.__fuViewNote = openFollowUpNote;
+    window.__fuEditItem = startEditFollowUp;
 
     $('#cancelFollowUpEditBtn').on('click', function () {
         resetFormToCreateMode();
