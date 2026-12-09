@@ -4648,6 +4648,77 @@
                 <!-- ==================== END PHASE 2 ==================== -->
                 <?php endif; ?>
 
+                <?php
+                // Universal Role-Permission Controlled Audit Reports & Analytics
+                // Placed outside $sbIsPureSalesLeadership & decoupled from 'QC & Internal Audit'
+                // so ANY role/department granted any of these permissions via /role-permissions gets instant access.
+                $sbAuditReportRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
+                $sbCanAuditCollection = hasPermission('Audit Collection Report') || $sbAuditReportRoleId === 1;
+                $sbCanAuditCashout    = hasPermission('Audit Dept Cashout Report') || $sbAuditReportRoleId === 1;
+                $sbCanAuditRedFlags   = hasPermission('Audit Red-Flag Monitor') || $sbAuditReportRoleId === 1;
+                $sbCanAuditExecPack   = hasPermission('Audit Executive Pack Export') || $sbAuditReportRoleId === 1;
+                $sbCanAuditReadOnly   = hasPermission('Audit Read-Only Financials') || $sbAuditReportRoleId === 1;
+                $sbShowAuditReports   = $sbCanAuditCollection || $sbCanAuditCashout || $sbCanAuditRedFlags || $sbCanAuditExecPack || $sbCanAuditReadOnly;
+                if ($sbShowAuditReports):
+                ?>
+                <li class="slide has-sub <?= isActive(['audit-dept-cashout', 'audit-collection-report', 'audit-red-flags', 'audit-executive-pack', 'central-statement-v2', 'client-refunds'], $current_route) ? 'active' : '' ?>">
+                    <a href="javascript:void(0);"
+                        class="sidebar__menu-item <?= isActive(['audit-dept-cashout', 'audit-collection-report', 'audit-red-flags', 'audit-executive-pack', 'central-statement-v2', 'client-refunds'], $current_route) ? 'menu-open active' : '' ?>">
+                        <div class="side-menu__icon"><i class="fa-solid fa-chart-pie"></i></div>
+                        <span class="sidebar__menu-label">Audit Reports</span>
+                        <i class="fa-regular fa-angle-down side-menu__angle"></i>
+                    </a>
+                    <ul class="sidebar-menu child2" style="display:block;">
+                        <?php if ($sbCanAuditExecPack): ?>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/audit-executive-pack"
+                                class="sidebar__menu-item <?= isActive('audit-executive-pack', $current_route) ?>">
+                                <i class="fa-solid fa-file-shield me-1"></i> Weekly / Monthly Pack
+                            </a>
+                        </li>
+                        <?php endif; ?>
+                        <?php if ($sbCanAuditCashout): ?>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/audit-dept-cashout"
+                                class="sidebar__menu-item <?= isActive('audit-dept-cashout', $current_route) ?>">
+                                <i class="fa-solid fa-building-columns me-1"></i> Dept-Wise Cashout
+                            </a>
+                        </li>
+                        <?php endif; ?>
+                        <?php if ($sbCanAuditCollection): ?>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/audit-collection-report"
+                                class="sidebar__menu-item <?= isActive('audit-collection-report', $current_route) ?>">
+                                <i class="fa-solid fa-scale-balanced me-1"></i> CED vs Accounts Collection
+                            </a>
+                        </li>
+                        <?php endif; ?>
+                        <?php if ($sbCanAuditRedFlags): ?>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/audit-red-flags"
+                                class="sidebar__menu-item <?= isActive('audit-red-flags', $current_route) ?>">
+                                <i class="fa-solid fa-triangle-exclamation me-1 text-danger"></i> Red-Flag Monitor
+                            </a>
+                        </li>
+                        <?php endif; ?>
+                        <?php if ($sbCanAuditReadOnly): ?>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/central-statement-v2"
+                                class="sidebar__menu-item <?= isActive('central-statement-v2', $current_route) ?>">
+                                <i class="fa-solid fa-landmark me-1"></i> Central Statement V2
+                            </a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/client-refunds"
+                                class="sidebar__menu-item <?= isActive('client-refunds', $current_route) ?>">
+                                <i class="fa-solid fa-rotate-left me-1"></i> Client Refunds (Audit)
+                            </a>
+                        </li>
+                        <?php endif; ?>
+                    </ul>
+                </li>
+                <?php endif; ?>
+
                 <?php if (empty($inTopMgmtBlock) && !empty($canViewTaskManageV2)): ?>
                 <!-- Task Manage Module (All roles outside top management block, including Sales Manager & Head of Sales) -->
                 <li
