@@ -82,3 +82,27 @@ WHERE LOWER(TRIM(p.`name`)) = 'audit collection report'
       SELECT 1 FROM `role_permissions` rp
       WHERE rp.role_id = @role_qc_exec AND rp.permission_id = p.id
   );
+
+-- 5. Sync permission_controllers mapping for Centralized Strict RBAC (Admin Panel /permissions UI)
+CREATE TABLE IF NOT EXISTS `permission_controllers` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `permission_id` INT NOT NULL COMMENT 'References permissions.id',
+    `controller_name` VARCHAR(150) NOT NULL COMMENT 'Controller class name from app/routes/*.php',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_permission_controller` (`permission_id`, `controller_name`),
+    KEY `idx_pc_permission_id` (`permission_id`),
+    KEY `idx_pc_controller_name` (`controller_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO `permission_controllers` (`permission_id`, `controller_name`)
+SELECT p.id, m.controller_name
+FROM `permissions` p
+INNER JOIN (
+    SELECT 'audit collection report' AS perm_name, 'AuditReportController' AS controller_name
+    UNION ALL SELECT 'audit dept cashout report', 'AuditReportController'
+    UNION ALL SELECT 'audit red-flag monitor', 'AuditReportController'
+    UNION ALL SELECT 'audit executive pack export', 'AuditReportController'
+    UNION ALL SELECT 'audit read-only financials', 'CentralStatementV2Controller'
+    UNION ALL SELECT 'audit read-only financials', 'ClientRefundController'
+) m ON LOWER(TRIM(p.`name`)) = m.perm_name;

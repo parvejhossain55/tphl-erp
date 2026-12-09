@@ -723,9 +723,9 @@ return [
             'helpers'     => ['isCedUser'],
         ],
         'ClientRefundController' => [
-            // Sidebar lines 1067-1074, 1714, 2576, 3109: Sales, CED, Accounts, Mgmt
+            // Sidebar lines 1067-1074, 1714, 2576, 3109: Sales, CED, Accounts, Mgmt, Audit Read-Only
             'roles'       => array_merge($MGMT_ROLES, $CED_ROLES, $ACCOUNTS_ROLES, $SALES_ROLES),
-            'permissions' => ['CED Manage', 'accounts manage', 'sales & business', 'view lead'],
+            'permissions' => ['CED Manage', 'accounts manage', 'sales & business', 'view lead', 'Audit Read-Only Financials'],
             'helpers'     => ['isCedUser', 'isSalesManager', 'isAccountsExecutive'],
         ],
 
@@ -763,7 +763,7 @@ return [
         ],
         'CentralStatementV2Controller' => [
             'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES),
-            'permissions' => ['accounts manage'],
+            'permissions' => ['accounts manage', 'Audit Read-Only Financials'],
             'helpers'     => ['isAccountsExecutive'],
         ],
         'CollectionStatementController' => [
@@ -1053,6 +1053,19 @@ return [
         'QcAuditController' => [
             'roles'       => array_merge($MGMT_ROLES, $QC_ROLES, $OPS_ROLES),
             'permissions' => ['QC & Internal Audit', 'QC Dashboard'],
+        ],
+        'AuditReportController' => [
+            // Pure permission-driven (Legacy + Strict RBAC compatible):
+            // Any role granted one of these permissions gets immediate access;
+            // AuditReportController::requirePermission() enforces exact per-report permission.
+            'roles'       => [1],
+            'permissions' => [
+                'Audit Collection Report',
+                'Audit Dept Cashout Report',
+                'Audit Red-Flag Monitor',
+                'Audit Executive Pack Export',
+                'Audit Read-Only Financials',
+            ],
         ],
         'Phase2\\Con_SecurityOperationsController' => [
             'roles'       => array_merge($MGMT_ROLES, $OPS_ROLES, $CON_CORE_ROLES),
