@@ -201,3 +201,11 @@ require __DIR__ . '/_audit_styles.php';
         </div>
     </div>
 </div>
+<script>
+document.querySelectorAll('.audit-filter-card input[type="date"]').forEach(function(inp) {
+    inp.addEventListener('change', function() {
+        var sel = document.querySelector('.audit-filter-card select[name="period"]');
+        if (sel) sel.value = 'custom';
+    });
+});
+</script>

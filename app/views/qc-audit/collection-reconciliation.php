@@ -246,13 +246,36 @@ require __DIR__ . '/_audit_styles.php';
 <script>
 function toggleColCustomDates() {
     var sel = document.getElementById('colPeriodSelect');
-    var isCustom = sel && sel.value === 'custom';
-    document.querySelectorAll('.col-date-field input').forEach(function(inp) {
-        inp.readOnly = !isCustom;
-        inp.style.backgroundColor = isCustom ? '#fff' : '#f8fafc';
-    });
+    if (!sel) return;
+    var sInp = document.querySelector('input[name="start_date"]');
+    var eInp = document.querySelector('input[name="end_date"]');
+    var today = new Date();
+    var fmt = function(d) {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    };
+    if (sel.value === 'today') {
+        sInp.value = fmt(today); eInp.value = fmt(today);
+    } else if (sel.value === 'this_week') {
+        var mon = new Date(today); mon.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+        sInp.value = fmt(mon); eInp.value = fmt(today);
+    } else if (sel.value === 'last_week') {
+        var mon = new Date(today); mon.setDate(today.getDate() - ((today.getDay() + 6) % 7) - 7);
+        var sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+        sInp.value = fmt(mon); eInp.value = fmt(sun);
+    } else if (sel.value === 'this_month') {
+        sInp.value = fmt(new Date(today.getFullYear(), today.getMonth(), 1));
+        eInp.value = fmt(new Date(today.getFullYear(), today.getMonth() + 1, 0));
+    } else if (sel.value === 'last_month') {
+        sInp.value = fmt(new Date(today.getFullYear(), today.getMonth() - 1, 1));
+        eInp.value = fmt(new Date(today.getFullYear(), today.getMonth(), 0));
+    }
 }
-toggleColCustomDates();
+document.querySelectorAll('.col-date-field input').forEach(function(inp) {
+    inp.addEventListener('change', function() {
+        var sel = document.getElementById('colPeriodSelect');
+        if (sel) sel.value = 'custom';
+    });
+});
 document.getElementById('colSearchInput')?.addEventListener('input', function() {
     var q = this.value.toLowerCase();
     document.querySelectorAll('#colAuditTable tbody tr').forEach(function(tr) {
