@@ -3,151 +3,170 @@ $base    = $GLOBALS['base_url'];
 $filters = $filters ?? [];
 $pack    = $pack ?? [];
 
-$ck = $pack['collection']['kpis'] ?? [];
-$cs = $pack['cashout']['summary'] ?? [];
-$rf = $pack['red_flags']['summary'] ?? [];
-$byDept = $pack['cashout']['by_department'] ?? [];
-$bySrc  = $pack['collection']['by_source'] ?? [];
+$ck         = $pack['collection']['kpis'] ?? [];
+$cs         = $pack['cashout']['summary'] ?? [];
+$rf         = $pack['red_flags']['summary'] ?? [];
+$byDept     = $pack['cashout']['by_department'] ?? [];
+$bySrc      = $pack['collection']['by_source'] ?? [];
 $throughput = $pack['throughput'] ?? [];
-$netFlow = (float)($pack['net_cashflow'] ?? 0);
+$netFlow    = (float)($pack['net_cashflow'] ?? 0);
+$grand      = max(1, (float)($cs['total_paid'] ?? 0));
 
 $qs = http_build_query([
     'period'     => $filters['period'] ?? 'this_month',
     'start_date' => $filters['start_date'] ?? '',
     'end_date'   => $filters['end_date'] ?? '',
 ]);
+require __DIR__ . '/_audit_styles.php';
 ?>
-<div class="container-fluid py-3">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div>
-            <h4 class="fw-bold mb-1 text-dark">
-                <i class="fa-solid fa-file-shield text-primary me-2"></i>Weekly / Monthly Executive Audit Pack
-            </h4>
-            <p class="text-muted small mb-0">
-                One-click consolidated audit report combining Collections, Dept-Wise Cashout, Throughput &amp; Red Flags —
-                <span class="badge bg-primary-subtle text-primary border border-primary-subtle"><?= htmlspecialchars($filters['period_label'] ?? '') ?></span>
-            </p>
+<div class="audit-wrap">
+    <!-- Header -->
+    <div class="audit-header">
+        <div class="audit-title-group">
+            <div class="audit-title-icon"><i class="fa-solid fa-file-shield"></i></div>
+            <div>
+                <h4 class="audit-title">Weekly / Monthly Executive Audit Pack</h4>
+                <div class="audit-subtitle">
+                    Consolidated Collections, Dept-Wise Cashout, Throughput &amp; Red Flags
+                    <span class="audit-period-pill"><i class="fa-regular fa-calendar"></i><?= htmlspecialchars($filters['period_label'] ?? '') ?></span>
+                </div>
+            </div>
         </div>
-        <div class="d-flex gap-2">
-            <a href="<?= $base ?>/audit-executive-pack/print?<?= htmlspecialchars($qs) ?>" target="_blank" class="btn btn-outline-dark btn-sm">
-                <i class="fa-solid fa-print me-1"></i>Print A4 Executive PDF
+        <div class="audit-actions">
+            <a href="<?= $base ?>/audit-executive-pack/print?<?= htmlspecialchars($qs) ?>" target="_blank" class="audit-btn audit-btn-outline">
+                <i class="fa-solid fa-print"></i>Print A4 PDF
             </a>
-            <a href="<?= $base ?>/audit-executive-pack/export?<?= htmlspecialchars($qs) ?>" class="btn btn-success btn-sm">
-                <i class="fa-solid fa-file-excel me-1"></i>Download Excel Pack (.xls)
+            <a href="<?= $base ?>/audit-executive-pack/export?<?= htmlspecialchars($qs) ?>" class="audit-btn audit-btn-primary">
+                <i class="fa-solid fa-file-excel"></i>Download Excel (.xls)
             </a>
         </div>
     </div>
 
-    <!-- Period Filter -->
-    <div class="card border-0 shadow-sm mb-3">
-        <div class="card-body py-2">
-            <form method="GET" action="<?= $base ?>/audit-executive-pack" class="row g-2 align-items-end">
-                <div class="col-md-2">
-                    <label class="form-label small fw-semibold mb-1">Report Cycle</label>
-                    <select name="period" class="form-select form-select-sm">
-                        <option value="today" <?= ($filters['period'] ?? '') === 'today' ? 'selected' : '' ?>>Daily (Today)</option>
-                        <option value="this_week" <?= ($filters['period'] ?? '') === 'this_week' ? 'selected' : '' ?>>Weekly (This Week)</option>
-                        <option value="last_week" <?= ($filters['period'] ?? '') === 'last_week' ? 'selected' : '' ?>>Weekly (Last Week)</option>
-                        <option value="this_month" <?= ($filters['period'] ?? '') === 'this_month' ? 'selected' : '' ?>>Monthly (This Month)</option>
-                        <option value="last_month" <?= ($filters['period'] ?? '') === 'last_month' ? 'selected' : '' ?>>Monthly (Last Month)</option>
-                        <option value="custom" <?= ($filters['period'] ?? '') === 'custom' ? 'selected' : '' ?>>Custom Date Range</option>
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label small fw-semibold mb-1">Start Date</label>
-                    <input type="date" name="start_date" class="form-control form-control-sm" value="<?= htmlspecialchars($filters['start_date'] ?? '') ?>">
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label small fw-semibold mb-1">End Date</label>
-                    <input type="date" name="end_date" class="form-control form-control-sm" value="<?= htmlspecialchars($filters['end_date'] ?? '') ?>">
-                </div>
-                <div class="col-md-2">
-                    <button type="submit" class="btn btn-primary btn-sm w-100"><i class="fa-solid fa-arrows-rotate me-1"></i>Generate Pack</button>
-                </div>
-            </form>
+    <!-- Compact Full-Width Filter Bar -->
+    <div class="audit-filter-card">
+        <form method="GET" action="<?= $base ?>/audit-executive-pack" class="audit-filter-grid cols-4">
+            <div class="audit-field">
+                <label>Report Cycle</label>
+                <select name="period">
+                    <option value="today" <?= ($filters['period'] ?? '') === 'today' ? 'selected' : '' ?>>Daily (Today)</option>
+                    <option value="this_week" <?= ($filters['period'] ?? '') === 'this_week' ? 'selected' : '' ?>>Weekly (This Week)</option>
+                    <option value="last_week" <?= ($filters['period'] ?? '') === 'last_week' ? 'selected' : '' ?>>Weekly (Last Week)</option>
+                    <option value="this_month" <?= ($filters['period'] ?? '') === 'this_month' ? 'selected' : '' ?>>Monthly (This Month)</option>
+                    <option value="last_month" <?= ($filters['period'] ?? '') === 'last_month' ? 'selected' : '' ?>>Monthly (Last Month)</option>
+                    <option value="custom" <?= ($filters['period'] ?? '') === 'custom' ? 'selected' : '' ?>>Custom Date Range</option>
+                </select>
+            </div>
+            <div class="audit-field">
+                <label>Start Date</label>
+                <input type="date" name="start_date" value="<?= htmlspecialchars($filters['start_date'] ?? '') ?>">
+            </div>
+            <div class="audit-field">
+                <label>End Date</label>
+                <input type="date" name="end_date" value="<?= htmlspecialchars($filters['end_date'] ?? '') ?>">
+            </div>
+            <div class="audit-filter-btns">
+                <button type="submit" class="audit-btn audit-btn-primary"><i class="fa-solid fa-arrows-rotate"></i>Generate Pack</button>
+                <a href="<?= $base ?>/audit-executive-pack" class="audit-btn audit-btn-outline" title="Reset"><i class="fa-solid fa-rotate-left"></i></a>
+            </div>
+        </form>
+    </div>
+
+    <!-- 4 KPI Cards — Guaranteed Single Row -->
+    <div class="audit-kpi-grid">
+        <div class="audit-kpi-card green">
+            <div class="audit-kpi-top">
+                <span class="audit-kpi-label">Verified Cash-In</span>
+                <span class="audit-kpi-ico"><i class="fa-solid fa-arrow-trend-up"></i></span>
+            </div>
+            <div class="audit-kpi-val text-green">৳<?= number_format((float)($ck['net_verified_cashin'] ?? 0), 2) ?></div>
+            <div class="audit-kpi-sub">Pending verify: ৳<?= number_format((float)($ck['pending_total'] ?? 0), 0) ?></div>
+        </div>
+        <div class="audit-kpi-card red">
+            <div class="audit-kpi-top">
+                <span class="audit-kpi-label">Total Cash-Out</span>
+                <span class="audit-kpi-ico"><i class="fa-solid fa-arrow-trend-down"></i></span>
+            </div>
+            <div class="audit-kpi-val text-red">৳<?= number_format((float)($cs['total_paid'] ?? 0), 2) ?></div>
+            <div class="audit-kpi-sub"><?= number_format((int)($cs['total_count'] ?? 0)) ?> paid disbursements</div>
+        </div>
+        <div class="audit-kpi-card <?= $netFlow >= 0 ? 'blue' : 'amber' ?>">
+            <div class="audit-kpi-top">
+                <span class="audit-kpi-label">Net Cash Flow</span>
+                <span class="audit-kpi-ico"><i class="fa-solid fa-scale-balanced"></i></span>
+            </div>
+            <div class="audit-kpi-val <?= $netFlow >= 0 ? 'text-blue' : 'text-red' ?>">৳<?= number_format($netFlow, 2) ?></div>
+            <div class="audit-kpi-sub">Cash-In minus Cash-Out</div>
+        </div>
+        <div class="audit-kpi-card cyan">
+            <div class="audit-kpi-top">
+                <span class="audit-kpi-label">Audit Savings &amp; Volume</span>
+                <span class="audit-kpi-ico"><i class="fa-solid fa-shield-check"></i></span>
+            </div>
+            <div class="audit-kpi-val text-green">৳<?= number_format((float)($rf['savings_amount'] ?? 0), 2) ?></div>
+            <div class="audit-kpi-sub"><?= number_format((int)($pack['total_audited'] ?? 0)) ?> items audited in period</div>
         </div>
     </div>
 
-    <!-- Executive Summary Cards -->
-    <div class="row g-3 mb-3">
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm border-start border-4 border-success">
-                <div class="card-body">
-                    <div class="text-muted small fw-semibold">VERIFIED CASH-IN</div>
-                    <div class="fs-4 fw-bold text-success">৳<?= number_format((float)($ck['net_verified_cashin'] ?? 0), 2) ?></div>
-                    <div class="small text-muted">Pending verify: ৳<?= number_format((float)($ck['pending_total'] ?? 0), 0) ?></div>
-                </div>
+    <!-- Balanced 2-Column Content Grid -->
+    <div class="audit-split-grid">
+        <!-- Left: Department-Wise Cashout Summary -->
+        <div class="audit-panel">
+            <div class="audit-panel-hdr">
+                <h5 class="audit-panel-title"><i class="fa-solid fa-sitemap text-success"></i> Department-Wise Cashout Summary</h5>
+                <span class="audit-pill slate"><?= count($byDept) ?> Departments</span>
             </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm border-start border-4 border-danger">
-                <div class="card-body">
-                    <div class="text-muted small fw-semibold">TOTAL CASH-OUT</div>
-                    <div class="fs-4 fw-bold text-danger">৳<?= number_format((float)($cs['total_paid'] ?? 0), 2) ?></div>
-                    <div class="small text-muted"><?= (int)($cs['total_count'] ?? 0) ?> paid disbursements</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm border-start border-4 <?= $netFlow >= 0 ? 'border-primary' : 'border-warning' ?>">
-                <div class="card-body">
-                    <div class="text-muted small fw-semibold">NET CASH FLOW</div>
-                    <div class="fs-4 fw-bold <?= $netFlow >= 0 ? 'text-primary' : 'text-danger' ?>">৳<?= number_format($netFlow, 2) ?></div>
-                    <div class="small text-muted">Cash-In minus Cash-Out</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm border-start border-4 border-info">
-                <div class="card-body">
-                    <div class="text-muted small fw-semibold">AUDIT SAVINGS &amp; VOLUME</div>
-                    <div class="fs-4 fw-bold text-success">৳<?= number_format((float)($rf['savings_amount'] ?? 0), 2) ?></div>
-                    <div class="small text-muted"><?= (int)($pack['total_audited'] ?? 0) ?> items audited in period</div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="row g-3">
-        <!-- Dept Cashout Summary -->
-        <div class="col-lg-6">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-header bg-white fw-bold py-2">Department-Wise Cashout Summary</div>
-                <div class="card-body p-0">
-                    <table class="table table-sm table-hover mb-0">
-                        <thead class="table-light"><tr><th>Department</th><th class="text-center">Txns</th><th class="text-end">Paid (BDT)</th></tr></thead>
-                        <tbody>
-                            <?php if (empty($byDept)): ?>
-                                <tr><td colspan="3" class="text-center text-muted py-3">No cashout records.</td></tr>
-                            <?php else: foreach (array_slice($byDept, 0, 12) as $d): ?>
-                                <tr>
-                                    <td class="fw-semibold"><?= htmlspecialchars($d['department_name']) ?></td>
-                                    <td class="text-center"><?= (int)$d['count'] ?></td>
-                                    <td class="text-end fw-bold">৳<?= number_format((float)$d['total_paid'], 2) ?></td>
-                                </tr>
-                            <?php endforeach; endif; ?>
-                        </tbody>
-                    </table>
-                </div>
+            <div class="audit-table-wrap scroll-y">
+                <table class="audit-table">
+                    <thead>
+                        <tr>
+                            <th>Department</th>
+                            <th class="audit-ctr">Txns</th>
+                            <th class="audit-num">Paid (BDT)</th>
+                            <th class="audit-num">Share</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($byDept)): ?>
+                            <tr><td colspan="4" class="audit-ctr" style="padding:24px; color:#64748b;">No cashout records in this period.</td></tr>
+                        <?php else: foreach ($byDept as $d): ?>
+                            <tr>
+                                <td style="font-weight:600;"><?= htmlspecialchars($d['department_name']) ?></td>
+                                <td class="audit-ctr"><span class="audit-pill slate"><?= (int)$d['count'] ?></span></td>
+                                <td class="audit-num" style="font-weight:700;">৳<?= number_format((float)$d['total_paid'], 2) ?></td>
+                                <td class="audit-num" style="color:#64748b;"><?= number_format(($d['total_paid'] / $grand) * 100, 1) ?>%</td>
+                            </tr>
+                        <?php endforeach; endif; ?>
+                    </tbody>
+                </table>
             </div>
         </div>
 
-        <!-- Collection & Audit Throughput -->
-        <div class="col-lg-6">
-            <div class="card border-0 shadow-sm mb-3">
-                <div class="card-header bg-white fw-bold py-2">Collection Source Reconciliation</div>
-                <div class="card-body p-0">
-                    <table class="table table-sm table-hover mb-0">
-                        <thead class="table-light"><tr><th>Source</th><th class="text-end">Verified</th><th class="text-end">Pending</th><th class="text-end">Rejected</th></tr></thead>
+        <!-- Right: Collection Reconciliation + Audit Throughput -->
+        <div class="audit-stack">
+            <div class="audit-panel">
+                <div class="audit-panel-hdr">
+                    <h5 class="audit-panel-title"><i class="fa-solid fa-code-compare text-primary"></i> Collection Source Reconciliation</h5>
+                    <a href="<?= $base ?>/audit-collection-report?<?= htmlspecialchars($qs) ?>" style="font-size:12px; font-weight:600; text-decoration:none; color:#14532d;">Details &rarr;</a>
+                </div>
+                <div class="audit-table-wrap">
+                    <table class="audit-table">
+                        <thead>
+                            <tr>
+                                <th>Source</th>
+                                <th class="audit-num">Verified</th>
+                                <th class="audit-num">Pending</th>
+                                <th class="audit-num">Rejected</th>
+                            </tr>
+                        </thead>
                         <tbody>
                             <?php if (empty($bySrc)): ?>
-                                <tr><td colspan="4" class="text-center text-muted py-3">No collection records.</td></tr>
+                                <tr><td colspan="4" class="audit-ctr" style="padding:18px; color:#64748b;">No collection records in this period.</td></tr>
                             <?php else: foreach ($bySrc as $s): ?>
                                 <tr>
-                                    <td class="fw-semibold"><?= htmlspecialchars($s['source']) ?></td>
-                                    <td class="text-end text-success fw-bold">৳<?= number_format((float)$s['verified_amt'], 2) ?></td>
-                                    <td class="text-end text-warning">৳<?= number_format((float)$s['pending_amt'], 2) ?></td>
-                                    <td class="text-end text-danger">৳<?= number_format((float)$s['rejected_amt'], 2) ?></td>
+                                    <td style="font-weight:600;"><?= htmlspecialchars($s['source']) ?></td>
+                                    <td class="audit-num" style="color:#15803d; font-weight:700;">৳<?= number_format((float)$s['verified_amt'], 2) ?></td>
+                                    <td class="audit-num" style="color:#b45309;">৳<?= number_format((float)$s['pending_amt'], 2) ?></td>
+                                    <td class="audit-num" style="color:#dc2626;">৳<?= number_format((float)$s['rejected_amt'], 2) ?></td>
                                 </tr>
                             <?php endforeach; endif; ?>
                         </tbody>
@@ -155,16 +174,24 @@ $qs = http_build_query([
                 </div>
             </div>
 
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-white fw-bold py-2">QC &amp; Internal Audit Throughput</div>
-                <div class="card-body p-0">
-                    <table class="table table-sm table-hover mb-0">
-                        <thead class="table-light"><tr><th>Module</th><th class="text-end">Audited Count</th></tr></thead>
+            <div class="audit-panel">
+                <div class="audit-panel-hdr">
+                    <h5 class="audit-panel-title"><i class="fa-solid fa-list-check text-info"></i> QC &amp; Internal Audit Throughput</h5>
+                    <span class="audit-pill green"><?= (int)($pack['total_audited'] ?? 0) ?> Total Audited</span>
+                </div>
+                <div class="audit-table-wrap">
+                    <table class="audit-table">
+                        <thead>
+                            <tr>
+                                <th>Audited Module</th>
+                                <th class="audit-num">Items Audited</th>
+                            </tr>
+                        </thead>
                         <tbody>
                             <?php foreach ($throughput as $t): ?>
                                 <tr>
                                     <td><?= htmlspecialchars($t['module']) ?></td>
-                                    <td class="text-end fw-bold"><?= (int)$t['audited_count'] ?></td>
+                                    <td class="audit-num" style="font-weight:700;"><?= (int)$t['audited_count'] ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
