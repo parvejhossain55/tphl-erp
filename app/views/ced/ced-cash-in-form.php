@@ -214,7 +214,7 @@ $effectiveOutstandingEmiDue = ($activeEmiDueSum > 0) ? round($activeEmiDueSum, 2
                                     <?php endif; ?>
                                 <?php endif; ?>
 
-                                <!-- 2. Registration & Mutation Cost (only shown if remaining balance exists) -->
+                                <!-- 2. Registration (only shown if remaining balance exists) -->
                                 <?php if ($isShop): ?>
                                     <?php if (!$isLandShareCompleted && $remainingLandShare > 0): ?>
                                         <option value="registration" data-details="false">
@@ -225,9 +225,6 @@ $effectiveOutstandingEmiDue = ($activeEmiDueSum > 0) ? round($activeEmiDueSum, 2
                                     <?php if ($formRemainingRegistration > 0): ?>
                                         <option value="registration" data-details="false">
                                             Registration (Remaining: TK.<?= number_format($formRemainingRegistration, 2) ?>)
-                                        </option>
-                                        <option value="mutation_cost" data-details="false">
-                                            Mutation Cost
                                         </option>
                                     <?php endif; ?>
                                 <?php endif; ?>
@@ -893,19 +890,6 @@ $effectiveOutstandingEmiDue = ($activeEmiDueSum > 0) ? round($activeEmiDueSum, 2
                 }
             }
 
-            const mutOption = paymentType ? paymentType.querySelector('option[value="mutation_cost"]') : null;
-            if (mutOption) {
-                if (remLandShareTotal > 0) {
-                    mutOption.disabled = false;
-                    mutOption.style.color = '';
-                    mutOption.textContent = 'Mutation Cost';
-                } else {
-                    mutOption.disabled = true;
-                    mutOption.style.color = '#6c757d';
-                    mutOption.textContent = 'Mutation Cost (Completed ✓)';
-                }
-            }
-
             return { remBooking, remReg, target };
         }
 
@@ -973,12 +957,6 @@ $effectiveOutstandingEmiDue = ($activeEmiDueSum > 0) ? round($activeEmiDueSum, 2
                         amountField.value = '';
                         amountField.setAttribute('disabled', 'disabled');
                     }
-                    break;
-                case 'mutation_cost':
-                    helpText = 'Enter mutation cost amount';
-                    amountField.setAttribute('placeholder', 'Enter mutation cost amount');
-                    amountField.removeAttribute('max');
-                    amountField.removeAttribute('disabled');
                     break;
                 case 'emi':
                     var perEmi = <?= json_encode($perEmiAmount) ?>;

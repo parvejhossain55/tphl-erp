@@ -2699,18 +2699,25 @@ $todayDateFormatted = date('j F');
                                     $deadlineTime = strtotime($t['deadline']);
                                     $deadlineDate = date('Y-m-d', $deadlineTime);
                                     $todayDate = date('Y-m-d');
-                                    
-                                    if (!$isCompleted && $deadlineDate < $todayDate) {
+                                    $hasExplicitTime = (date('H:i:s', $deadlineTime) !== '00:00:00');
+                                    $effectiveDeadlineTs = $hasExplicitTime ? $deadlineTime : strtotime($deadlineDate . ' 23:59:59');
+
+                                    if (!$isCompleted && $effectiveDeadlineTs < time()) {
                                         $isOverdue = true;
-                                        $diffDays = (int) round((strtotime($todayDate) - strtotime($deadlineDate)) / 86400);
                                         $duePrimary = date('j M', $deadlineTime);
-                                        $dueSub = ($diffDays <= 1) ? '1 day overdue' : "{$diffDays} days overdue";
+                                        if ($deadlineDate === $todayDate) {
+                                            $dueSub = 'Overdue · ' . date('g:i A', $deadlineTime);
+                                        } else {
+                                            $diffDays = (int) round((strtotime($todayDate) - strtotime($deadlineDate)) / 86400);
+                                            $overdueLabel = ($diffDays <= 1) ? '1 day overdue' : "{$diffDays} days overdue";
+                                            $dueSub = $hasExplicitTime ? (date('g:i A', $deadlineTime) . ' · ' . $overdueLabel) : $overdueLabel;
+                                        }
                                     } elseif ($deadlineDate === $todayDate) {
                                         $duePrimary = date('j M', $deadlineTime);
-                                        $dueSub = (date('H:i:s', $deadlineTime) === '00:00:00') ? 'Today' : ('Today · ' . date('g:i A', $deadlineTime));
+                                        $dueSub = $hasExplicitTime ? ('Today · ' . date('g:i A', $deadlineTime)) : 'Today';
                                     } else {
                                         $duePrimary = date('j M', $deadlineTime);
-                                        $dueSub = date('D · g:i A', $deadlineTime);
+                                        $dueSub = $hasExplicitTime ? date('D · g:i A', $deadlineTime) : date('D', $deadlineTime);
                                     }
                                 }
 
@@ -3036,7 +3043,10 @@ $todayDateFormatted = date('j F');
                 </div>
                 <div class="mw-form-col">
                     <label class="mw-form-label">Deadline <span class="req" id="drawerDeadlineReq">*</span></label>
-                    <input type="date" name="deadline" id="drawerDeadline" class="mw-form-input" required>
+                    <div style="display:flex; gap:8px;">
+                        <input type="date" name="deadline" id="drawerDeadline" class="mw-form-input" style="flex:1; min-width:0;" required>
+                        <input type="time" name="deadline_time" id="drawerDeadlineTime" class="mw-form-input" value="18:00" style="width:125px; flex:0 0 125px;" title="Deadline time (default 06:00 PM)" required>
+                    </div>
                 </div>
             </div>
 
@@ -3295,7 +3305,10 @@ $todayDateFormatted = date('j F');
 
     <div style="text-align: left; margin-bottom: 14px;">
         <label class="mw-form-label">Proposed New Deadline <span class="req">*</span></label>
-        <input type="date" id="mwExtNewDeadline" class="mw-form-input" required>
+        <div style="display:flex; gap:8px;">
+            <input type="date" id="mwExtNewDeadline" class="mw-form-input" style="flex:1; min-width:0;" required>
+            <input type="time" id="mwExtNewDeadlineTime" class="mw-form-input" value="18:00" style="width:130px; flex:0 0 130px;" title="Proposed deadline time (default 06:00 PM)" required>
+        </div>
     </div>
 
     <div style="text-align: left; margin-bottom: 16px;">
@@ -3445,7 +3458,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 // Update Browser URL state silently without page reload
                 params.delete('ajax');
-                const newUrl = `${baseUrl}/my-work-dashboard?${params.toString()}`;
+                const newUrl = `${window.location.pathname}?${params.toString()}`;
                 window.history.pushState(null, '', newUrl);
             }
         })
@@ -3524,7 +3537,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     exportBtn.href = `${baseUrl}/task-sheets-export?${data.export_query}`;
                 }
                 params.delete('ajax');
-                window.history.pushState(null, '', `${baseUrl}/my-work-dashboard?${params.toString()}`);
+                window.history.pushState(null, '', `${window.location.pathname}?${params.toString()}`);
             }
         })
         .catch(err => console.error('Previous task sheet fetch error:', err))
@@ -3857,7 +3870,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (selectedIds.length > 0) {
                 params.set('task_ids', selectedIds.join(','));
             }
-            window.location.href = `${baseUrl}/my-work-dashboard?${params.toString()}`;
+            window.location.href = `${window.location.pathname}?${params.toString()}`;
         });
     }
 
@@ -4157,6 +4170,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (typeof window.syncDeadlineRequirement === 'function') {
             window.syncDeadlineRequirement(false);
         }
+        const dlTimeReset = document.getElementById('drawerDeadlineTime');
+        if (dlTimeReset) dlTimeReset.value = '18:00';
         if (typeof window.setCustomRecurringDates === 'function') {
             window.setCustomRecurringDates([]);
         }
@@ -4231,7 +4246,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     if (btnCloseCreateTask) btnCloseCreateTask.addEventListener('click', closeDrawer);
     if (btnCancelDrawer) btnCancelDrawer.addEventListener('click', closeDrawer);
-    if (backdrop) backdrop.addEventListener('click', closeDrawer);
+    // Keep create/edit drawer open on outside backdrop click to prevent losing unsaved task input
 
     // Global function to open Edit Drawer for a Task
     window.openEditTaskDrawer = function(taskId, event) {
@@ -4261,6 +4276,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 const deadlineInput = document.getElementById('drawerDeadline');
                 if (deadlineInput) deadlineInput.value = t.deadline || '';
+                const deadlineTimeInput = document.getElementById('drawerDeadlineTime');
+                if (deadlineTimeInput) deadlineTimeInput.value = t.deadline_time || '18:00';
 
                 const startDateInput = formCreateTask.querySelector('input[name="start_date"]');
                 if (startDateInput) startDateInput.value = t.start_date || '';
@@ -4379,11 +4396,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     };
 
-    document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape' && drawer && drawer.classList.contains('show')) {
-            closeDrawer();
-        }
-    });
+    // Do not auto-close the create/edit drawer on Escape key; close only via Close/Cancel button
 
     // =========================================================================
     // Task detail drawer (right side) - opens when a task row is clicked
@@ -5897,6 +5910,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const extModal = document.getElementById('mwExtensionModal');
     const extBackdrop = document.getElementById('mwExtensionModalBackdrop');
     const extNewDeadlineInput = document.getElementById('mwExtNewDeadline');
+    const extNewDeadlineTimeInput = document.getElementById('mwExtNewDeadlineTime');
     const extReasonInput = document.getElementById('mwExtReason');
     const btnCancelExt = document.getElementById('btnCancelExtension');
     const btnSubmitExt = document.getElementById('btnSubmitExtension');
@@ -5927,14 +5941,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
 
-            // Allow today when current deadline is already missed (in the past);
-            // otherwise require at least currentDeadline + 1 day
+            // Allow same day (so user can extend to a later time on the same day) or future dates
             let minDate = new Date(today.getTime());
-            if (parsedDl) {
-                const dayAfterDl = new Date(parsedDl.getFullYear(), parsedDl.getMonth(), parsedDl.getDate() + 1);
-                if (dayAfterDl > minDate) {
-                    minDate = dayAfterDl;
-                }
+            if (parsedDl && parsedDl > minDate) {
+                minDate = new Date(parsedDl.getTime());
             }
 
             // Default to current deadline + 2 days (or today + 2 days), clamped to >= minDate
@@ -5946,6 +5956,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
             extNewDeadlineInput.min = toYmd(minDate);
             extNewDeadlineInput.value = toYmd(defaultDate);
+        }
+        if (extNewDeadlineTimeInput) {
+            extNewDeadlineTimeInput.value = '18:00';
         }
         if (extReasonInput) extReasonInput.value = '';
         extModal.classList.add('show');
@@ -6032,11 +6045,17 @@ document.addEventListener('DOMContentLoaded', function () {
         btnSubmitExt.addEventListener('click', function() {
             if (!extTaskId) return;
             const newDeadline = extNewDeadlineInput ? extNewDeadlineInput.value.trim() : '';
+            const newDeadlineTime = extNewDeadlineTimeInput ? extNewDeadlineTimeInput.value.trim() : '18:00';
             const reason = extReasonInput ? extReasonInput.value.trim() : '';
 
             if (!newDeadline) {
-                showMwToast('Please select a proposed new deadline.', 'error');
+                showMwToast('Please select a proposed new deadline date.', 'error');
                 if (extNewDeadlineInput) extNewDeadlineInput.focus();
+                return;
+            }
+            if (!newDeadlineTime) {
+                showMwToast('Please select a proposed new deadline time.', 'error');
+                if (extNewDeadlineTimeInput) extNewDeadlineTimeInput.focus();
                 return;
             }
             if (!reason) {
@@ -6050,6 +6069,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const fd = new FormData();
             fd.append('new_deadline', newDeadline);
+            fd.append('new_deadline_time', newDeadlineTime);
             fd.append('reason', reason);
 
             fetch(`${baseUrl}/my-work/request-extension/${extTaskId}`, {
@@ -6232,8 +6252,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     window.syncDeadlineRequirement = function (isRecurring) {
         const dlInput = document.getElementById('drawerDeadline');
+        const dlTimeInput = document.getElementById('drawerDeadlineTime');
         const dlReq = document.getElementById('drawerDeadlineReq');
         if (dlInput) dlInput.required = !isRecurring;
+        if (dlTimeInput) dlTimeInput.required = !isRecurring;
         if (dlReq) dlReq.style.display = isRecurring ? 'none' : '';
     };
 

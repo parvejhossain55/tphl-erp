@@ -1173,7 +1173,7 @@
 <!-- ========================================================================
      Right Offcanvas Sidebar: Add New Task Form (Matching Screenshot)
      ======================================================================== -->
-<div class="offcanvas offcanvas-end task-offcanvas" tabindex="-1" id="offcanvasAddNewTask" aria-labelledby="offcanvasAddNewTaskLabel">
+<div class="offcanvas offcanvas-end task-offcanvas" tabindex="-1" id="offcanvasAddNewTask" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="offcanvasAddNewTaskLabel">
     <div class="offcanvas-header p-4 pb-2 border-bottom-0">
         <div>
             <div class="task-offcanvas-tag">NEW TASK</div>
@@ -1236,8 +1236,11 @@
             <!-- 3. Core Controls Row: 4 Columns (Due Date, Priority, Location, Attachment) -->
             <div class="todo-row-4-col mb-3">
                 <div>
-                    <label class="form-field-label"><i class="far fa-calendar text-danger me-1"></i> Due / Start Date</label>
-                    <input type="date" name="due_date" class="form-control form-control-sm w-100" value="<?= date('Y-m-d') ?>">
+                    <label class="form-field-label"><i class="far fa-calendar text-danger me-1"></i> Due Date &amp; Time</label>
+                    <div class="d-flex gap-1">
+                        <input type="date" name="due_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" style="flex:1; min-width:0;">
+                        <input type="time" name="due_time" class="form-control form-control-sm" value="18:00" style="width:98px; flex:0 0 98px;" title="Deadline time (default 06:00 PM)">
+                    </div>
                 </div>
 
                 <div>
@@ -1387,7 +1390,10 @@
             <div class="row g-3 mb-4">
                 <div class="col-6">
                     <label class="task-offcanvas-label text-muted fw-bold mb-2" style="font-size: 11px; letter-spacing: 0.06em;">DEADLINE</label>
-                    <input type="date" name="due_date" id="detailDueDateInput" class="form-control rounded-3 border bg-white" style="height: 48px; font-size: 14.5px; border-color: #cbd5e1;">
+                    <div class="d-flex gap-2">
+                        <input type="date" name="due_date" id="detailDueDateInput" class="form-control rounded-3 border bg-white" style="height: 48px; font-size: 14px; border-color: #cbd5e1; flex:1; min-width:0;">
+                        <input type="time" name="due_time" id="detailDueTimeInput" class="form-control rounded-3 border bg-white" value="18:00" style="height: 48px; font-size: 14px; border-color: #cbd5e1; width: 118px; flex:0 0 118px;" title="Deadline time (default 06:00 PM)">
+                    </div>
                 </div>
                 <div class="col-6">
                     <label class="task-offcanvas-label text-muted fw-bold mb-2" style="font-size: 11px; letter-spacing: 0.06em;">MANUAL % INPUT</label>
@@ -1725,9 +1731,9 @@ function showDrawer(el) {
         backdrop = document.createElement('div');
         backdrop.id = 'taskDrawerBackdrop';
         backdrop.className = 'task-offcanvas-backdrop';
-        backdrop.onclick = closeAllDrawers;
         document.body.appendChild(backdrop);
     }
+    backdrop.onclick = (el.dataset.bsBackdrop === 'static') ? null : closeAllDrawers;
     backdrop.offsetHeight;
     backdrop.classList.add('show');
     backdrop.style.display = 'block';

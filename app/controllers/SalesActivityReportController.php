@@ -928,6 +928,61 @@ class SalesActivityReportController extends Controller
     }
 
     /**
+     * Dedicated Mobile-Friendly Daily Activity Details Page
+     */
+    public function dailyActivityDetails()
+    {
+        $loggedInUser = $_SESSION['user'];
+        $userId = isset($_GET['user_id']) ? (int)$_GET['user_id'] : (int)($loggedInUser['id'] ?? 0);
+        $date = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date'])
+            ? $_GET['date']
+            : date('Y-m-d');
+        $teamId = isset($_GET['team_id']) && $_GET['team_id'] !== '' && $_GET['team_id'] !== 'all'
+            ? (int)$_GET['team_id']
+            : null;
+        [$salesManagerId, $effectiveTeamFilter] = $this->resolveManagerTeamScope($teamId);
+
+        $dailyRows = $this->trackerService->getDailyReport($date, $loggedInUser, $effectiveTeamFilter);
+
+        $memberData = null;
+        foreach ($dailyRows as $row) {
+            if ((int)($row['user_id'] ?? 0) === $userId) {
+                $memberData = $row;
+                break;
+            }
+        }
+
+        // Fallback: if filtered by team_id and not found, retry without team_id filter (still respecting user's role scope)
+        if ($memberData === null && $effectiveTeamFilter !== null) {
+            $allScopedRows = $this->trackerService->getDailyReport($date, $loggedInUser, null);
+            foreach ($allScopedRows as $row) {
+                if ((int)($row['user_id'] ?? 0) === $userId) {
+                    $memberData = $row;
+                    break;
+                }
+            }
+        }
+
+        $backParams = ['tab' => 'daily', 'date' => $date];
+        if ($teamId) {
+            $backParams['team_id'] = $teamId;
+        }
+        if ($salesManagerId) {
+            $backParams['sales_manager_id'] = $salesManagerId;
+        }
+        $backUrl = ($GLOBALS['base_url'] ?? '') . '/sales-activity-report?' . http_build_query($backParams);
+
+        $this->view('sales-activity-report/daily-activity-details', [
+            'member'         => $memberData,
+            'targetUserId'   => $userId,
+            'date'           => $date,
+            'backUrl'        => $backUrl,
+            'selectedTeamId' => $teamId,
+            'salesManagerId' => $salesManagerId,
+        ]);
+    }
+
+    /**
      * Resolve optional sales_manager_id filter for global viewers without relaxing non-global scopes.
      * Returns [$salesManagerId, $effectiveTeamFilter, $isGlobalViewer, $salesManagers].
      */

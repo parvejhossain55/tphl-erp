@@ -475,6 +475,76 @@ body.dark-theme #<?= $noticeId ?> .badge.bg-primary-subtle,
 .line-height-tight {
     line-height: 1.25;
 }
+
+/* ========================================================================= */
+/* 3. TPHL CRYSTAL SPATIAL GLASS MODE (Airy Light | Deep Light | Dark Glass) */
+/* ========================================================================= */
+body.hrm-v2-glass #<?= $noticeId ?>.mgmt-schedule-notice-card {
+    background: var(--v2-glass-card) !important;
+    backdrop-filter: blur(22px) saturate(185%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(185%) !important;
+    border: 1px solid var(--v2-glass-border) !important;
+    border-top-color: var(--v2-glass-border-top) !important;
+    border-left: 4px solid #0f6b43 !important;
+    border-radius: 18px !important;
+    box-shadow: var(--v2-glass-shadow) !important;
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass #<?= $noticeId ?> .mgmt-notice-avatar {
+    background: linear-gradient(135deg, #0f6b43 0%, #12805f 100%) !important;
+    box-shadow: 0 4px 12px rgba(15, 107, 67, 0.28) !important;
+}
+
+body.hrm-v2-glass #<?= $noticeId ?> .mgmt-notice-header-border,
+body.hrm-v2-glass #<?= $noticeId ?> .mgmt-notice-footer {
+    border-color: var(--v2-divider) !important;
+    background: transparent !important;
+}
+
+body.hrm-v2-glass #<?= $noticeId ?> .mgmt-notice-title,
+body.hrm-v2-glass #<?= $noticeId ?> .mgmt-slot-time,
+body.hrm-v2-glass #<?= $noticeId ?> .mgmt-desc-title {
+    color: var(--v2-text) !important;
+}
+
+body.hrm-v2-glass #<?= $noticeId ?> .mgmt-notice-subtitle,
+body.hrm-v2-glass #<?= $noticeId ?> .mgmt-slot-label,
+body.hrm-v2-glass #<?= $noticeId ?> .mgmt-desc-box,
+body.hrm-v2-glass #<?= $noticeId ?> .mgmt-desc-muted,
+body.hrm-v2-glass #<?= $noticeId ?> .mgmt-notice-footer {
+    color: var(--v2-text-sec) !important;
+}
+
+body.hrm-v2-glass #<?= $noticeId ?> .mgmt-slot-box,
+body.hrm-v2-glass #<?= $noticeId ?> .mgmt-desc-box {
+    background: var(--v2-glass-sub) !important;
+    border: 1px solid var(--v2-glass-border-subtle) !important;
+    border-radius: 12px !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+body.hrm-v2-glass #<?= $noticeId ?> .mgmt-slot-box.is-active {
+    background: rgba(15, 107, 67, 0.14) !important;
+    border-color: #0f6b43 !important;
+}
+
+body.hrm-v2-glass #<?= $noticeId ?> .badge.bg-primary-subtle {
+    background-color: rgba(15, 107, 67, 0.14) !important;
+    color: #045C32 !important;
+    border-color: rgba(15, 107, 67, 0.32) !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass #<?= $noticeId ?>.mgmt-schedule-notice-card {
+    border-left-color: #34D399 !important;
+}
+
+html[data-v2-glass="dark"] body.hrm-v2-glass #<?= $noticeId ?> .badge.bg-primary-subtle {
+    background-color: rgba(46, 196, 134, 0.20) !important;
+    color: #6EE7B7 !important;
+    border-color: rgba(46, 196, 134, 0.38) !important;
+}
 </style>
 
 <script>

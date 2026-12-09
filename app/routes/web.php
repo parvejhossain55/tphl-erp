@@ -297,6 +297,7 @@ return [
     // Controller: SalesActivityReportController
     // =========================================================================
     'sales-activity-report' => ['controller' => 'SalesActivityReportController', 'method' => 'index'],
+    'sales-activity-daily-details' => ['controller' => 'SalesActivityReportController', 'method' => 'dailyActivityDetails'],
     'sales-activity-team-performance' => ['controller' => 'SalesActivityReportController', 'method' => 'teamPerformance'],
     'team-performance-export' => ['controller' => 'SalesActivityReportController', 'method' => 'exportTeamPerformanceExcel'],
     'team-performance/export' => ['controller' => 'SalesActivityReportController', 'method' => 'exportTeamPerformanceExcel'],

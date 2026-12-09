@@ -967,30 +967,23 @@
                                         </td>
                                         <td class="text-success fw-bold"><?= number_format($emp['total_volume_achieved'], 2) ?></td>
                                         <td>
-                                            <button type="button" class="btn btn-sm btn-primary px-2 py-0 view-daily-details-btn" 
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#dailyActivityModal"
-                                                    data-daily="<?= htmlspecialchars(json_encode([
-                                                        'member_name' => $emp['member_name'],
-                                                        'level_designation' => $emp['level_designation'],
-                                                        'team_name' => $emp['team_name'],
-                                                        'assigned_leads' => $emp['assigned_leads'],
-                                                        'total_follow_up' => $emp['total_follow_up'],
-                                                        'total_contacted' => $emp['total_contacted'],
-                                                        'total_not_contacted' => $emp['total_not_contacted'],
-                                                        'interested' => $emp['interested'],
-                                                        'not_interested' => $emp['not_interested'],
-                                                        'will_visit' => $emp['will_visit'],
-                                                        'visited' => $emp['visited'],
-                                                        'units_sold' => $emp['units_sold'],
-                                                        'total_volume_achieved' => $emp['total_volume_achieved'],
-                                                        'daily_follow_ups' => $emp['daily_follow_ups'] ?? [],
-                                                        'daily_visits' => $emp['daily_visits'] ?? [],
-                                                        'sold_units_details' => $emp['sold_units_details'] ?? []
-                                                    ]), ENT_QUOTES, 'UTF-8') ?>" 
-                                                    title="View Today's Follow-ups, Contacts, Visits & Sold Units">
+                                            <?php
+                                            $detailParams = [
+                                                'user_id' => (int)($emp['user_id'] ?? 0),
+                                                'date' => $date,
+                                            ];
+                                            if (!empty($selectedTeamId)) {
+                                                $detailParams['team_id'] = (int)$selectedTeamId;
+                                            }
+                                            if (!empty($selectedSalesManagerId)) {
+                                                $detailParams['sales_manager_id'] = (int)$selectedSalesManagerId;
+                                            }
+                                            $detailUrl = $base_url . '/sales-activity-daily-details?' . http_build_query($detailParams);
+                                            ?>
+                                            <a href="<?= htmlspecialchars($detailUrl) ?>" class="btn btn-sm btn-primary px-2 py-1"
+                                               title="View Daily Activity Details, Time Breakdown & Visits">
                                                 <i class="fa-solid fa-eye me-1"></i> View Activity Details
-                                            </button>
+                                            </a>
                                         </td>
                                     </tr>
                                     <?php endforeach; ?>
