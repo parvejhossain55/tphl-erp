@@ -18,10 +18,9 @@ class UserActivityLogController extends Controller
             session_start();
         }
 
-        // Only role_id 1 (Admin), 3 (Super Admin / Management), 33, 34, 35, 38, or Strict RBAC can access
+        // Only role_id 1 (Admin), 3 (Super Admin / Management), 33, 34, 35 can access
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
-        $hasRbacAccess = class_exists('AuthMiddleware') && (AuthMiddleware::isStrictUser() || AuthMiddleware::hasDynamicControllerAccess('UserActivityLogController'));
-        if (!$hasRbacAccess && !in_array($roleId, [1, 3, 33, 34, 35, 38])) {
+        if (!in_array($roleId, [1, 3, 33, 34, 35, 38])) {
             header("Location: " . $GLOBALS['base_url'] . "/home");
             exit;
         }

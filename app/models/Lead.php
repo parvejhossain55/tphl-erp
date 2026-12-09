@@ -456,60 +456,6 @@ class Lead extends Model
     }
 
     /**
-     * Resolve team user IDs (cached statically per request) so team filters use direct index IN-lists
-     * instead of repeated subqueries against users.
-     */
-    private function resolveTeamUserIdsCached(array $teamIds): array
-    {
-        static $cache = [];
-        $teamIds = array_values(array_unique(array_filter(array_map('intval', $teamIds), fn($id) => $id > 0)));
-        if (empty($teamIds)) {
-            return [];
-        }
-        sort($teamIds);
-        $key = implode(',', $teamIds);
-        if (isset($cache[$key])) {
-            return $cache[$key];
-        }
-        $ids = [];
-        $res = $this->db->query("SELECT id FROM users WHERE team_id IN ({$key})");
-        if ($res) {
-            while ($r = $res->fetch_assoc()) {
-                $id = (int) ($r['id'] ?? 0);
-                if ($id > 0) $ids[] = $id;
-            }
-        }
-        return $cache[$key] = $ids;
-    }
-
-    /**
-     * Resolve booked lead IDs credited to a set of sales_by_id users (cached statically per request)
-     * so appendLeadTeamFilter avoids OR EXISTS full-table scans on leads.
-     */
-    private function resolveBookedLeadIdsBySalesUsersCached(array $salesUserIds): array
-    {
-        static $cache = [];
-        $salesUserIds = array_values(array_unique(array_filter(array_map('intval', $salesUserIds), fn($id) => $id > 0)));
-        if (empty($salesUserIds)) {
-            return [];
-        }
-        sort($salesUserIds);
-        $key = implode(',', $salesUserIds);
-        if (isset($cache[$key])) {
-            return $cache[$key];
-        }
-        $ids = [];
-        $res = $this->db->query("SELECT DISTINCT lead_id FROM lead_bookings WHERE deleted_at IS NULL AND sales_by_id IN ({$key})");
-        if ($res) {
-            while ($r = $res->fetch_assoc()) {
-                $id = (int) ($r['lead_id'] ?? 0);
-                if ($id > 0) $ids[] = $id;
-            }
-        }
-        return $cache[$key] = $ids;
-    }
-
-    /**
      * Append team-based SQL filter supporting either a single team_id or an array of team_ids.
      */
     private function appendLeadTeamFilter(string &$sql, array &$params, string &$types, $teamId, bool $forBookingsQuery = false): void
@@ -527,36 +473,75 @@ class Lead extends Model
             return;
         }
 
-        $teamIdsCsv = implode(',', array_map('intval', $teamIds));
+        $placeholders = implode(',', array_fill(0, count($teamIds), '?'));
+        $tTypes = str_repeat('i', count($teamIds));
         $loggedInRole = (int)($_SESSION['user']['role_id'] ?? 0);
         $isGlobalViewer = in_array($loggedInRole, [1, 3, 9, 32, 33, 34, 35], true);
         $loggedInUserId = (int)($_SESSION['user']['id'] ?? 0);
 
-        $scopeUserIds = $this->resolveTeamUserIdsCached($teamIds);
-        if (!$isGlobalViewer && $loggedInUserId > 0 && !in_array($loggedInUserId, $scopeUserIds, true)) {
-            $scopeUserIds[] = $loggedInUserId;
-        }
-        $scopeUserIdsCsv = !empty($scopeUserIds) ? implode(',', array_map('intval', $scopeUserIds)) : '';
-
         if ($forBookingsQuery) {
-            $parts = ["((l.assigned_id IS NULL OR l.assigned_id = 0) AND l.team_id IN ({$teamIdsCsv}))"];
-            if ($scopeUserIdsCsv !== '') {
-                $parts[] = "(l.assigned_id IN ({$scopeUserIdsCsv}))";
-                $parts[] = "(lb.sales_by_id IN ({$scopeUserIdsCsv}))";
+            if (!$isGlobalViewer) {
+                $sql .= " AND (
+                    (l.assigned_id IS NOT NULL AND l.assigned_id > 0 AND (l.assigned_id IN (SELECT u_tm.id FROM users u_tm WHERE u_tm.team_id IN ($placeholders)) OR l.assigned_id = ?))
+                    OR ((l.assigned_id IS NULL OR l.assigned_id = 0) AND l.team_id IN ($placeholders))
+                    OR lb.sales_by_id = ?
+                    OR lb.sales_by_id IN (SELECT u_tm.id FROM users u_tm WHERE u_tm.team_id IN ($placeholders))
+                )";
+                foreach ($teamIds as $tid) { $params[] = $tid; }
+                $params[] = $loggedInUserId;
+                foreach ($teamIds as $tid) { $params[] = $tid; }
+                $params[] = $loggedInUserId;
+                foreach ($teamIds as $tid) { $params[] = $tid; }
+                $types .= $tTypes . 'i' . $tTypes . 'i' . $tTypes;
+            } else {
+                $sql .= " AND (
+                    (l.assigned_id IS NOT NULL AND l.assigned_id > 0 AND l.assigned_id IN (SELECT u_tm.id FROM users u_tm WHERE u_tm.team_id IN ($placeholders)))
+                    OR ((l.assigned_id IS NULL OR l.assigned_id = 0) AND l.team_id IN ($placeholders))
+                    OR lb.sales_by_id IN (SELECT u_tm.id FROM users u_tm WHERE u_tm.team_id IN ($placeholders))
+                )";
+                foreach ($teamIds as $tid) { $params[] = $tid; }
+                foreach ($teamIds as $tid) { $params[] = $tid; }
+                foreach ($teamIds as $tid) { $params[] = $tid; }
+                $types .= $tTypes . $tTypes . $tTypes;
             }
-            $sql .= " AND (" . implode(' OR ', $parts) . ")";
             return;
         }
 
-        $bookedLeadIds = $this->resolveBookedLeadIdsBySalesUsersCached($scopeUserIds);
-        $parts = ["(l.team_id IN ({$teamIdsCsv}))"];
-        if ($scopeUserIdsCsv !== '') {
-            $parts[] = "(l.assigned_id IN ({$scopeUserIdsCsv}))";
+        if (!$isGlobalViewer) {
+            $sql .= " AND (
+                (l.assigned_id IS NOT NULL AND l.assigned_id > 0 AND (l.assigned_id IN (SELECT u_tm.id FROM users u_tm WHERE u_tm.team_id IN ($placeholders)) OR l.assigned_id = ?))
+                OR
+                (l.team_id IN ($placeholders))
+                OR EXISTS (
+                    SELECT 1 FROM lead_bookings lb_tm 
+                    WHERE lb_tm.lead_id = l.id 
+                      AND (lb_tm.sales_by_id = ? OR lb_tm.sales_by_id IN (SELECT u_tm2.id FROM users u_tm2 WHERE u_tm2.team_id IN ($placeholders))) 
+                      AND lb_tm.deleted_at IS NULL
+                )
+            )";
+            foreach ($teamIds as $tid) { $params[] = $tid; }
+            $params[] = $loggedInUserId;
+            foreach ($teamIds as $tid) { $params[] = $tid; }
+            $params[] = $loggedInUserId;
+            foreach ($teamIds as $tid) { $params[] = $tid; }
+            $types .= $tTypes . 'i' . $tTypes . 'i' . $tTypes;
+        } else {
+            $sql .= " AND (
+                (l.assigned_id IS NOT NULL AND l.assigned_id > 0 AND l.assigned_id IN (SELECT u_tm.id FROM users u_tm WHERE u_tm.team_id IN ($placeholders)))
+                OR
+                (l.team_id IN ($placeholders))
+                OR EXISTS (
+                    SELECT 1 FROM lead_bookings lb_tm 
+                    WHERE lb_tm.lead_id = l.id 
+                      AND lb_tm.sales_by_id IN (SELECT u_tm2.id FROM users u_tm2 WHERE u_tm2.team_id IN ($placeholders)) 
+                      AND lb_tm.deleted_at IS NULL
+                )
+            )";
+            foreach ($teamIds as $tid) { $params[] = $tid; }
+            foreach ($teamIds as $tid) { $params[] = $tid; }
+            foreach ($teamIds as $tid) { $params[] = $tid; }
+            $types .= $tTypes . $tTypes . $tTypes;
         }
-        if (!empty($bookedLeadIds)) {
-            $parts[] = "(l.id IN (" . implode(',', array_map('intval', $bookedLeadIds)) . "))";
-        }
-        $sql .= " AND (" . implode(' OR ', $parts) . ")";
     }
 
     /**
@@ -566,7 +551,6 @@ class Lead extends Model
      */
     private function buildRole3335TeamExclusionSql(): string
     {
-        static $cache = [];
         $loggedInRole = (int)($_SESSION['user']['role_id'] ?? 0);
         if (in_array($loggedInRole, [1, 3, 9, 32, 33, 34, 35], true)) {
             return '';
@@ -586,35 +570,20 @@ class Lead extends Model
             }
         }
         $allowedTeamIds = array_values(array_unique($allowedTeamIds));
-        sort($allowedTeamIds);
-        $cacheKey = implode(',', $allowedTeamIds);
-        if (isset($cache[$cacheKey])) {
-            return $cache[$cacheKey];
-        }
-
         $excludeAllowedSql = !empty($allowedTeamIds)
             ? ' AND e.team_id NOT IN (' . implode(',', $allowedTeamIds) . ')'
             : '';
 
-        $excludedIds = [];
-        $res = $this->db->query("SELECT DISTINCT e.team_id FROM employees e JOIN users u ON u.id = e.user_id WHERE u.role_id IN (33, 35) AND e.team_id IS NOT NULL AND e.team_id > 0{$excludeAllowedSql}");
-        if ($res) {
-            while ($r = $res->fetch_assoc()) {
-                $tid = (int) ($r['team_id'] ?? 0);
-                if ($tid > 0) $excludedIds[] = $tid;
-            }
-        }
-
-        $cache[$cacheKey] = empty($excludedIds)
-            ? ''
-            : " AND (l.team_id IS NULL OR l.team_id = 0 OR l.team_id NOT IN (" . implode(',', $excludedIds) . "))";
-        return $cache[$cacheKey];
+        return " AND (l.team_id IS NULL OR l.team_id = 0 OR l.team_id NOT IN (
+                SELECT e.team_id FROM employees e JOIN users u ON u.id = e.user_id WHERE u.role_id IN (33, 35) AND e.team_id IS NOT NULL AND e.team_id > 0{$excludeAllowedSql}
+            ))";
     }
 
     public function countAllWithFilter($year = null, $month = null, $lastAction = null, $roleId = null, $teamId = null, $assigned = null, $assigned_user = null, $date = null, $search = null, $from_date = null, $to_date = null, $filter_card = null, $projectId = null, $projectCategoryId = null, $country = null, $assignedHours = null, $date_type = 'created_at')
     {
         $sql = "SELECT COUNT(l.id) AS total_count FROM leads AS l 
                 LEFT JOIN users AS u ON l.assigned_id = u.id
+                LEFT JOIN employees AS emp ON emp.user_id = l.assigned_id
                 WHERE l.deleted_at IS NULL
                   /* employee_status filter removed */";
 
@@ -1235,32 +1204,26 @@ class Lead extends Model
     LEFT JOIN (
         SELECT lf1.lead_id, lf1.next_action, lf1.follow_up_type, lf1.next_follow_up_date, lf1.discussion_note, lf1.lead_status AS last_follow_up_lead_status, lf1.interested_location_name AS last_follow_up_interested_location
         FROM lead_follow_ups lf1
-        INNER JOIN (
-            SELECT lead_id, MAX(id) AS max_id
-            FROM lead_follow_ups
-            WHERE deleted_at IS NULL
-            GROUP BY lead_id
-        ) lf_max ON lf1.id = lf_max.max_id
+        WHERE lf1.id = (
+            SELECT MAX(lf2.id) FROM lead_follow_ups lf2
+            WHERE lf2.lead_id = lf1.lead_id AND lf2.deleted_at IS NULL
+        )
     ) lf ON lf.lead_id = l.id
     LEFT JOIN (
         SELECT lb1.lead_id, lb1.project_id
         FROM lead_bookings lb1
-        INNER JOIN (
-            SELECT lead_id, MAX(id) AS max_id
-            FROM lead_bookings
-            GROUP BY lead_id
-        ) lb_max ON lb1.id = lb_max.max_id
+        WHERE lb1.id = (
+            SELECT MAX(lb2.id) FROM lead_bookings lb2
+            WHERE lb2.lead_id = lb1.lead_id
+        )
     ) lb ON lb.lead_id = l.id
     LEFT JOIN (
         SELECT ldr1.lead_id, ldr1.reason AS delete_request_reason, ldr1.created_at AS delete_requested_at, u_ldr.full_name AS delete_requested_by_name
         FROM lead_delete_requests ldr1
-        INNER JOIN (
-            SELECT lead_id, MAX(id) AS max_id
-            FROM lead_delete_requests
-            WHERE status = 'pending'
-            GROUP BY lead_id
-        ) ldr_max ON ldr1.id = ldr_max.max_id
         LEFT JOIN users u_ldr ON u_ldr.id = ldr1.requested_by
+        WHERE ldr1.status = 'pending' AND ldr1.id = (
+            SELECT MAX(ldr2.id) FROM lead_delete_requests ldr2 WHERE ldr2.lead_id = ldr1.lead_id AND ldr2.status = 'pending'
+        )
     ) ldr ON ldr.lead_id = l.id
     LEFT JOIN projects AS p ON lb.project_id = p.id
     LEFT JOIN projects AS lp ON l.project_id = lp.id
@@ -3490,10 +3453,8 @@ class Lead extends Model
         }
         $memberIdsList = !empty($memberIds) ? implode(',', $memberIds) : '0';
 
-        // Team Lead Scope condition (consistent with Lead::countAllWithFilter — flat index-friendly IN list)
-        $allScopeUids = array_values(array_unique(array_merge($memberIds, $this->resolveTeamUserIdsCached($teamIds))));
-        $allScopeUidsList = !empty($allScopeUids) ? implode(',', array_map('intval', $allScopeUids)) : '0';
-        $leadScope = "((l.assigned_id IN ({$allScopeUidsList})) OR ((l.assigned_id IS NULL OR l.assigned_id = 0) AND l.team_id IN ({$teamIdsList})))";
+        // Team Lead Scope condition (consistent with Lead::countAllWithFilter)
+        $leadScope = "((l.assigned_id IS NOT NULL AND l.assigned_id > 0 AND (l.assigned_id IN ({$memberIdsList}) OR l.assigned_id IN (SELECT u_tm.id FROM users u_tm WHERE u_tm.team_id IN ({$teamIdsList})))) OR ((l.assigned_id IS NULL OR l.assigned_id = 0) AND l.team_id IN ({$teamIdsList})))";
 
         // Hide undistributed automated leads from sales users until approved (distribute = 1)
         $loggedInRole = $_SESSION['user']['role_id'] ?? 0;

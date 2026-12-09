@@ -588,20 +588,6 @@ class SalesPerformanceService
      */
     public function build(array $period, array $filters): array
     {
-        $cacheKey = 'sp_build_' . md5(json_encode([
-            (int) ($_SESSION['user']['id'] ?? 0),
-            (int) ($_SESSION['user']['role_id'] ?? 0),
-            $period,
-            $filters,
-        ]));
-        if (function_exists('tphlFastCacheRemember')) {
-            return tphlFastCacheRemember($cacheKey, 45, fn() => $this->buildUncached($period, $filters));
-        }
-        return $this->buildUncached($period, $filters);
-    }
-
-    protected function buildUncached(array $period, array $filters): array
-    {
         $this->loadReference();
 
         $projectId = !empty($filters['project_id']) ? (int) $filters['project_id'] : null;
@@ -1028,88 +1014,66 @@ class SalesPerformanceService
         // 6. Live work queue (as of today, all owned open leads)
         // -----------------------------------------------------------------
         $closed = $this->inList(array_merge(self::DROPPED_STATUSES, self::TRANSFERRED_STATUSES, ['Sold']));
-        $scopedUidsSql = '';
-        $hasScopedUids = true;
-        if ($execFilter) {
-            $scopedUidsSql = ' AND l.assigned_id = ' . (int) $execFilter;
-        } elseif ($allowedTeamIds !== null) {
-            $uIds = [];
-            foreach ($this->users as $uKey => $uInfo) {
-                if (!empty($uInfo['is_sales']) && in_array((int) $uInfo['team_id'], $allowedTeamIds, true)) {
-                    $uIds[] = (int) $uKey;
-                }
+        $sql = "
+            SELECT l.assigned_id AS uid,
+                   SUM(lf.next_follow_up_date < '$today') AS overdue,
+                   SUM(lf.next_follow_up_date = '$today') AS due_today,
+                   SUM(CASE WHEN lf.next_follow_up_date = '$today' AND done.lead_id IS NOT NULL THEN 1 ELSE 0 END) AS today_completed,
+                   SUM(CASE WHEN lf.next_follow_up_date = '$today' AND done.lead_id IS NULL THEN 1 ELSE 0 END) AS today_incomplete,
+                   SUM(lf.next_action = 'site visit' AND lf.next_follow_up_date BETWEEN '$today' AND DATE_ADD('$today', INTERVAL 7 DAY)) AS upcoming_visits
+            FROM leads l
+            JOIN (
+                SELECT f.lead_id, f.next_follow_up_date, f.next_action
+                FROM lead_follow_ups f
+                JOIN (SELECT lead_id, MAX(id) AS mid FROM lead_follow_ups WHERE deleted_at IS NULL GROUP BY lead_id) m ON m.mid = f.id
+            ) lf ON lf.lead_id = l.id
+            LEFT JOIN (
+                SELECT DISTINCT lead_id 
+                FROM lead_follow_ups 
+                WHERE (DATE(created_at) = '$today' OR follow_up_date = '$today')
+                  AND deleted_at IS NULL
+            ) done ON done.lead_id = l.id
+            WHERE l.deleted_at IS NULL AND l.assigned_id > 0
+              AND COALESCE(l.lead_type, '') NOT IN ($closed)
+              AND NOT EXISTS (SELECT 1 FROM lead_bookings b WHERE b.lead_id = l.id AND b.deleted_at IS NULL AND b.booking_status IN ('booked','completed'))
+              $projSqlL
+            GROUP BY l.assigned_id
+        ";
+        $res = $this->db->query($sql);
+        while ($res && $r = $res->fetch_assoc()) {
+            $uid = (int) $r['uid'];
+            if (!$passes($uid)) {
+                continue;
             }
-            if (empty($uIds)) {
-                $hasScopedUids = false;
-            } else {
-                $scopedUidsSql = ' AND l.assigned_id IN (' . implode(',', $uIds) . ')';
-            }
+            $add($uid, 'overdue', (int) $r['overdue']);
+            $add($uid, 'due_today', (int) $r['due_today']);
+            $add($uid, 'today_followups_total', (int) $r['due_today']);
+            $add($uid, 'today_followups_completed', (int) $r['today_completed']);
+            $add($uid, 'today_followups_incomplete', (int) $r['today_incomplete']);
+            $add($uid, 'upcoming_visits', (int) $r['upcoming_visits']);
         }
 
-        if ($hasScopedUids) {
-            $sql = "
-                SELECT l.assigned_id AS uid,
-                       SUM(lf.next_follow_up_date < '$today') AS overdue,
-                       SUM(lf.next_follow_up_date = '$today') AS due_today,
-                       SUM(CASE WHEN lf.next_follow_up_date = '$today' AND done.lead_id IS NOT NULL THEN 1 ELSE 0 END) AS today_completed,
-                       SUM(CASE WHEN lf.next_follow_up_date = '$today' AND done.lead_id IS NULL THEN 1 ELSE 0 END) AS today_incomplete,
-                       SUM(lf.next_action = 'site visit' AND lf.next_follow_up_date BETWEEN '$today' AND DATE_ADD('$today', INTERVAL 7 DAY)) AS upcoming_visits
-                FROM leads l
-                JOIN (
-                    SELECT f.lead_id, f.next_follow_up_date, f.next_action
-                    FROM lead_follow_ups f
-                    JOIN (SELECT lead_id, MAX(id) AS mid FROM lead_follow_ups WHERE deleted_at IS NULL GROUP BY lead_id) m ON m.mid = f.id
-                ) lf ON lf.lead_id = l.id
-                LEFT JOIN (
-                    SELECT DISTINCT lead_id 
-                    FROM lead_follow_ups 
-                    WHERE ((created_at >= '$today 00:00:00' AND created_at <= '$today 23:59:59') OR follow_up_date = '$today')
-                      AND deleted_at IS NULL
-                ) done ON done.lead_id = l.id
-                WHERE l.deleted_at IS NULL AND l.assigned_id > 0
-                  $scopedUidsSql
-                  AND COALESCE(l.lead_type, '') NOT IN ($closed)
-                  AND NOT EXISTS (SELECT 1 FROM lead_bookings b WHERE b.lead_id = l.id AND b.deleted_at IS NULL AND b.booking_status IN ('booked','completed'))
-                  $projSqlL
-                GROUP BY l.assigned_id
-            ";
-            $res = $this->db->query($sql);
-            while ($res && $r = $res->fetch_assoc()) {
-                $uid = (int) $r['uid'];
-                if (!$passes($uid)) {
-                    continue;
-                }
-                $add($uid, 'overdue', (int) $r['overdue']);
-                $add($uid, 'due_today', (int) $r['due_today']);
-                $add($uid, 'today_followups_total', (int) $r['due_today']);
-                $add($uid, 'today_followups_completed', (int) $r['today_completed']);
-                $add($uid, 'today_followups_incomplete', (int) $r['today_incomplete']);
-                $add($uid, 'upcoming_visits', (int) $r['upcoming_visits']);
+        // Uncontacted backlog older than 24h (all time, open leads)
+        $firstContactNullCond = isset($lCols['first_contacted_at']) ? "AND l.first_contacted_at IS NULL" : "";
+        $sql = "
+            SELECT l.assigned_id AS uid, COUNT(*) AS c
+            FROM leads l
+            WHERE l.deleted_at IS NULL AND l.assigned_id > 0
+              $firstContactNullCond
+              AND COALESCE(l.call_status, 'not_called') = 'not_called'
+              AND COALESCE(l.lead_type, '') NOT IN ($closed)
+              AND COALESCE(l.assigned_at, l.created_at) < DATE_SUB(NOW(), INTERVAL 24 HOUR)
+              AND NOT EXISTS (SELECT 1 FROM lead_follow_ups f WHERE f.lead_id = l.id AND f.deleted_at IS NULL)
+              $projSqlL
+            GROUP BY l.assigned_id
+        ";
+        $res = $this->db->query($sql);
+        while ($res && $r = $res->fetch_assoc()) {
+            $uid = (int) $r['uid'];
+            if (!$passes($uid)) {
+                continue;
             }
-
-            // Uncontacted backlog older than 24h (all time, open leads)
-            $firstContactNullCond = isset($lCols['first_contacted_at']) ? "AND l.first_contacted_at IS NULL" : "";
-            $sql = "
-                SELECT l.assigned_id AS uid, COUNT(*) AS c
-                FROM leads l
-                WHERE l.deleted_at IS NULL AND l.assigned_id > 0
-                  $scopedUidsSql
-                  $firstContactNullCond
-                  AND COALESCE(l.call_status, 'not_called') = 'not_called'
-                  AND COALESCE(l.lead_type, '') NOT IN ($closed)
-                  AND COALESCE(l.assigned_at, l.created_at) < DATE_SUB(NOW(), INTERVAL 24 HOUR)
-                  AND NOT EXISTS (SELECT 1 FROM lead_follow_ups f WHERE f.lead_id = l.id AND f.deleted_at IS NULL)
-                  $projSqlL
-                GROUP BY l.assigned_id
-            ";
-            $res = $this->db->query($sql);
-            while ($res && $r = $res->fetch_assoc()) {
-                $uid = (int) $r['uid'];
-                if (!$passes($uid)) {
-                    continue;
-                }
-                $add($uid, 'backlog_uncontacted', (int) $r['c']);
-            }
+            $add($uid, 'backlog_uncontacted', (int) $r['c']);
         }
 
         // -----------------------------------------------------------------

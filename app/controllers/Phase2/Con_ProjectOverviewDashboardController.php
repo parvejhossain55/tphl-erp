@@ -17,8 +17,7 @@ class Con_ProjectOverviewDashboardController extends Controller
         }
 
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
-        $hasRbacAccess = \class_exists('AuthMiddleware') && (\AuthMiddleware::isStrictUser() || \AuthMiddleware::hasDynamicControllerAccess('Phase2\\Con_ProjectOverviewDashboardController'));
-        if (!$hasRbacAccess && !in_array($roleId, [3, 15, 22, 12, 20, 32])) {
+        if (!in_array($roleId, [3, 15, 22, 12, 20, 32])) {
             header("Location: " . $GLOBALS['base_url'] . "/home");
             exit;
         }

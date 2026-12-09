@@ -1,31 +1,5 @@
 <?php
 require_once __DIR__ . '/ImageUploader.php';
-
-/**
- * Lightweight short-lived per-session micro-cache for heavy read-only dashboard aggregates.
- * Automatically invalidated on any POST request (see public/index.php) or ?refresh=1.
- */
-if (!function_exists('tphlFastCacheRemember')) {
-    function tphlFastCacheRemember(string $key, int $ttlSeconds, callable $compute)
-    {
-        if (session_status() !== PHP_SESSION_ACTIVE || !empty($_GET['refresh'])) {
-            return $compute();
-        }
-        $now = time();
-        if (isset($_SESSION['_tphl_fast_cache'][$key]) && ($_SESSION['_tphl_fast_cache'][$key]['exp'] ?? 0) > $now) {
-            return $_SESSION['_tphl_fast_cache'][$key]['val'];
-        }
-        $val = $compute();
-        if (!isset($_SESSION['_tphl_fast_cache']) || !is_array($_SESSION['_tphl_fast_cache'])) {
-            $_SESSION['_tphl_fast_cache'] = [];
-        }
-        if (count($_SESSION['_tphl_fast_cache']) >= 12) {
-            array_shift($_SESSION['_tphl_fast_cache']);
-        }
-        $_SESSION['_tphl_fast_cache'][$key] = ['exp' => $now + $ttlSeconds, 'val' => $val];
-        return $val;
-    }
-}
 function uploadImage($input, $module = 'general', $mode = 'original', $width = 300, $height = 300)
 {
     return ImageUploader::upload($input, $module, $mode, $width, $height);
@@ -84,12 +58,9 @@ function paginateLinksSecondary($route, $currentPage, $totalPages)
     if ($totalPages <= 1)
         return ""; // no need for pagination
 
-    if ($currentPage < 1) $currentPage = 1;
-    if ($currentPage > $totalPages) $currentPage = $totalPages;
-
     $separator = strpos($route, '?') !== false ? '&' : '?';
     $html = '<nav class="my-4">';
-    $html .= '<ul class="pagination pagination-secondary" data-v2-compact-done="1">';
+    $html .= '<ul class="pagination pagination-secondary">';
 
     // Previous Button
     if ($currentPage > 1) {
@@ -98,37 +69,14 @@ function paginateLinksSecondary($route, $currentPage, $totalPages)
                   </li>';
     } else {
         $html .= '<li class="page-item disabled">
-                    <span class="page-link btn-outline-border">&laquo; Previous</span>
+                    <span class="page-link btn-outline-border">« Previous</span>
                   </li>';
     }
 
-    // Compact Windowed Page Numbers (e.g. 1, 2, 3 ... 58)
-    $pagesToShow = [];
-    if ($totalPages <= 5) {
-        for ($i = 1; $i <= $totalPages; $i++) {
-            $pagesToShow[] = $i;
-        }
-    } elseif ($currentPage <= 2) {
-        $pagesToShow = [1, 2, 3, '...', $totalPages];
-    } elseif ($currentPage === 3) {
-        $pagesToShow = [1, 2, 3, 4, '...', $totalPages];
-    } elseif ($currentPage >= $totalPages - 1) {
-        $pagesToShow = [1, '...', $totalPages - 2, $totalPages - 1, $totalPages];
-    } elseif ($currentPage === $totalPages - 2) {
-        $pagesToShow = [1, '...', $totalPages - 3, $totalPages - 2, $totalPages - 1, $totalPages];
-    } else {
-        $pagesToShow = [1, '...', $currentPage - 1, $currentPage, $currentPage + 1, '...', $totalPages];
-    }
+    // Page Numbers
+    for ($i = 1; $i <= $totalPages; $i++) {
+        $active = ($i == $currentPage) ? "active" : "";
 
-    foreach ($pagesToShow as $item) {
-        if ($item === '...') {
-            $html .= '<li class="page-item disabled v2-pg-ellipsis">
-                        <span class="page-link btn-outline-border">&hellip;</span>
-                      </li>';
-            continue;
-        }
-        $i = (int) $item;
-        $active = ($i === $currentPage) ? "active" : "";
         $html .= '<li class="page-item ' . $active . '">
                     <a class="page-link btn-outline-border ' . $active . '" href="' . $route . $separator . 'page=' . $i . '">' . $i . '</a>
                   </li>';
@@ -141,7 +89,7 @@ function paginateLinksSecondary($route, $currentPage, $totalPages)
                   </li>';
     } else {
         $html .= '<li class="page-item disabled">
-                    <span class="page-link btn-outline-border">Next &raquo;</span>
+                    <span class="page-link btn-outline-border">Next »</span>
                   </li>';
     }
 
@@ -159,11 +107,9 @@ function checkLogin()
         session_start();
     }
 
-    // Detect AJAX / API request
-    $currentRoute = trim((string) ($GLOBALS['route'] ?? ''), '/');
+    // Detect AJAX request
     $isAjax = (
-        str_starts_with($currentRoute, 'api/')
-        || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
+        (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
         || (!empty($_POST['ajax']))
         || (!empty($_GET['ajax']))
         || strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false
@@ -240,8 +186,7 @@ function getRoleDashboardRoute(): string
         case 5: // Sales manager as sales team leader
             return 'sales-dashboard';
 
-        case 4: // HRM / HR Head
-        case 41: // HR Executive
+        case 4: // HRM
             return 'hrm-dashboard';
 
         case 6: // Accounts
@@ -308,13 +253,6 @@ function getRoleDashboardRoute(): string
             return 'sr-executive-dashboard';
 
         default:
-            $rName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
-            if ($rName === 'hr executive' || $rName === 'hr' || $rName === 'hr head') {
-                return 'hrm-dashboard';
-            }
-            if ($rName === 'hr intern') {
-                return 'hrm-v2/hr-intern-dashboard';
-            }
             return 'employee-dashboard';
     }
 }
@@ -458,11 +396,9 @@ function checkDashboardAccess(string $route): void
 
         case 'hrm-dashboard':
             $allowed = $isManagement
-                || $hasActiveRole([4, 41])
-                || $roleName === 'hr executive'
+                || $hasActiveRole([4])
                 || (hasPermission('Hr Manage') && $roleId !== 9)
-                || hasPermission('HRM Management')
-                || hasPermission('HRM V2: HR Dashboard');
+                || hasPermission('HRM Management');
             break;
 
         case 'accounts-dashboard':
@@ -585,14 +521,6 @@ function checkDashboardAccess(string $route): void
     }
 
     if (!$allowed) {
-        if (class_exists('AuthMiddleware')) {
-            $policy = AuthMiddleware::getPolicy();
-            AuthMiddleware::logUnauthorized($route, 'checkDashboardAccess', [], 'forbidden_dashboard');
-            if (!empty($policy['enforce'])) {
-                AuthMiddleware::deny403('Access Denied: You do not have permission to access this dashboard.', $route);
-            }
-            return;
-        }
         redirectByRole();
     }
 }
@@ -1095,18 +1023,11 @@ function filterSalesDropdowns($db, array $teams, array $projects, array $users):
 
 function hasAllPermissions(array $requiredPermissions): bool
 {
-    if (session_status() === PHP_SESSION_NONE) {
-        session_start();
-    }
-
-    if (!isset($_SESSION['user']['permissions']) || !is_array($_SESSION['user']['permissions'])) {
-        return false;
-    }
-
-    $userPermissions = array_map('strtolower', $_SESSION['user']['permissions']);
+    // Assume $userPermissions is an array of all the current user's permissions
+    global $userPermissions; // adjust according to your app
 
     foreach ($requiredPermissions as $perm) {
-        if (!in_array(strtolower((string) $perm), $userPermissions, true)) {
+        if (!in_array($perm, $userPermissions)) {
             return false; // missing one → fail
         }
     }

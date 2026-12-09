@@ -41,7 +41,7 @@ class ApprovalRequest extends Model
     private function ensureSchema()
     {
         static $checked = false;
-        if ($checked || !empty($_SESSION['_tphl_schema_approval_req_v1'])) return;
+        if ($checked) return;
         $checked = true;
 
         try {
@@ -82,9 +82,6 @@ class ApprovalRequest extends Model
                     if (!isset($existingCols[$colName])) {
                         @$this->db->query("ALTER TABLE `approval_requests` ADD COLUMN `{$colName}` {$colDef}");
                     }
-                }
-                if (session_status() === PHP_SESSION_ACTIVE) {
-                    $_SESSION['_tphl_schema_approval_req_v1'] = true;
                 }
             }
         } catch (\Throwable $e) {

@@ -83,7 +83,7 @@ class NotificationController extends Controller
 
     /**
      * GET /notifications/unread-count
-     * Lightweight JSON endpoint for sidebar/header badge updates + hourly follow-up reminder summary.
+     * Lightweight JSON endpoint for sidebar/header badge updates.
      */
     public function unreadCount()
     {
@@ -91,108 +91,11 @@ class NotificationController extends Controller
         header('Content-Type: application/json');
 
         echo json_encode([
-            'status'             => 'success',
-            'unread_count'       => $this->notificationModel->getUnreadCount($userId),
-            'latest'             => $this->notificationModel->getLatestUnread($userId, 5),
-            'followup_reminders' => $this->getPendingFollowUpReminders($userId),
+            'status'       => 'success',
+            'unread_count' => $this->notificationModel->getUnreadCount($userId),
+            'latest'       => $this->notificationModel->getLatestUnread($userId, 5),
         ]);
         exit;
-    }
-
-    /**
-     * Compute pending Today & Upcoming (next 3 days) follow-ups that do NOT yet have a follow-up logged for that scheduled date.
-     * Once a follow-up is created on/for that scheduled date (or marked completed), the lead is excluded automatically.
-     */
-    private function getPendingFollowUpReminders(int $userId): array
-    {
-        $result = [
-            'today_count'      => 0,
-            'today_samples'    => [],
-            'upcoming_count'   => 0,
-            'upcoming_samples' => [],
-            'date'             => date('Y-m-d'),
-        ];
-
-        if ($userId <= 0 || !$this->db) {
-            return $result;
-        }
-
-        try {
-            $sql = "
-                SELECT
-                    f.lead_id,
-                    f.next_follow_up_date,
-                    l.full_name,
-                    p.name AS project_name
-                FROM lead_follow_ups f
-                INNER JOIN leads l ON l.id = f.lead_id AND l.deleted_at IS NULL
-                LEFT JOIN projects p ON p.id = COALESCE(f.project_id, l.project_id)
-                WHERE f.deleted_at IS NULL
-                  AND f.next_follow_up_date >= CURDATE()
-                  AND f.next_follow_up_date <= DATE_ADD(CURDATE(), INTERVAL 3 DAY)
-                  AND (
-                      f.next_follow_up_date > CURDATE()
-                      OR (f.status IS NULL OR f.status = 'pending')
-                  )
-                  AND (f.assigned_with = ? OR (f.assigned_with IS NULL AND l.assigned_id = ?))
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM lead_follow_ups f2
-                      WHERE f2.lead_id = f.lead_id
-                        AND f2.deleted_at IS NULL
-                        AND f2.id > f.id
-                        AND (
-                            f2.follow_up_date = f.next_follow_up_date
-                            OR DATE(f2.created_at) = f.next_follow_up_date
-                        )
-                  )
-                ORDER BY f.next_follow_up_date ASC, f.id DESC
-            ";
-
-            $stmt = $this->db->prepare($sql);
-            if (!$stmt) {
-                return $result;
-            }
-            $stmt->bind_param('ii', $userId, $userId);
-            $stmt->execute();
-            $res = $stmt->get_result();
-
-            $todayStr = date('Y-m-d');
-            $todaySeen = [];
-            $upcomingSeen = [];
-
-            while ($row = $res->fetch_assoc()) {
-                $lid = (int)($row['lead_id'] ?? 0);
-                if ($lid <= 0) continue;
-                $schedDate = (string)($row['next_follow_up_date'] ?? '');
-                $name = trim((string)($row['full_name'] ?? 'Lead #' . $lid));
-                $proj = trim((string)($row['project_name'] ?? ''));
-
-                if ($schedDate === $todayStr) {
-                    if (!isset($todaySeen[$lid])) {
-                        $todaySeen[$lid] = true;
-                        $result['today_count']++;
-                        if (count($result['today_samples']) < 3) {
-                            $result['today_samples'][] = $proj !== '' ? ($name . ' - ' . $proj) : $name;
-                        }
-                    }
-                } elseif ($schedDate > $todayStr) {
-                    if (!isset($upcomingSeen[$lid])) {
-                        $upcomingSeen[$lid] = true;
-                        $result['upcoming_count']++;
-                        if (count($result['upcoming_samples']) < 3) {
-                            $dtFmt = date('d M', strtotime($schedDate));
-                            $result['upcoming_samples'][] = $name . ' (' . $dtFmt . ')';
-                        }
-                    }
-                }
-            }
-            $stmt->close();
-        } catch (\Throwable $e) {
-            // Fail silently so notification polling never breaks
-        }
-
-        return $result;
     }
 
     /**

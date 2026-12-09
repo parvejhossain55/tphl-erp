@@ -645,7 +645,7 @@ public function getUsersByTeamAndRole($teamId)
             "SELECT p.name
          FROM permissions p
          JOIN role_permissions rp ON p.id = rp.permission_id
-         WHERE rp.role_id = ? AND p.status = 1"
+         WHERE rp.role_id = ?"
         );
 
         $stmt->bind_param("i", $role_id);

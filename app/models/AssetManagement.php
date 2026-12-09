@@ -798,7 +798,7 @@ class AssetManagement
     public function ensureExtraPurchasesTableSchema()
     {
         static $checked = false;
-        if ($checked || !empty($_SESSION['_tphl_schema_extra_assets_v1'])) {
+        if ($checked) {
             return;
         }
         $checked = true;
@@ -946,10 +946,6 @@ class AssetManagement
         if (file_exists(__DIR__ . '/OfficeProcurementOrder.php')) {
             require_once __DIR__ . '/OfficeProcurementOrder.php';
             new \OfficeProcurementOrder($this->db);
-        }
-
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['_tphl_schema_extra_assets_v1'] = true;
         }
     }
 

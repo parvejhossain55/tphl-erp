@@ -34,8 +34,8 @@
                         <?php foreach ($wastages as $w): ?>
                         <tr>
                             <td><span class="fw-bold text-primary">WST-<?= $w['id'] ?></span></td>
-                            <td class="fw-bold"><?= htmlspecialchars((string)($w['project_name'] ?? '—')) ?></td>
-                            <td><?= htmlspecialchars((string)($w['warehouse_name'] ?? '—')) ?></td>
+                            <td class="fw-bold"><?= htmlspecialchars($w['project_name']) ?></td>
+                            <td><?= htmlspecialchars($w['warehouse_name']) ?></td>
                             <td>
                                 <?php if (($w['wastage_type'] ?? '') === 'storage_damage'): ?>
                                     <span class="badge bg-secondary">Storage Damage</span>

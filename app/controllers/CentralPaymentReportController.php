@@ -21,9 +21,7 @@ class CentralPaymentReportController extends Controller
     private function checkAccess(): void
     {
         $roleId  = (int)($_SESSION['user']['role_id'] ?? 0);
-        $allowed = (class_exists('AuthMiddleware') && (AuthMiddleware::isStrictUser() || AuthMiddleware::hasDynamicControllerAccess('CentralPaymentReportController')))
-            || hasPermission('Central Payment Report')
-            || in_array($roleId, [1, 3], true);
+        $allowed = hasPermission('Central Payment Report') || in_array($roleId, [1, 3], true);
 
         if (!$allowed) {
             setError('You do not have permission to access the Central Payment Report.');

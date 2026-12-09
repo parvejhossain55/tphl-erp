@@ -18,8 +18,7 @@ class Con_MonthlyWorkReportController extends Controller {
         $userId = (int)($_SESSION['user']['id'] ?? 0);
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
 
-        $hasRbacAccess = \class_exists('AuthMiddleware') && (\AuthMiddleware::isStrictUser() || \AuthMiddleware::hasDynamicControllerAccess('Phase2\\Con_MonthlyWorkReportController'));
-        if (!$hasRbacAccess && !in_array($roleId, [16, 18, 21])) {
+        if (!in_array($roleId, [16, 18, 21])) {
             setError('Unauthorized. Only Architect, Draftsman, or Structural Designer can access this report.');
             header("Location: " . $GLOBALS['base_url'] . "/home");
             exit;
