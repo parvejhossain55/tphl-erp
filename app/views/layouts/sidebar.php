@@ -3766,7 +3766,7 @@
                 // Universal Role-Permission Controlled Audit Reports & Analytics
                 // Placed outside $sbIsPureSalesLeadership & decoupled from 'QC & Internal Audit'
                 // so ANY role/department granted any of these permissions via /role-permissions gets instant access.
-                $sbAuditReportRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
+                $sbAuditReportRoleId  = (int)($_SESSION['user']['role_id'] ?? 0);
                 $sbCanAuditCollection = hasPermission('Audit Collection Report') || $sbAuditReportRoleId === 1;
                 $sbCanAuditCashout    = hasPermission('Audit Dept Cashout Report') || $sbAuditReportRoleId === 1;
                 $sbCanAuditRedFlags   = hasPermission('Audit Red-Flag Monitor') || $sbAuditReportRoleId === 1;
