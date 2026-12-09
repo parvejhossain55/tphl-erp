@@ -172,7 +172,9 @@ class ApprovalRequestController extends Controller
         $isRole20 = in_array(20, $allUserRoles, true) || in_array(32, $allUserRoles, true) || strpos($sessionRoleName, 'operation') !== false;
         $isRole24 = count(array_intersect($allUserRoles, [24, 13, 25])) > 0 || strpos($sessionRoleName, 'audit') !== false || strpos($sessionRoleName, 'qc') !== false;
 
-        if (!$isManagement && !$isAccounts && !$isRole20 && !$isRole24) {
+        $hasRbacAccess = class_exists('AuthMiddleware') && (AuthMiddleware::isStrictUser() || AuthMiddleware::hasDynamicControllerAccess('ApprovalRequestController'));
+
+        if (!$hasRbacAccess && !$isManagement && !$isAccounts && !$isRole20 && !$isRole24) {
             $_SESSION['error'] = "Access denied. Only Accounts Head, Accounts, Management, Operation Head (Role 20), and Audit (Role 24) can access this page.";
             header("Location: {$GLOBALS['base_url']}/home");
             exit;

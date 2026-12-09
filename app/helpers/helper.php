@@ -159,9 +159,11 @@ function checkLogin()
         session_start();
     }
 
-    // Detect AJAX request
+    // Detect AJAX / API request
+    $currentRoute = trim((string) ($GLOBALS['route'] ?? ''), '/');
     $isAjax = (
-        (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
+        str_starts_with($currentRoute, 'api/')
+        || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
         || (!empty($_POST['ajax']))
         || (!empty($_GET['ajax']))
         || strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false
@@ -583,6 +585,14 @@ function checkDashboardAccess(string $route): void
     }
 
     if (!$allowed) {
+        if (class_exists('AuthMiddleware')) {
+            $policy = AuthMiddleware::getPolicy();
+            AuthMiddleware::logUnauthorized($route, 'checkDashboardAccess', [], 'forbidden_dashboard');
+            if (!empty($policy['enforce'])) {
+                AuthMiddleware::deny403('Access Denied: You do not have permission to access this dashboard.', $route);
+            }
+            return;
+        }
         redirectByRole();
     }
 }
@@ -1085,11 +1095,18 @@ function filterSalesDropdowns($db, array $teams, array $projects, array $users):
 
 function hasAllPermissions(array $requiredPermissions): bool
 {
-    // Assume $userPermissions is an array of all the current user's permissions
-    global $userPermissions; // adjust according to your app
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+
+    if (!isset($_SESSION['user']['permissions']) || !is_array($_SESSION['user']['permissions'])) {
+        return false;
+    }
+
+    $userPermissions = array_map('strtolower', $_SESSION['user']['permissions']);
 
     foreach ($requiredPermissions as $perm) {
-        if (!in_array($perm, $userPermissions)) {
+        if (!in_array(strtolower((string) $perm), $userPermissions, true)) {
             return false; // missing one → fail
         }
     }
