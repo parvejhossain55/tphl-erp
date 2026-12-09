@@ -27,7 +27,8 @@ class CedProjectManageController extends Controller
             || in_array($secRoleId, [1, 3, 38, 39], true)
             || in_array($priRoleId, [1, 3, 38, 39], true)
             || strpos($roleName, 'head of client experience') !== false
-            || (function_exists('isHeadOfClientExperience') && isHeadOfClientExperience());
+            || (function_exists('isHeadOfClientExperience') && isHeadOfClientExperience())
+            || (class_exists('AuthMiddleware') && AuthMiddleware::hasDynamicControllerAccess('CedProjectManageController'));
     }
 
     /**

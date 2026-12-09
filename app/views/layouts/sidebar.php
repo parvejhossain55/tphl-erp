@@ -36,6 +36,8 @@
         $logoLink = $base_url . '/home';
         if ((function_exists('isClientsCommunicated') && isClientsCommunicated()) || in_array((int)($_SESSION['user']['role_id'] ?? 0), [7, 37, 39], true)) {
             $logoLink = $base_url . '/ced-dashboard';
+        } elseif (class_exists('AuthMiddleware') && AuthMiddleware::isStrictUser() && !AuthMiddleware::canAccessUrl('/home')) {
+            $logoLink = $base_url . '/employee-dashboard';
         }
         ?>
         <a href="<?= $logoLink ?>" class="header-logo">
@@ -637,6 +639,12 @@
     <div class="main-sidebar" id="sidebar-scroll">
         <nav class="main-menu-container nav nav-pills flex-column sub-open">
             <div class="sidebar-left" id="sidebar-left"></div>
+            <?php
+            $__rbacStrictSidebar = class_exists('AuthMiddleware') && AuthMiddleware::isStrictUser();
+            if ($__rbacStrictSidebar) {
+                ob_start();
+            }
+            ?>
             <ul class="main-menu">
                 <?php if (hasPermission("role & permission") && ($_SESSION['user']['role_id'] ?? 0) != 9 && !$isSbSalesManager): ?>
                     <!-- Home -->
@@ -4889,6 +4897,11 @@
                 </li>
 
             </ul>
+            <?php
+            if (!empty($__rbacStrictSidebar)) {
+                echo AuthMiddleware::filterStrictSidebarHtml(ob_get_clean(), $base_url ?? '', $current_route ?? '');
+            }
+            ?>
             <div class="sidebar-right" id="sidebar-right"></div>
 
         </nav>
