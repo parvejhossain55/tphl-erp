@@ -151,17 +151,11 @@ class LeadController extends Controller
 
         $owners = $this->userModel->getAll();
 
-        // Cache global per-lead badge lookup maps for 45s (auto-invalidated on any POST)
-        $llLookupKey = 'll_maps_' . (int)($userId ?? 0);
-        [$bookingCount, $todayFollowUp, $followUpCounts, $paymentCount] = tphlFastCacheRemember($llLookupKey, 45, function () {
-            return [
-                $this->leadBookedModel->getBookingCountByLead(),
-                (new FollowUp($this->db))->getTodayFollowUpCountByLead(),
-                (new FollowUp($this->db))->getFollowUpCountByLead(),
-                (new PaymentLeadBooking($this->db))->getpaymentCount(),
-            ];
-        });
+        $bookingCount = $this->leadBookedModel->getBookingCountByLead();
+        $todayFollowUp = (new FollowUp($this->db))->getTodayFollowUpCountByLead();
         $totalTodayFollowUps = array_sum($todayFollowUp);
+        $followUpCounts = (new FollowUp($this->db))->getFollowUpCountByLead();
+        $paymentCount = (new PaymentLeadBooking($this->db))->getpaymentCount();
 
         $limit = 50;
         $currentPage = isset($_GET['page']) ? (int)$_GET['page'] : 1;
@@ -219,133 +213,129 @@ class LeadController extends Controller
         $message = "";
         $startDate = $year ? ($month ? "$year-$month-01" : "$year-01-01") : null;
         $endDate = $year ? ($month ? date("Y-m-t", strtotime("$year-$month-01")) : "$year-12-31") : null;
+        $prevCount = $this->leadModel->countAllByDateRange($startDate, $endDate);
 
-        // Cache the 16 KPI summary card counts + duplicate summary for 45s per exact filter key (auto-busted on any POST; 50 lead rows stay 100% live!)
-        $llKpiKey = 'll_kpi_' . md5(json_encode([
-            (int)($userId ?? 0), $effectiveRoleId, $teamIdForQuery, $year, $month, $lastAction,
-            $assigned, $assigned_user, $date, $from_date, $to_date, $filterProjectId,
-            $filterCategoryId, $filterCountry, $assigned_hours, $date_type, $filterTeamId
-        ]));
-        $llKpi = tphlFastCacheRemember($llKpiKey, 45, function () use (
-            $startDate, $endDate, $year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery,
-            $assigned, $assigned_user, $date, $from_date, $to_date, $filterProjectId,
-            $filterCategoryId, $filterCountry, $assigned_hours, $date_type,
-            $userRoleId, $filterTeamId, $userTeamId, $userId
-        ) {
-            $prevCount = $this->leadModel->countAllByDateRange($startDate, $endDate);
-            $totalBookingCount = $this->leadModel->countBookingsWithFilter($year, $month, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $from_date, $to_date, $filterProjectId, $filterCategoryId, $filterCountry, $date_type);
-            $totalBookedLeadsCount = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'total_booked', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-            $totalTodayFollowUps = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'today_follow_up', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-            $totalTodayPendingFollowUps = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'pending_follow_ups', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-            $totalHotLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'hot_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-            $totalContactedLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'contacted_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-            $totalNotContactedLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'not_contacted_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-            $totalNoResponseLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'no_response', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-            $totalAssignedLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'assigned_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-            $totalNotAssignedLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'not_assigned_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-            $totalIrrelevantLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'irrelevant_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-            $totalDeleteRequests = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'delete_requests', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-            $totalPotentialLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'potential_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-            $totalVisitScheduledLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'visit_scheduled', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-            $totalVisitedLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'visited_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-            $totalInterestedOtherLocationLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'interested_other_location', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
-
-            $dupGroups = [];
-            $dupCount = 0;
-            $isGlobalViewer = in_array((int)$userRoleId, [1, 3, 9, 32, 33]);
-            $targetTeamIdForDup = $isGlobalViewer ? $filterTeamId : (!empty($userTeamId) ? (int)$userTeamId : null);
-            if ($userId && ($targetTeamIdForDup || $isGlobalViewer)) {
-                $teamCond = $targetTeamIdForDup ? "AND l2.team_id = ?" : "";
-                $dupSql = "
-                    SELECT
-                        l.id, l.full_name, l.phone_number, l.email, l.assigned_id, l.team_id,
-                        u.full_name AS assigned_to_name, t.name AS team_name, proj.name AS project_name,
-                        l.campaign_name, l.updated_at AS assigned_date
-                    FROM leads l
-                    LEFT JOIN users u ON l.assigned_id = u.id
-                    LEFT JOIN employees emp ON emp.user_id = u.id
-                    LEFT JOIN teams t ON l.team_id = t.id
-                    LEFT JOIN projects proj ON l.project_id = proj.id
-                    WHERE l.deleted_at IS NULL
-                      AND l.assigned_id IS NOT NULL
-                      AND (emp.employee_status IS NULL OR emp.employee_status NOT IN ('resigned', 'inactive', 'terminated'))
-                      AND (
-                          (l.phone_number IS NOT NULL AND l.phone_number != '' AND l.phone_number IN (
-                              SELECT l2.phone_number FROM leads l2
-                              LEFT JOIN users u2 ON l2.assigned_id = u2.id
-                              LEFT JOIN employees emp2 ON emp2.user_id = u2.id
-                              WHERE l2.deleted_at IS NULL AND l2.assigned_id IS NOT NULL
-                                AND l2.phone_number IS NOT NULL AND l2.phone_number != ''
-                                $teamCond
-                                AND (emp2.employee_status IS NULL OR emp2.employee_status NOT IN ('resigned', 'inactive', 'terminated'))
-                          ))
-                          OR
-                          (l.email IS NOT NULL AND l.email != '' AND l.email IN (
-                              SELECT l2.email FROM leads l2
-                              LEFT JOIN users u2 ON l2.assigned_id = u2.id
-                              LEFT JOIN employees emp2 ON emp2.user_id = u2.id
-                              WHERE l2.deleted_at IS NULL AND l2.assigned_id IS NOT NULL
-                                AND l2.email IS NOT NULL AND l2.email != ''
-                                $teamCond
-                                AND (emp2.employee_status IS NULL OR emp2.employee_status NOT IN ('resigned', 'inactive', 'terminated'))
-                          ))
-                      )
-                    ORDER BY COALESCE(l.phone_number, l.email), l.updated_at DESC
-                ";
-                $dupStmt = $this->db->prepare($dupSql);
-                if ($dupStmt) {
-                    if ($targetTeamIdForDup) {
-                        $dupStmt->bind_param('ii', $targetTeamIdForDup, $targetTeamIdForDup);
-                    }
-                    $dupStmt->execute();
-                    $dupResult = $dupStmt->get_result();
-                    $allDups = [];
-                    while ($row = $dupResult->fetch_assoc()) { $allDups[] = $row; }
-                    $dupStmt->close();
-                    $grouped = [];
-                    foreach ($allDups as $row) {
-                        $key = !empty($row['phone_number']) ? 'p:' . $row['phone_number'] : (!empty($row['email']) ? 'e:' . $row['email'] : 'id:' . $row['id']);
-                        $grouped[$key][] = $row;
-                    }
-                    foreach ($grouped as $key => $rows) {
-                        if (count(array_unique(array_column($rows, 'assigned_id'))) > 1) {
-                            $dupGroups[] = ['key' => $key, 'label' => $rows[0]['phone_number'] ?: ($rows[0]['email'] ?? ''), 'name' => $rows[0]['full_name'], 'rows' => $rows];
-                            $dupCount += count($rows);
-                        }
-                    }
-                }
-            }
-
-            return [
-                'prevCount' => $prevCount,
-                'totalBookingCount' => $totalBookingCount,
-                'totalBookedLeadsCount' => $totalBookedLeadsCount,
-                'totalTodayFollowUps' => $totalTodayFollowUps,
-                'totalTodayPendingFollowUps' => $totalTodayPendingFollowUps,
-                'totalHotLeads' => $totalHotLeads,
-                'totalContactedLeads' => $totalContactedLeads,
-                'totalNotContactedLeads' => $totalNotContactedLeads,
-                'totalNoResponseLeads' => $totalNoResponseLeads,
-                'totalAssignedLeads' => $totalAssignedLeads,
-                'totalNotAssignedLeads' => $totalNotAssignedLeads,
-                'totalIrrelevantLeads' => $totalIrrelevantLeads,
-                'totalDeleteRequests' => $totalDeleteRequests,
-                'totalPotentialLeads' => $totalPotentialLeads,
-                'totalVisitScheduledLeads' => $totalVisitScheduledLeads,
-                'totalVisitedLeads' => $totalVisitedLeads,
-                'totalInterestedOtherLocationLeads' => $totalInterestedOtherLocationLeads,
-                'dupGroups' => $dupGroups,
-                'dupCount' => $dupCount,
-            ];
-        });
-
-        extract($llKpi);
         if ($prevCount == 0) {
             $leadsPercentChange = $leadCounts > 0 ? 100 : 0;
         } else {
             $leadsPercentChange = round((($leadCounts - $prevCount) / $prevCount) * 100, 2);
         }
+
+
+        $totalBookingCount = $this->leadModel->countBookingsWithFilter($year, $month, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $from_date, $to_date, $filterProjectId, $filterCategoryId, $filterCountry, $date_type);
+        $totalBookedLeadsCount = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'total_booked', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        $totalTodayFollowUps = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'today_follow_up', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        $totalTodayPendingFollowUps = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'pending_follow_ups', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        
+        //  Conversion Rate
         $conversionRate = $totalPeriodLeadsCount > 0 ? ($totalBookedLeadsCount / $totalPeriodLeadsCount) * 100 : 0;
+        
+        $totalHotLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'hot_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        $totalContactedLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'contacted_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        $totalNotContactedLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'not_contacted_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        $totalNoResponseLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'no_response', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        $totalAssignedLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'assigned_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        $totalNotAssignedLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'not_assigned_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        $totalIrrelevantLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'irrelevant_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        $totalDeleteRequests = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'delete_requests', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        $totalPotentialLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'potential_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        $totalVisitScheduledLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'visit_scheduled', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        $totalVisitedLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'visited_leads', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        $totalInterestedOtherLocationLeads = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, 'interested_other_location', $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
+        // ── Duplicate Leads Detection ─────────────────────────────────────────
+        // My team leads assigned to me whose phone/email also appears in OTHER assigned_ids
+        $dupGroups  = [];
+        $dupCount   = 0;
+
+        $isGlobalViewer = in_array((int)$userRoleId, [1, 3, 9, 32, 33]);
+        $targetTeamIdForDup = $isGlobalViewer ? $filterTeamId : (!empty($userTeamId) ? (int)$userTeamId : null);
+
+        if ($userId && ($targetTeamIdForDup || $isGlobalViewer)) {
+            $teamCond = $targetTeamIdForDup ? "AND l2.team_id = ?" : "";
+            $dupSql = "
+                SELECT
+                    l.id,
+                    l.full_name,
+                    l.phone_number,
+                    l.email,
+                    l.assigned_id,
+                    l.team_id,
+                    u.full_name  AS assigned_to_name,
+                    t.name       AS team_name,
+                    proj.name    AS project_name,
+                    l.campaign_name,
+                    l.updated_at AS assigned_date
+                FROM leads l
+                LEFT JOIN users u ON l.assigned_id = u.id
+                LEFT JOIN employees emp ON emp.user_id = u.id
+                LEFT JOIN teams t ON l.team_id = t.id
+                LEFT JOIN projects proj ON l.project_id = proj.id
+                WHERE l.deleted_at IS NULL
+                  AND l.assigned_id IS NOT NULL
+                  AND (emp.employee_status IS NULL OR emp.employee_status NOT IN ('resigned', 'inactive', 'terminated'))
+                  AND (
+                      (l.phone_number IS NOT NULL AND l.phone_number != '' AND l.phone_number IN (
+                          SELECT l2.phone_number FROM leads l2
+                          LEFT JOIN users u2 ON l2.assigned_id = u2.id
+                          LEFT JOIN employees emp2 ON emp2.user_id = u2.id
+                          WHERE l2.deleted_at IS NULL
+                            AND l2.assigned_id IS NOT NULL
+                            AND l2.phone_number IS NOT NULL AND l2.phone_number != ''
+                            $teamCond
+                            AND (emp2.employee_status IS NULL OR emp2.employee_status NOT IN ('resigned', 'inactive', 'terminated'))
+                      ))
+                      OR
+                      (l.email IS NOT NULL AND l.email != '' AND l.email IN (
+                          SELECT l2.email FROM leads l2
+                          LEFT JOIN users u2 ON l2.assigned_id = u2.id
+                          LEFT JOIN employees emp2 ON emp2.user_id = u2.id
+                          WHERE l2.deleted_at IS NULL
+                            AND l2.assigned_id IS NOT NULL
+                            AND l2.email IS NOT NULL AND l2.email != ''
+                            $teamCond
+                            AND (emp2.employee_status IS NULL OR emp2.employee_status NOT IN ('resigned', 'inactive', 'terminated'))
+                      ))
+                  )
+                ORDER BY COALESCE(l.phone_number, l.email), l.updated_at DESC
+            ";
+
+            $dupStmt = $this->db->prepare($dupSql);
+            if ($dupStmt) {
+                if ($targetTeamIdForDup) {
+                    $dupStmt->bind_param('ii', $targetTeamIdForDup, $targetTeamIdForDup);
+                }
+                $dupStmt->execute();
+                $dupResult = $dupStmt->get_result();
+                $allDups   = [];
+                while ($row = $dupResult->fetch_assoc()) {
+                    $allDups[] = $row;
+                }
+                $dupStmt->close();
+
+                // Group by phone_number or email
+                $grouped = [];
+                foreach ($allDups as $row) {
+                    $key = !empty($row['phone_number'])
+                        ? 'p:' . $row['phone_number']
+                        : (!empty($row['email']) ? 'e:' . $row['email'] : 'id:' . $row['id']);
+                    $grouped[$key][] = $row;
+                }
+
+                // Only keep groups with more than 1 unique assigned_id
+                foreach ($grouped as $key => $rows) {
+                    $uniqueAssignees = array_unique(array_column($rows, 'assigned_id'));
+                    if (count($uniqueAssignees) > 1) {
+                        $dupGroups[] = [
+                            'key'       => $key,
+                            'label'     => $rows[0]['phone_number'] ?: ($rows[0]['email'] ?? ''),
+                            'name'      => $rows[0]['full_name'],
+                            'rows'      => $rows,
+                        ];
+                        $dupCount += count($rows);
+                    }
+                }
+            }
+        }
 
         // ── FETCH TEAMS & MANAGERS FOR UNASSIGNED LEADS ──────────────────
         $teamsQuery = "SELECT t.id as team_id, t.name as team_name, 
@@ -1933,17 +1923,11 @@ class LeadController extends Controller
             }
         }
 
-        // Cache global per-lead badge lookup maps for 45s (auto-invalidated on any POST)
-        $llLookupKey = 'll_maps_' . (int)($userId ?? 0);
-        [$bookingCount, $todayFollowUp, $followUpCounts, $paymentCount] = tphlFastCacheRemember($llLookupKey, 45, function () {
-            return [
-                $this->leadBookedModel->getBookingCountByLead(),
-                (new FollowUp($this->db))->getTodayFollowUpCountByLead(),
-                (new FollowUp($this->db))->getFollowUpCountByLead(),
-                (new PaymentLeadBooking($this->db))->getpaymentCount(),
-            ];
-        });
+        $bookingCount = $this->leadBookedModel->getBookingCountByLead();
+        $todayFollowUp = (new FollowUp($this->db))->getTodayFollowUpCountByLead();
         $totalTodayFollowUps = array_sum($todayFollowUp);
+        $followUpCounts = (new FollowUp($this->db))->getFollowUpCountByLead();
+        $paymentCount = (new PaymentLeadBooking($this->db))->getpaymentCount();
 
         $projects = $this->projectModel->getProjectsWithActiveBookings();
         $allTeams = $this->teamsModel->getAll();

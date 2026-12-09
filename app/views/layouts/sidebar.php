@@ -36,8 +36,6 @@
         $logoLink = $base_url . '/home';
         if ((function_exists('isClientsCommunicated') && isClientsCommunicated()) || in_array((int)($_SESSION['user']['role_id'] ?? 0), [7, 37, 39], true)) {
             $logoLink = $base_url . '/ced-dashboard';
-        } elseif (class_exists('AuthMiddleware') && AuthMiddleware::isStrictUser() && !AuthMiddleware::canAccessUrl('/home')) {
-            $logoLink = $base_url . '/employee-dashboard';
         }
         ?>
         <a href="<?= $logoLink ?>" class="header-logo">
@@ -77,16 +75,10 @@
         || $sbUserId === 94
     );
 
-    // Pre-compute menu visibility flags (exact match with sidebar sections below) so unused badge queries never run
-    $sbRoleNameAccEarly = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
-    $sbIsAccExecEarly = (function_exists('isAccountsExecutive') && isAccountsExecutive()) || $sbUserRoleId === 36;
-    $sbCanViewAccountsEarly = (hasPermission("accounts manage") || $sbIsAccExecEarly || in_array($sbUserRoleId, [6, 30, 36], true) || strpos($sbRoleNameAccEarly, 'account') !== false) && !in_array($sbUserRoleId, [9, 34, 35]);
-    $sbInTopMgmtEarly = ($isManagement || $isSbHeadOfSales || in_array($sbUserRoleId, [6, 30, 20, 24, 25, 13, 17]));
-
-    // Calculate pending verifications (only shown inside Accounts -> Manage Cash In -> Clients)
+    // Calculate pending verifications
     $pendingVerificationsCount = 0;
     global $db;
-    if (isset($db) && !$sbIsPureSalesLeadership && $sbCanViewAccountsEarly) {
+    if (isset($db) && !$sbIsPureSalesLeadership) {
         $res = $db->query("
             SELECT COUNT(DISTINCT l.id) AS total 
             FROM lead_payments lp 
@@ -110,7 +102,7 @@
 
     // Calculate pending system approval requests count for Management & Accounts badge
     $pendingApprovalCount = 0;
-    if (isset($db) && !$sbIsPureSalesLeadership && ($sbInTopMgmtEarly || $sbCanViewAccountsEarly)) {
+    if (isset($db) && !$sbIsPureSalesLeadership) {
         if (!class_exists('ApprovalRequest')) {
             require_once dirname(dirname(__DIR__)) . '/models/ApprovalRequest.php';
         }
@@ -645,12 +637,6 @@
     <div class="main-sidebar" id="sidebar-scroll">
         <nav class="main-menu-container nav nav-pills flex-column sub-open">
             <div class="sidebar-left" id="sidebar-left"></div>
-            <?php
-            $__rbacStrictSidebar = class_exists('AuthMiddleware') && AuthMiddleware::isStrictUser();
-            if ($__rbacStrictSidebar) {
-                ob_start();
-            }
-            ?>
             <ul class="main-menu">
                 <?php if (hasPermission("role & permission") && ($_SESSION['user']['role_id'] ?? 0) != 9 && !$isSbSalesManager): ?>
                     <!-- Home -->
@@ -681,13 +667,12 @@
                     </li>
                 <?php endif; ?>
                 <?php if ($inTopMgmtBlock): ?>
-                    <!-- Approvals Hub (All Approval Requests & My Approval History inside in-page Glass tabs) -->
-                    <?php $isApprovalsHubActive = isActive(['all-approval-requests', 'my-approval-history'], $current_route) !== ''; ?>
-                    <li class="slide <?= $isApprovalsHubActive ? 'active' : '' ?>">
+                    <!-- All Approval Requests for Management, Accounts, Sales Head & Audit/Purchase Heads -->
+                    <li class="slide <?= isActive('all-approval-requests', $current_route) ?>">
                         <a href="<?= $base_url ?>/all-approval-requests"
-                            class="sidebar__menu-item <?= $isApprovalsHubActive ? 'active' : '' ?>">
+                            class="sidebar__menu-item <?= isActive('all-approval-requests', $current_route) ?>">
                             <div class="side-menu__icon"><i class="fa-solid fa-list-check text-primary"></i></div>
-                            <span class="sidebar__menu-label">Approvals</span>
+                            <span class="sidebar__menu-label">All Approval Requests</span>
                             <?php if ($pendingApprovalCount > 0): ?>
                                 <span class="badge bg-danger rounded-pill ms-auto me-2"><?= $pendingApprovalCount ?></span>
                             <?php endif; ?>
@@ -702,6 +687,13 @@
                             </a>
                         </li>
                     <?php endif; ?>
+                    <li class="slide <?= isActive('my-approval-history', $current_route) ?>">
+                        <a href="<?= $base_url ?>/my-approval-history"
+                            class="sidebar__menu-item <?= isActive('my-approval-history', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-clock-rotate-left text-info"></i></div>
+                            <span class="sidebar__menu-label">My Approval History</span>
+                        </a>
+                    </li>
                     <?php if ($isManagement): ?>
                     <?php
                     $pendingFeedbackAttentionCount = 0;
@@ -728,23 +720,45 @@
                     </li>
                     <?php endif; ?>
                     <?php if (!empty($canViewTaskManageV2)): ?>
-                    <!-- Task Manage Hub (Management Overview, Team Performance & My Work inside in-page tabs) -->
-                    <?php
-                    $topTaskHubUrl = !empty($canViewMgmtOverviewV2)
-                        ? ($base_url . '/management-task-overview-v2')
-                        : (!empty($canViewTeamPerfV2) ? ($base_url . '/team-performance-v2') : ($base_url . '/my-work-dashboard'));
-                    $isTopTaskHubActive = isActive(['my-work-dashboard', 'my-work', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets', 'team-performance-v2', 'team-performance', 'management-task-overview-v2', 'management-task-overview'], $current_route) !== '';
-                    ?>
-                    <li class="slide <?= $isTopTaskHubActive ? 'active' : '' ?>">
-                        <a href="<?= $topTaskHubUrl ?>"
-                            class="sidebar__menu-item <?= $isTopTaskHubActive ? 'active' : '' ?>">
+                    <!-- Task Manage Module (Management, HODs & Team Leads) -->
+                    <li
+                        class="slide has-sub <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets', 'team-performance-v2', 'management-task-overview-v2'], $current_route) ? 'active' : '' ?>">
+                        <a href="javascript:void(0);"
+                            class="sidebar__menu-item <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets', 'team-performance-v2', 'management-task-overview-v2'], $current_route) ? 'menu-open active' : '' ?>">
                             <div class="side-menu__icon"><i class="fas fa-clipboard-list"></i></div>
                             <span class="sidebar__menu-label">Task Manage</span>
                             <?php if (($myWorkPendingCount ?? 0) > 0): ?>
-                                <span class="badge bg-danger ms-auto me-2 rounded-pill"
+                                <span class="badge bg-danger ms-auto me-4 rounded-pill"
                                     style="font-size: 10px; padding: 2px 6px; line-height: 1;"><?= $myWorkPendingCount ?></span>
                             <?php endif; ?>
+                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
                         </a>
+                        <ul class="sidebar-menu child2" style="display:block;">
+                            <?php if ($canViewMgmtOverviewV2): ?>
+                            <li class="slide <?= isActive('management-task-overview-v2', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('management-task-overview-v2', $current_route) ?>"
+                                    href="<?= $base_url ?>/management-task-overview-v2">Management Overview</a>
+                            </li>
+                            <?php endif; ?>
+                            <?php if ($canViewTeamPerfV2): ?>
+                            <li class="slide <?= isActive('team-performance-v2', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('team-performance-v2', $current_route) ?>"
+                                    href="<?= $base_url ?>/team-performance-v2">Team Performance</a>
+                            </li>
+                            <?php endif; ?>
+                            <?php if (!empty($canViewMyWorkV2)): ?>
+                            <li class="slide <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets'], $current_route) ? 'active' : '' ?>">
+                                <a href="<?= $base_url ?>/my-work-dashboard"
+                                    class="sidebar__menu-item <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets'], $current_route) ?>">
+                                    <span class="sidebar__menu-label">My Work</span>
+                                    <?php if (($myWorkPendingCount ?? 0) > 0): ?>
+                                        <span class="badge bg-danger ms-auto me-2 rounded-pill"
+                                            style="font-size: 10px; padding: 2px 6px; line-height: 1;"><?= $myWorkPendingCount ?></span>
+                                    <?php endif; ?>
+                                </a>
+                            </li>
+                            <?php endif; ?>
+                        </ul>
                     </li>
                     <?php endif; ?>
                     <?php if (!$sbIsPureSalesLeadership): ?>
@@ -876,80 +890,69 @@
                     }
                 }
                 ?>
-                <!-- Sales Manager CATEGORY (Clean Single-Click Hubs + In-Page Frosted Crystal Glass Tabs) -->
+                <!-- Sales Manager CATEGORY -->
                 <?php
-                $userId = (int) ($_SESSION['user']['id'] ?? 0);
-                $todayCount = 0;
-                $upcomingCount = 0;
-                if ($userId > 0 && isset($db)) {
-                    $fuStmt = $db->prepare("
-                        SELECT
-                            SUM(CASE WHEN f.next_follow_up_date = CURDATE() AND (f.status IS NULL OR f.status = 'pending') THEN 1 ELSE 0 END) AS today_cnt,
-                            SUM(CASE WHEN f.next_follow_up_date > CURDATE() AND f.next_follow_up_date <= DATE_ADD(CURDATE(), INTERVAL 3 DAY) THEN 1 ELSE 0 END) AS upcoming_cnt
-                        FROM lead_follow_ups f
-                        LEFT JOIN leads l ON f.lead_id = l.id
-                        WHERE f.deleted_at IS NULL
-                          AND f.next_follow_up_date >= CURDATE()
-                          AND f.next_follow_up_date <= DATE_ADD(CURDATE(), INTERVAL 3 DAY)
-                          AND (f.assigned_with = ? OR (f.assigned_with IS NULL AND l.assigned_id = ?))
-                    ");
-                    if ($fuStmt) {
-                        $fuStmt->bind_param('ii', $userId, $userId);
-                        $fuStmt->execute();
-                        $fuRow = $fuStmt->get_result()->fetch_assoc();
-                        $todayCount = (int) ($fuRow['today_cnt'] ?? 0);
-                        $upcomingCount = (int) ($fuRow['upcoming_cnt'] ?? 0);
-                        $fuStmt->close();
-                    }
-                } elseif ($userId > 0) {
-                    $todayCount = getFollowUpCount($userId, 'today');
-                    $upcomingCount = getFollowUpCount($userId, 'upcoming');
-                }
-                $todayAssignedCount = $userId > 0 ? getTodayAssignedCount($userId) : 0;
+                // Ensure $db is initialized
+                // $db = db(); // call your db() function that returns mysqli connection
+                
+                // user id
+                $userId = $_SESSION['user']['id'] ?? 0;
+
+                // call the global helper function
+                 $todayCount = getFollowUpCount($userId, 'today');
+                $todayAssignedCount = getTodayAssignedCount($userId);
+
+                $upcomingCount = getFollowUpCount($userId, 'upcoming');
                 $isSbSalesManager = function_exists('isSalesManager') && isSalesManager();
-
-                // Share live badge counters with in-page hub_tabs.php (zero extra SQL queries)
-                $GLOBALS['v2_hub_badges'] = [
-                    'today_assigned'     => (int) ($todayAssignedCount ?? 0),
-                    'today_followup'     => (int) ($todayCount ?? 0),
-                    'upcoming_followup'  => (int) ($upcomingCount ?? 0),
-                    'unpaid_refunds'     => (int) ($unpaidRefundsCount ?? 0),
-                    'pending_incentives' => (int) ($pendingIncentiveClaimsCount ?? 0),
-                    'pending_approvals'  => (int) ($pendingApprovalCount ?? 0),
-                ];
-
-                $sbSalesHasBlock = hasPermission("sales & business")
-                    || $isSbSalesManager
-                    || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 7, 9, 15, 20, 22, 30, 32, 33, 34, 35, 38, 39])
-                    || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 6, 7, 9, 15, 20, 22, 30, 32, 33, 34, 35, 38, 39]);
-
-                $sbSalesHasCore = hasPermission("sales & business")
-                    || $isSbSalesManager
-                    || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 9, 20, 32, 33, 34, 35, 38])
-                    || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 9, 20, 32, 33, 34, 35, 38]);
-
-                $sbSalesHasIncBlock = hasPermission("sales & business")
-                    || in_array($_SESSION['user']['role_id'] ?? 0, [1, 2, 3, 5, 6, 8, 9, 15, 20, 30, 32, 33, 34, 35, 36, 38])
-                    || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 2, 3, 5, 6, 8, 9, 15, 20, 30, 32, 33, 34, 35, 36, 38])
-                    || $isManagement;
                 ?>
-                <?php if ($sbSalesHasBlock): ?>
+                <?php if (hasPermission("sales & business") || $isSbSalesManager || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 7, 9, 15, 20, 22, 30, 32, 33, 34, 35, 38, 39]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 6, 7, 9, 15, 20, 22, 30, 32, 33, 34, 35, 38, 39])): ?>
+
+                    <!--Sales CATEGORY -->
                     <li class="sidebar__menu-category">
                         <span class="category-name">Sales & Business</span>
                     </li>
 
-                    <?php if ($sbSalesHasCore): ?>
-                        <!-- 1. Sales Dashboard (Individual Standalone) -->
-                        <li class="slide <?= isActive(['sales-dashboard', 'sales-team-head-dashboard'], $current_route) ?>">
+                    <?php if (hasPermission("sales & business") || $isSbSalesManager || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 9, 20, 32, 33, 34, 35, 38]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 9, 20, 32, 33, 34, 35, 38])): ?>
+                        <!-- sales Dashboard -->
+                        <li class="slide ">
                             <a href="<?= $base_url ?>/sales-dashboard"
-                                class="sidebar__menu-item <?= isActive(['sales-dashboard', 'sales-team-head-dashboard'], $current_route) ?>">
+                                class="sidebar__menu-item <?= isActive('sales-dashboard', $current_route) ?>">
                                 <div class="side-menu__icon"><i class="fa-solid fa-chart-line"></i></div>
                                 <span class="sidebar__menu-label">Sales Dashboard</span>
                             </a>
                         </li>
 
-                        <!-- 2. Sales Intelligence (Individual Standalone — Permission / Controller Gated) -->
+                        <!-- Team Overview Dashboard (Management, Sales Heads, SEAL CEO, Chief Officers) -->
+                        <li class="slide ">
+                            <a href="<?= $base_url ?>/team-dashboard"
+                                class="sidebar__menu-item <?= isActive('team-dashboard', $current_route) ?>">
+                                <div class="side-menu__icon"><i class="fa-solid fa-people-roof text-info"></i></div>
+                                <span class="sidebar__menu-label">Team Overview Dashboard</span>
+                            </a>
+                        </li>
+
+                        <?php if ((hasPermission("sales & business") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 2, 3, 5, 9, 15, 33, 34, 35]))): ?>
+                            <!-- Sales Activity Report -->
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/sales-activity-report"
+                                    class="sidebar__menu-item <?= isActive('sales-activity-report', $current_route) ?>">
+                                    <div class="side-menu__icon"><i class="fa-solid fa-chart-pie"></i></div>
+                                    <span class="sidebar__menu-label">Sales Activity Report</span>
+                                </a>
+                            </li>
+
+                            <!-- Sales Team Activity -->
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/sales-activity-team-performance"
+                                    class="sidebar__menu-item <?= isActive('sales-activity-team-performance', $current_route) ?>">
+                                    <div class="side-menu__icon"><i class="fa-solid fa-users-viewfinder"></i></div>
+                                    <span class="sidebar__menu-label">Sales Team Activity</span>
+                                </a>
+                            </li>
+                        <?php endif; ?>
+
                         <?php if (hasPermission('Sales Intelligence') || (class_exists('SalesPerformanceController') && SalesPerformanceController::canAccess())): ?>
+                            <!-- Sales Intelligence -->
                             <li class="slide <?= isActive('sales-performance', $current_route) ?>">
                                 <a href="<?= $base_url ?>/sales-performance"
                                     class="sidebar__menu-item <?= isActive('sales-performance', $current_route) ?>">
@@ -959,179 +962,403 @@
                             </li>
                         <?php endif; ?>
 
-                        <!-- 3. Sales Reports Hub (Team Overview, Activity Report, Team Activity, Follow-Up Comparison) -->
-                        <?php
-                        $isSalesReportsActive = isActive([
-                            'team-dashboard', 'team-overview-dashboard',
-                            'sales-activity-report', 'sales-activity-team-performance',
-                            'team-followup-comparison', 'sales-team-performance'
-                        ], $current_route) !== '';
-                        ?>
-                        <li class="slide <?= $isSalesReportsActive ? 'active' : '' ?>">
-                            <a href="<?= $base_url ?>/team-dashboard"
-                                class="sidebar__menu-item <?= $isSalesReportsActive ? 'active' : '' ?>">
-                                <div class="side-menu__icon"><i class="fa-solid fa-chart-pie"></i></div>
-                                <span class="sidebar__menu-label">Sales Reports</span>
-                            </a>
-                        </li>
+                        <?php if (class_exists('TeamFollowUpComparisonController') && TeamFollowUpComparisonController::canAccess()): ?>
+                            <!-- Team Follow Up Comparison (Management / Sales Manager / Sales Head / Chief Executive) -->
+                            <li class="slide <?= isActive('team-followup-comparison', $current_route) ?>">
+                                <a href="<?= $base_url ?>/team-followup-comparison"
+                                    class="sidebar__menu-item <?= isActive('team-followup-comparison', $current_route) ?>">
+                                    <div class="side-menu__icon"><i class="fa-solid fa-code-compare"></i></div>
+                                    <span class="sidebar__menu-label">Team Follow Up Comparison</span>
+                                </a>
+                            </li>
+                        <?php endif; ?>
 
-                        <!-- 4. Lead Manage Hub (Team / Company-Wide: Lead List, Add Lead, All Onboarding Clients, Refunds) -->
-                        <?php
-                        $isSalesLeadManageActive = isActive([
-                            'lead-lists', 'create-lead', 'edit-lead', 'view-lead', 'follow-up-leads',
-                            'booking-leads', 'payments-booking', 'leads-import-csv', 'bulk-leads-import-csv',
-                            'onboarding-clients', 'edit-onboard-client', 'create-onboard-client',
-                            'onboard-client-bulk-upload', 'onboard-client-bulk-preview',
-                            'team-refunds', 'client-refunds', 'client-refund', 'client-refund-create'
-                        ], $current_route) !== '';
-                        $sbShowRefundBadge = !in_array((int)($_SESSION['user']['role_id'] ?? 0), [5, 8], true) && ($unpaidRefundsCount > 0);
-                        ?>
-                        <li class="slide <?= $isSalesLeadManageActive ? 'active' : '' ?>">
-                            <a href="<?= $base_url ?>/lead-lists"
-                                class="sidebar__menu-item <?= $isSalesLeadManageActive ? 'active' : '' ?>">
+                        <?php if (hasPermission("Sales team Performance")): ?>
+                            <!-- Sales Team Performance-->
+                            <li class="slide d-none <?= isActive('sales-team-performance', $current_route) ?>">
+                                <a href="<?= $base_url ?>/sales-team-performance"
+                                    class="sidebar__menu-item <?= isActive('sales-team-performance', $current_route) ?>">
+                                    <div class="side-menu__icon"><i class="fa-solid fa-id-card"></i></div>
+                                    <span class="sidebar__menu-label">Sales Teams Performance</span>
+                                </a>
+                            </li>
+                        <?php endif; ?>
+                        <!-- Lead & Booking -->
+                        <li
+                            class="slide has-sub <?= isActive(['create-lead', 'lead-lists', 'onboarding-clients', 'client-refunds', 'team-refunds'], $current_route) ? 'active' : '' ?>">
+                            <a href="javascript:void(0);"
+                                class="sidebar__menu-item <?= isActive(['create-lead', 'lead-lists', 'onboarding-clients', 'client-refunds', 'team-refunds'], $current_route) ? 'menu-open active' : '' ?>">
                                 <div class="side-menu__icon"><i class="fas fa-clipboard-list"></i></div>
-                                <span class="sidebar__menu-label">Lead Manage</span>
-                                <?php if ($sbShowRefundBadge): ?>
-                                    <span class="badge bg-danger rounded-pill ms-auto me-2"><?= $unpaidRefundsCount ?></span>
-                                <?php endif; ?>
+                                <span class="sidebar__menu-label">Lead & Booking</span>
+                                <i class="fa-regular fa-angle-down side-menu__angle"></i>
                             </a>
+                            <ul class="sidebar-menu child2" style="display:block;">
+                                <?php if (!$isManagement && ($_SESSION['user']['role_id'] ?? 0) != 9): ?>
+                                    <li class="slide">
+                                        <a href="<?= $base_url ?>/create-lead"
+                                            class="sidebar__menu-item <?= isActive('create-lead', $current_route) ?>">Add Lead</a>
+                                    </li>
+                                <?php endif; ?>
+                                <li class="slide">
+                                    <a href="<?= $base_url ?>/lead-lists"
+                                        class="sidebar__menu-item <?= isActive('lead-lists', $current_route) ?>">Lead List</a>
+                                </li>
+                                <?php if (!$isManagement): ?>
+                                    <li class="slide">
+                                        <a href="<?= $base_url ?>/my-all-assigned-leads"
+                                            class="sidebar__menu-item <?= isActive('my-all-assigned-leads', $current_route) ?>">My
+                                            All Assigned Leads </a>
+                                    </li>
+                                <?php endif; ?>
+                                <?php if (!$isManagement): ?>
+                                    <li class="slide">
+                                        <a href="<?= $base_url ?>/today-leads"
+                                            class="sidebar__menu-item <?= isActive('today-leads', $current_route) ?>">
+                                            <span>Today Leads Assigned</span>
+                                            <?php if ($todayAssignedCount > 0): ?>
+                                                <span class="badge bg-primary ms-auto me-2"><?= $todayAssignedCount ?></span>
+                                            <?php endif; ?>
+                                        </a>
+                                    </li>
+                                <?php endif; ?>
+                                <?php if (!$isManagement): ?>
+                                    <li class="slide">
+                                        <a href="<?= $base_url ?>/today-follow-up"
+                                            class="sidebar__menu-item <?= isActive('today-follow-up', $current_route) ?>">
+                                            <span>Today Follow Up</span>
+                                            <?php if ($todayCount > 0): ?>
+                                                <span class="badge bg-primary ms-auto me-2"><?= $todayCount ?></span>
+                                            <?php endif; ?>
+                                        </a>
+                                    </li>
+                                    <li class="slide">
+                                        <a href="<?= $base_url ?>/my-all-assigned-leads?filter=missing_followup"
+                                            class="sidebar__menu-item <?= ($current_route === 'my-all-assigned-leads' && isset($_GET['filter']) && $_GET['filter'] === 'missing_followup') ? 'active' : '' ?>">
+                                            Missing Follow-Ups
+                                        </a>
+                                    </li>
+                                <?php endif; ?>
+                                <?php if (!$isManagement): ?>
+                                    <li class="slide">
+                                        <a href="<?= $base_url ?>/upcoming-follow-up"
+                                            class="sidebar__menu-item <?= isActive('overdue-next-followup', $current_route) ?>">
+                                            <span>Upcoming Follow Up</span>
+                                            <?php if ($upcomingCount > 0): ?>
+                                                <span class="ms-auto me-2 badge bg-warning"><?= $upcomingCount ?></span>
+                                            <?php endif; ?>
+                                        </a>
+                                    </li>
+                                <?php endif; ?>
+
+                                <?php if (!$isManagement): ?>
+                                    <li class="slide">
+                                        <a href="<?= $base_url ?>/my-onboarding-projects"
+                                            class="sidebar__menu-item <?= isActive('my-onboarding-projects', $current_route) ?>">My
+                                            Onboarding Projects </a>
+                                    </li>
+                                <?php endif; ?>
+                                <?php if (!$isManagement): ?>
+                                    <li class="slide">
+                                        <a href="<?= $base_url ?>/onboarding-clients"
+                                            class="sidebar__menu-item <?= isActive('onboarding-clients', $current_route) ?>">All
+                                            Onboarding Clients</a>
+                                    </li>
+                                <?php endif; ?>
+                                <?php if (in_array((int)($_SESSION['user']['role_id'] ?? 0), [5, 8], true)): ?>
+                                    <li class="slide">
+                                        <a href="<?= $base_url ?>/team-refunds"
+                                            class="sidebar__menu-item <?= isActive('team-refunds', $current_route) ?>">Refunds</a>
+                                    </li>
+                                <?php else: ?>
+                                    <li class="slide">
+                                        <a href="<?= $base_url ?>/client-refunds"
+                                            class="sidebar__menu-item <?= isActive('client-refunds', $current_route) ?>">Client
+                                            Refunds
+                                            <?php if ($unpaidRefundsCount > 0): ?>
+                                                <span class="badge bg-danger rounded-pill ms-auto me-2"><?= $unpaidRefundsCount ?></span>
+                                            <?php endif; ?>
+                                        </a>
+                                    </li>
+                                <?php endif; ?>
+                            </ul>
                         </li>
 
-                        <!-- 5. My Leads & Follow-Ups Hub (Individual: My Assigned, Today Assigned, Today Follow-Up, Missing, Upcoming, My Onboarding) -->
-                        <?php if (!$isManagement):
-                            $isMyLeadsActive = isActive([
-                                'my-all-assigned-leads', 'today-leads', 'today-follow-up',
-                                'upcoming-follow-up', 'my-onboarding-projects'
-                            ], $current_route) !== '';
-                            $sbLeadsUrgentCount = (int)$todayAssignedCount + (int)$todayCount;
-                        ?>
-                            <li class="slide <?= $isMyLeadsActive ? 'active' : '' ?>">
-                                <a href="<?= $base_url ?>/my-all-assigned-leads"
-                                    class="sidebar__menu-item <?= $isMyLeadsActive ? 'active' : '' ?>">
-                                    <div class="side-menu__icon"><i class="fa-solid fa-user-tag"></i></div>
-                                    <span class="sidebar__menu-label">My Leads & Follow-Ups</span>
-                                    <?php if ($sbLeadsUrgentCount > 0): ?>
-                                        <span class="badge bg-primary rounded-pill ms-auto me-1" title="Today Assigned + Follow-Up"><?= $sbLeadsUrgentCount ?></span>
+                        <!-- Incentive Module Menu Links -->
+                        <li class="slide d-none">
+                            <a href="<?= $base_url ?>/my-incentives"
+                                class="sidebar__menu-item <?= isActive('my-incentives', $current_route) ?>">
+                                <div class="side-menu__icon"><i class="fa-solid fa-hand-holding-dollar"></i></div>
+                                <span class="sidebar__menu-label">My Incentives</span>
+                            </a>
+                        </li>
+                        <li class="slide d-none">
+                            <a href="<?= $base_url ?>/incentive-management"
+                                class="sidebar__menu-item <?= isActive('incentive-management', $current_route) ?>">
+                                <div class="side-menu__icon"><i class="fa-solid fa-coins"></i></div>
+                                <span class="sidebar__menu-label">Sales Incentive</span>
+                            </a>
+                        </li>
+                    <?php endif; ?>
+
+                    <?php if ((hasPermission("sales & business") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 2, 3, 5, 6, 8, 9, 15, 20, 30, 32, 33, 34, 35, 36, 38]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 2, 3, 5, 6, 8, 9, 15, 20, 30, 32, 33, 34, 35, 36, 38]) || $isManagement)): ?>
+                        <!-- Sales Incentives: Single Clean Menu Links based on Role -->
+                        <?php if (!$isManagement && (in_array($_SESSION['user']['role_id'] ?? 0, [5, 8, 15]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [5, 8, 15]) || (!empty($_SESSION['user']['is_team_leader']) && $_SESSION['user']['is_team_leader'] == 1))): ?>
+                            <!-- My Incentive for Sales Executive, Manager, Team Leader -->
+                            <li class="slide <?= isActive('my-incentives', $current_route) ?>">
+                                <a href="<?= $base_url ?>/my-incentives"
+                                    class="sidebar__menu-item <?= isActive('my-incentives', $current_route) ?>">
+                                    <div class="side-menu__icon"><i class="fa-solid fa-hand-holding-dollar text-primary"></i></div>
+                                    <span class="sidebar__menu-label">My Incentive</span>
+                                </a>
+                            </li>
+
+                            <?php if (!empty($_SESSION['user']['is_team_leader']) || in_array($_SESSION['user']['role_id'] ?? 0, [5, 15]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [5, 15])): ?>
+                            <li class="slide <?= isActive('my-team-incentives', $current_route) ?>">
+                                <a href="<?= $base_url ?>/my-team-incentives"
+                                    class="sidebar__menu-item <?= isActive('my-team-incentives', $current_route) ?>">
+                                    <div class="side-menu__icon"><i class="fa-solid fa-users text-info"></i></div>
+                                    <span class="sidebar__menu-label">Team Target</span>
+                                </a>
+                            </li>
+                            <?php endif; ?>
+                        <?php endif; ?>
+
+                        <!-- Sales Head (Role 9 / Sec Role 9): My Team Target if has team -->
+                        <?php if (in_array(9, [$_SESSION['user']['role_id'] ?? 0, $_SESSION['user']['secondary_role_id'] ?? 0], true)): ?>
+                            <li class="slide <?= isActive('my-team-incentives', $current_route) ?>">
+                                <a href="<?= $base_url ?>/my-team-incentives"
+                                    class="sidebar__menu-item <?= isActive('my-team-incentives', $current_route) ?>">
+                                    <div class="side-menu__icon"><i class="fa-solid fa-users text-info"></i></div>
+                                    <span class="sidebar__menu-label">Team Target</span>
+                                </a>
+                            </li>
+                        <?php endif; ?>
+
+                        <!-- Sales Incentive for Management, Accounts, Sales Head, and Role 20 -->
+                        <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38]) || $isManagement): ?>
+                            <li class="slide <?= isActive('incentive-management', $current_route) ?>">
+                                <a href="<?= $base_url ?>/incentive-management"
+                                    class="sidebar__menu-item <?= isActive('incentive-management', $current_route) ?>">
+                                    <div class="side-menu__icon"><i class="fa-solid fa-coins text-warning"></i></div>
+                                    <span class="sidebar__menu-label">Sales Incentive</span>
+                                    <?php if ($pendingIncentiveClaimsCount > 0): ?>
+                                        <span class="badge bg-warning text-dark rounded-pill ms-auto me-2"><?= $pendingIncentiveClaimsCount ?></span>
                                     <?php endif; ?>
-                                    <?php if ((int)$upcomingCount > 0): ?>
-                                        <span class="badge bg-warning text-dark rounded-pill <?= $sbLeadsUrgentCount > 0 ? '' : 'ms-auto' ?> me-2" title="Upcoming Follow-Up"><?= (int)$upcomingCount ?></span>
-                                    <?php endif; ?>
+                                </a>
+                            </li>
+                        <?php endif; ?>
+
+                        <!-- Sales Incentive Target: Accessible to Management, Accounts, Role 20 (to set targets) and Sales Head (to view) -->
+                        <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38]) || $isManagement): ?>
+                            <li class="slide <?= isActive('sales-executive-teams', $current_route) ?>">
+                                <a href="<?= $base_url ?>/sales-executive-teams"
+                                    class="sidebar__menu-item <?= isActive('sales-executive-teams', $current_route) ?>">
+                                    <div class="side-menu__icon"><i class="fa-solid fa-bullseye text-primary"></i></div>
+                                    <span class="sidebar__menu-label">Sales Incentive Target</span>
+                                </a>
+                            </li>
+
+                            <!-- Incentive Modality Settings / Rates: Accessible to Management, Accounts, Role 20, Sales Head -->
+                            <li class="slide <?= isActive('incentive-config', $current_route) ?>">
+                                <a href="<?= $base_url ?>/incentive-config"
+                                    class="sidebar__menu-item <?= isActive('incentive-config', $current_route) ?>">
+                                    <div class="side-menu__icon"><i class="fa-solid fa-sliders text-info"></i></div>
+                                    <span class="sidebar__menu-label">Incentive Settings & Rates</span>
                                 </a>
                             </li>
                         <?php endif; ?>
                     <?php endif; ?>
 
-                    <?php if ($sbSalesHasIncBlock):
-                        $sbCanMyInc = !$isManagement && (
-                            in_array($_SESSION['user']['role_id'] ?? 0, [5, 8, 15])
-                            || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [5, 8, 15])
-                            || (!empty($_SESSION['user']['is_team_leader']) && $_SESSION['user']['is_team_leader'] == 1)
-                        );
-                        $sbCanTeamTarget = ($sbCanMyInc && (!empty($_SESSION['user']['is_team_leader']) || in_array($_SESSION['user']['role_id'] ?? 0, [5, 15]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [5, 15])))
-                            || in_array(9, [$_SESSION['user']['role_id'] ?? 0, $_SESSION['user']['secondary_role_id'] ?? 0], true);
-                        $sbCanIncMgmt = in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38])
-                            || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38])
-                            || $isManagement;
-                        $sbCanSalesTeams = !$isSbSalesManager && (
-                            hasPermission("Sales Team")
-                            || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 9, 38])
-                            || (int)($_SESSION['user']['secondary_role_id'] ?? 0) === 9
-                        );
-                        $sbIncTabCount = ($sbCanMyInc ? 1 : 0) + ($sbCanTeamTarget ? 1 : 0) + ($sbCanIncMgmt ? 3 : 0) + ($sbCanSalesTeams ? 1 : 0);
-                        if ($sbIncTabCount > 0):
-                            $sbIncLanding = $sbCanIncMgmt ? 'incentive-management' : ($sbCanMyInc ? 'my-incentives' : ($sbCanTeamTarget ? 'my-team-incentives' : 'teams'));
-                            $sbIncLabel = ($sbIncTabCount > 1) ? 'Incentives & Teams' : ($sbCanMyInc ? 'My Incentive' : ($sbCanTeamTarget ? 'Team Target' : 'Sales Teams'));
-                            $isSalesIncActive = isActive([
-                                'my-incentives', 'my-team-incentives', 'incentive-management',
-                                'sales-executive-teams', 'set-sales-target', 'incentive-config',
-                                'teams', 'team-manager-history', 'assign-manager-teams'
-                            ], $current_route) !== '';
-                    ?>
-                        <!-- 6. Incentives & Teams Hub -->
-                        <li class="slide <?= $isSalesIncActive ? 'active' : '' ?>">
-                            <a href="<?= $base_url ?>/<?= $sbIncLanding ?>"
-                                class="sidebar__menu-item <?= $isSalesIncActive ? 'active' : '' ?>">
-                                <div class="side-menu__icon"><i class="fa-solid fa-coins"></i></div>
-                                <span class="sidebar__menu-label"><?= $sbIncLabel ?></span>
-                                <?php if ($sbCanIncMgmt && $pendingIncentiveClaimsCount > 0): ?>
-                                    <span class="badge bg-warning text-dark rounded-pill ms-auto me-2"><?= $pendingIncentiveClaimsCount ?></span>
-                                <?php endif; ?>
-                            </a>
-                        </li>
-                    <?php endif; endif; ?>
-
-                    <!-- 7. Projects Hub (Project List, Add Project, Progress, Cameras) -->
-                    <?php
-                    $isSalesProjectsActive = isActive([
-                        'project-lists', 'create-project', 'edit-project', 'project-details', 'bulk-projects-import-csv',
-                        'project-progress-lists', 'create-project-progress', 'edit-project-progress',
-                        'camera-lists', 'create-camera', 'edit-camera'
-                    ], $current_route) !== '';
-                    ?>
-                    <li class="slide <?= $isSalesProjectsActive ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/project-lists"
-                            class="sidebar__menu-item <?= $isSalesProjectsActive ? 'active' : '' ?>">
+                    <!-- Project Manage -->
+                    <li
+                        class="slide has-sub <?= isActive(['create-project', 'project-lists', 'project-category-lists', 'create-project-category', 'project-progress-lists', 'create-project-progress', 'edit-project-progress', 'camera-lists', 'create-camera', 'edit-camera', 'location-lists', 'amenities', 'create-amenity', 'edit-amenity', 'community-lists'], $current_route) ? 'active' : '' ?>">
+                        <a href="javascript:void(0);"
+                            class="sidebar__menu-item <?= isActive(['create-project', 'project-lists', 'project-category-lists', 'create-project-category', 'project-progress-lists', 'create-project-progress', 'edit-project-progress', 'camera-lists', 'create-camera', 'edit-camera', 'location-lists', 'amenities', 'create-amenity', 'edit-amenity', 'community-lists'], $current_route) ? 'menu-open active' : '' ?>">
                             <div class="side-menu__icon"><i class="fa-solid fa-building"></i></div>
-                            <span class="sidebar__menu-label">Projects</span>
+                            <span class="sidebar__menu-label">Project Manage</span>
+                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
                         </a>
+                        <ul class="sidebar-menu child2" style="display:block;">
+                            <?php if (!$isManagement): ?>
+                                <?php if (($_SESSION['user']['role_id'] ?? 0) != 9): ?>
+                                    <li class="slide">
+                                        <a href="<?= $base_url ?>/project-category-lists"
+                                            class="sidebar__menu-item <?= isActive(['project-category-lists', 'create-project-category'], $current_route) ?>">
+                                            Project Categories
+                                        </a>
+                                    </li>
+                                <?php endif; ?>
+                                <li class="slide">
+                                    <a href="<?= $base_url ?>/create-project"
+                                        class="sidebar__menu-item <?= isActive('create-project', $current_route) ?>">Add
+                                        Project</a>
+                                </li>
+                            <?php endif; ?>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/project-lists"
+                                    class="sidebar__menu-item <?= isActive('project-lists', $current_route) ?>">Project
+                                    List</a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/project-progress-lists"
+                                    class="sidebar__menu-item <?= isActive(['project-progress-lists', 'create-project-progress', 'edit-project-progress'], $current_route) ?>">Project
+                                    Progress</a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/camera-lists"
+                                    class="sidebar__menu-item <?= isActive(['camera-lists', 'create-camera', 'edit-camera'], $current_route) ?>">Project
+                                    Cameras</a>
+                            </li>
+                            <?php if (!$isManagement && ($_SESSION['user']['role_id'] ?? 0) != 9): ?>
+                                <li class="slide">
+                                    <a href="<?= $base_url ?>/location-lists"
+                                        class="sidebar__menu-item <?= isActive('location-lists', $current_route) ?>">Location Manage</a>
+                                </li>
+                                <li class="slide">
+                                    <a href="<?= $base_url ?>/amenities"
+                                        class="sidebar__menu-item <?= isActive(['amenities', 'create-amenity', 'edit-amenity'], $current_route) ?>">Amenities Manage</a>
+                                </li>
+                                <li class="slide">
+                                    <a href="<?= $base_url ?>/community-lists"
+                                        class="sidebar__menu-item <?= isActive('community-lists', $current_route) ?>">Community Lists</a>
+                                </li>
+                            <?php endif; ?>
+                        </ul>
                     </li>
 
-                    <!-- 8. Property Setup Hub (Categories, Locations, Amenities, Communities — Non-Mgmt & Non-Role-9) -->
-                    <?php if (!$isManagement && ($_SESSION['user']['role_id'] ?? 0) != 9):
-                        $isPropSetupActive = isActive([
-                            'project-category-lists', 'create-project-category', 'edit-project-category',
-                            'location-lists', 'amenities', 'create-amenity', 'view-amenity', 'edit-amenity',
-                            'community-lists'
-                        ], $current_route) !== '';
-                    ?>
-                        <li class="slide <?= $isPropSetupActive ? 'active' : '' ?>">
-                            <a href="<?= $base_url ?>/project-category-lists"
-                                class="sidebar__menu-item <?= $isPropSetupActive ? 'active' : '' ?>">
-                                <div class="side-menu__icon"><i class="fa-solid fa-map-location-dot"></i></div>
-                                <span class="sidebar__menu-label">Property Setup</span>
+                    <?php if (!$sbIsPureSalesLeadership && (hasPermission("sales & business") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 2, 3, 5, 6, 7, 9, 15, 30, 33, 34, 35, 36, 39]))): ?>
+                        <!-- Flats Manage -->
+                        <li class="slide has-sub <?= isActive(['create-flat', 'flat-lists'], $current_route) ? 'active' : '' ?>">
+                            <a href="javascript:void(0);"
+                                class="sidebar__menu-item <?= isActive(['create-flat', 'flat-lists'], $current_route) ? 'menu-open active' : '' ?>">
+                                <div class="side-menu__icon"><i class="fa-solid fa-house"></i></div>
+                                <span class="sidebar__menu-label">Flats Manage</span>
+                                <i class="fa-regular fa-angle-down side-menu__angle"></i>
                             </a>
+                            <ul class="sidebar-menu child2" style="display:block;">
+                                <?php if (!$isManagement && !in_array($_SESSION['user']['role_id'] ?? 0, [6, 7, 30, 36, 39])): ?>
+                                    <li class="slide child2">
+                                        <a href="<?= $base_url ?>/create-flat"
+                                            class="sidebar__menu-item <?= isActive('create-flat', $current_route) ?>">Add Flat</a>
+                                    </li>
+                                <?php endif; ?>
+                                <li class="slide">
+                                    <a href="<?= $base_url ?>/flat-lists"
+                                        class="sidebar__menu-item <?= isActive('flat-lists', $current_route) ?>">Flat List</a>
+                                </li>
+                            </ul>
                         </li>
                     <?php endif; ?>
 
-                    <!-- 9. Flats Manage Hub (Flat List, Add Flat, Flat Stock — Role Gated) -->
-                    <?php
-                    $sbCanFlatsBlock = !$sbIsPureSalesLeadership && (hasPermission("sales & business") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 2, 3, 5, 6, 7, 9, 15, 30, 33, 34, 35, 36, 39]));
-                    if ($sbCanFlatsBlock || $sbSalesHasIncBlock):
-                        $sbFlatsLanding = $sbCanFlatsBlock ? 'flat-lists' : 'inventory-lists';
-                        $sbFlatsLabel   = $sbCanFlatsBlock ? 'Flats Manage' : 'Project Wise Flat Stock';
-                        $isFlatsStockActive = isActive([
-                            'inventory-lists', 'flat-lists', 'create-flat', 'edit-flat', 'flat-details',
-                            'bulk-flats-import-csv', 'bulk-suite-import-csv', 'bulk-shops-import-csv'
-                        ], $current_route) !== '';
-                    ?>
-                        <li class="slide <?= $isFlatsStockActive ? 'active' : '' ?>">
-                            <a href="<?= $base_url ?>/<?= $sbFlatsLanding ?>"
-                                class="sidebar__menu-item <?= $isFlatsStockActive ? 'active' : '' ?>">
-                                <div class="side-menu__icon"><i class="fa-solid fa-house"></i></div>
-                                <span class="sidebar__menu-label"><?= $sbFlatsLabel ?></span>
+                    <?php if ((hasPermission("sales & business") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 2, 3, 5, 6, 8, 9, 15, 20, 30, 32, 33, 34, 35, 36, 38]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 2, 3, 5, 6, 8, 9, 15, 20, 30, 32, 33, 34, 35, 36, 38]) || $isManagement)): ?>
+
+
+                        <!-- Teams Manage for Sales -->
+                        <?php if (!$isSbSalesManager && (hasPermission("Sales Team") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 9, 38]) || (int)($_SESSION['user']['secondary_role_id'] ?? 0) === 9)): ?>
+                            <li class="slide ">
+                                <a href="<?= $base_url ?>/teams"
+                                    class="sidebar__menu-item <?= isActive('teams', $current_route) ?>">
+                                    <div class="side-menu__icon"><i class="fa-solid fa-users-gear"></i></div>
+                                    <span class="sidebar__menu-label">Sales Teams Add</span>
+                                </a>
+                            </li>
+                        <?php endif; ?>
+                        <!-- Inventroy -->
+                        <li class="slide ">
+                            <a href="<?= $base_url ?>/inventory-lists"
+                                class="sidebar__menu-item <?= isActive('inventory-lists', $current_route) ?>">
+                                <div class="side-menu__icon"><i class="bi bi-stack"></i> </div>
+                                <span class="sidebar__menu-label">Project Wise Flat Stock</span>
                             </a>
                         </li>
+
+                        <?php if (false): // Contact Lists hidden for all roles ?>
+
+                            <li class="slide ">
+                                <a href="<?= $base_url ?>/contact-lists"
+                                    class="sidebar__menu-item <?= isActive('contact-lists', $current_route) ?>">
+                                    <div class="side-menu__icon"><i class="fa-solid fa-user-group"></i></div>
+                                    <span class="sidebar__menu-label">Contact Lists</span>
+                                </a>
+                            </li>
+                        <?php endif; ?>
                     <?php endif; ?>
+
                 <?php endif; ?>
                 <!--End Sales Manager CATEGORY -->
+                <?php if (hasPermission("whatsapp panel") && !$isManagement && ($_SESSION['user']['role_id'] ?? 0) != 9): ?>
+                    <!--Sales CATEGORY -->
 
-                <!-- WhatsApp System Hub (Dashboard, Contacts, Campaigns, Reports inside in-page tabs) -->
-                <?php if (hasPermission("whatsapp panel") && !$isManagement && ($_SESSION['user']['role_id'] ?? 0) != 9):
-                    $isWhatsappActive = isActive(['whatsapp-dashboard', 'contacts-whatsapp', 'campaign-contacts', 'report-campaign'], $current_route) !== '';
-                ?>
-                    <li class="sidebar__menu-category">
-                        <span class="category-name">WhatsApp</span>
-                    </li>
-                    <li class="slide <?= $isWhatsappActive ? 'active' : '' ?>">
+                    <div class="card-title ms-4 fs-6 fw-semibold mb-2">Whatsapp System</div>
+                    <!-- sales Dashboard -->
+                    <li class="slide ">
                         <a href="<?= $base_url ?>/whatsapp-dashboard"
-                            class="sidebar__menu-item <?= $isWhatsappActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-brands fa-whatsapp"></i></div>
-                            <span class="sidebar__menu-label">WhatsApp System</span>
+                            class="sidebar__menu-item <?= isActive('whatsapp-dashboard', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-chart-line"></i></div>
+                            <span class="sidebar__menu-label">Dashboard</span>
                         </a>
                     </li>
+                    <li class="slide">
+                        <a href="<?= $base_url ?>/contacts-whatsapp"
+                            class="sidebar__menu-item  <?= isActive('contacts-whatsapp', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="bi bi-people-fill"></i></div>
+                            <span class="sidebar__menu-label">Contact</span>
+                        </a>
+                    </li>
+                    <!-- Location -->
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/campaign-contacts"
+                            class="sidebar__menu-item <?= isActive('campaign-contacts', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="bi bi-megaphone-fill"></i></div>
+                            <span class="sidebar__menu-label">Campaign</span>
+                        </a>
+                    </li>
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/report-campaign"
+                            class="sidebar__menu-item <?= isActive('report-campaign', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="bi bi-file-earmark-text-fill"></i></div>
+                            <span class="sidebar__menu-label">Reports</span>
+                        </a>
+                    </li>
+                    <!-- Community -->
+                    <li class="slide d-none">
+                        <a href="<?= $base_url ?>/community-lists"
+                            class="sidebar__menu-item  <?= isActive('community-lists', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-people-group"></i></div>
+                            <span class="sidebar__menu-label">Device</span>
+                        </a>
+                    </li>
+
+
+                    <!-- Executive Team  -->
+                    <!--target set-sales-target show here for sales executiive team  -->
+                    <li class="slide d-none">
+                        <a href="<?= $base_url ?>/sales-executive-teams"
+                            class="sidebar__menu-item <?= isActive('sales-executive-teams', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-user-group"></i></div>
+                            <span class="sidebar__menu-label"> Team</span>
+                        </a>
+                    </li>
+
+
+                    <li class="slide d-none">
+                        <a href="<?= $base_url ?>/contact-lists"
+                            class="sidebar__menu-item <?= isActive('contact-lists', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-user-group"></i></div>
+                            <span class="sidebar__menu-label">Safety Controll</span>
+                        </a>
+                    </li>
+                    <li class="slide d-none">
+                        <a href="<?= $base_url ?>/contact-lists"
+                            class="sidebar__menu-item <?= isActive('contact-lists', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-user-group"></i></div>
+                            <span class="sidebar__menu-label">Notification</span>
+                        </a>
+                    </li>
+
                 <?php endif; ?>
 
-                <!-- For Sales head (legacy hidden item kept for compatibility) -->
+                <!-- For Sales head -->
                 <?php if (hasPermission("Add User")): ?>
                     <ul class="d-none sidebar-menu child1" style="display:block;">
                         <li class="slide <?= isActive('create-user', $current_route) ?>">
@@ -1144,261 +1371,759 @@
                 <?php endif; ?>
                 <!--END For Sales Head -->
 
-                <!-- Sales Executive Workspace (Individual Standalone Dashboard + My Leads & Follow-Ups Hub) -->
-                <?php if ((hasPermission("add Lead") || (int)($_SESSION['user']['role_id'] ?? 0) === 8) && !in_array((int)($_SESSION['user']['role_id'] ?? 0), [5, 9], true) && empty($isSbSalesManager)):
-                    $sbExecHasTeamOverview = !empty($_SESSION['user']['is_team_leader']) || !empty($_SESSION['user']['is_sales_co_leader']);
-                    $sbExecIsTL = !empty($_SESSION['user']['is_team_leader']) && $_SESSION['user']['is_team_leader'] == 1;
-                    $sbExecUrgentCount = (int)$todayAssignedCount + (int)$todayCount;
-                    $isExecMyLeadsActive = isActive([
-                        'my-all-assigned-leads', 'today-leads', 'create-lead',
-                        'today-follow-up', 'upcoming-follow-up', 'my-onboarding-projects',
-                        'team-refunds'
-                    ], $current_route) !== '';
-                    $isExecIncActive = isActive(['my-incentives', 'my-team-incentives'], $current_route) !== '';
+                <?php
+                // Ensure $db is initialized
+                // $db = db(); // call your db() function that returns mysqli connection
+                
+                // user id
+                $userId = $_SESSION['user']['id'] ?? 0;
+
+                // call the global helper function
+                 $todayCount = getFollowUpCount($userId, 'today');
+                $todayAssignedCount = getTodayAssignedCount($userId);
+
+                $upcomingCount = getFollowUpCount($userId, 'upcoming');
                 ?>
-                    <li class="sidebar__menu-category">
-                        <span class="category-name">Sales Workspace</span>
-                    </li>
-                    <?php if (!$isManagement): ?>
-                        <li class="slide <?= isActive('my-dashboard', $current_route) ?>">
+                <!-- for sales executive  -->
+                <?php if ((hasPermission("add Lead") || (int)($_SESSION['user']['role_id'] ?? 0) === 8) && !in_array((int)($_SESSION['user']['role_id'] ?? 0), [5, 9], true) && empty($isSbSalesManager)): ?>
+                    <ul class="sidebar-menu child2" style="display:block;">
+                        <?php if (!$isManagement): ?>
+                        <li class="slide">
                             <a href="<?= $base_url ?>/my-dashboard"
-                                class="sidebar__menu-item <?= isActive('my-dashboard', $current_route) ?>">
-                                <div class="side-menu__icon"><i class="fa-solid fa-gauge-high"></i></div>
-                                <span class="sidebar__menu-label">My Dashboard</span>
+                                class="sidebar__menu-item <?= isActive('my-dashboard', $current_route) ?>">My Dashboard</a>
+                        </li>
+                        <?php if (!empty($_SESSION['user']['is_team_leader']) || !empty($_SESSION['user']['is_sales_co_leader'])): ?>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/team-dashboard"
+                                class="sidebar__menu-item <?= isActive('team-dashboard', $current_route) ?>">
+                                <i class="fa-solid fa-people-roof me-1 text-primary"></i> Team Overview
                             </a>
                         </li>
-                        <?php if ($sbExecHasTeamOverview): ?>
-                            <li class="slide <?= isActive(['team-dashboard', 'team-overview-dashboard'], $current_route) ?>">
-                                <a href="<?= $base_url ?>/team-dashboard"
-                                    class="sidebar__menu-item <?= isActive(['team-dashboard', 'team-overview-dashboard'], $current_route) ?>">
-                                    <div class="side-menu__icon"><i class="fa-solid fa-people-roof"></i></div>
-                                    <span class="sidebar__menu-label">Team Overview</span>
+                        <?php endif; ?>
+                        <?php endif; ?>
+                        <?php if (isSalesCoLeader()): ?>
+                            <!-- Co-Leader: Lead List Access (team_id wise) -->
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/lead-lists"
+                                    class="sidebar__menu-item <?= isActive('lead-lists', $current_route) ?>">
+                                    <i class="fa-solid fa-list-check me-1"></i> Lead List
                                 </a>
                             </li>
                         <?php endif; ?>
-                    <?php endif; ?>
-                    <?php if (isSalesCoLeader()): ?>
-                        <li class="slide <?= isActive(['lead-lists', 'view-lead', 'edit-lead', 'follow-up-leads', 'booking-leads', 'payments-booking'], $current_route) ?>">
-                            <a href="<?= $base_url ?>/lead-lists"
-                                class="sidebar__menu-item <?= isActive(['lead-lists', 'view-lead', 'edit-lead', 'follow-up-leads', 'booking-leads', 'payments-booking'], $current_route) ?>">
-                                <div class="side-menu__icon"><i class="fa-solid fa-list-check"></i></div>
-                                <span class="sidebar__menu-label">Lead List</span>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/my-all-assigned-leads"
+                                class="sidebar__menu-item <?= isActive('my-all-assigned-leads', $current_route) ?>">My All
+                                Assigned Leads </a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/today-leads"
+                                class="sidebar__menu-item <?= isActive('today-leads', $current_route) ?>">
+                                <span>Today Leads Assigned</span>
+                                <?php if ($todayAssignedCount > 0): ?>
+                                    <span class="badge bg-primary ms-auto me-2"><?= $todayAssignedCount ?></span>
+                                <?php endif; ?>
                             </a>
                         </li>
-                    <?php endif; ?>
-                    <li class="slide <?= $isExecMyLeadsActive ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/my-all-assigned-leads"
-                            class="sidebar__menu-item <?= $isExecMyLeadsActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-user-tag"></i></div>
-                            <span class="sidebar__menu-label">My Leads & Follow-Ups</span>
-                            <?php if ($sbExecUrgentCount > 0): ?>
-                                <span class="badge bg-primary rounded-pill ms-auto me-1" title="Today Assigned + Follow-Up"><?= $sbExecUrgentCount ?></span>
-                            <?php endif; ?>
-                            <?php if ((int)$upcomingCount > 0): ?>
-                                <span class="badge bg-warning text-dark rounded-pill <?= $sbExecUrgentCount > 0 ? '' : 'ms-auto' ?> me-2" title="Upcoming Follow-Up"><?= (int)$upcomingCount ?></span>
-                            <?php endif; ?>
-                        </a>
-                    </li>
-                    <li class="slide <?= $isExecIncActive ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/my-incentives"
-                            class="sidebar__menu-item <?= $isExecIncActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-hand-holding-dollar"></i></div>
-                            <span class="sidebar__menu-label"><?= $sbExecIsTL ? 'Incentives & Teams' : 'My Incentive' ?></span>
-                        </a>
-                    </li>
-                <?php endif; ?>
-                <!-- End Sales Executive Workspace -->
 
-                <!-- Digital Marketing Hub for Management -->
-                <?php
+                        <li class="slide d-none">
+                            <a href="<?= $base_url ?>/task-dashboard"
+                                class="sidebar__menu-item">
+                                <span class="sidebar__menu-label">Task Dashboard</span>
+                                <?php if ($pendingTasksCount > 0): ?>
+                                    <span class="badge bg-danger ms-auto me-2 rounded-pill"
+                                        style="font-size: 10px; padding: 2px 6px; line-height: 1;"><?= $pendingTasksCount ?></span>
+                                <?php endif; ?>
+                            </a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/create-lead"
+                                class="sidebar__menu-item <?= isActive('create-lead', $current_route) ?>">Add Lead</a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/today-follow-up"
+                                class="sidebar__menu-item <?= isActive('today-follow-up', $current_route) ?>">
+                                <span>Today Follow Up</span>
+                                <?php if ($todayCount > 0): ?>
+                                    <span class="badge bg-primary ms-auto me-2"><?= $todayCount ?></span>
+                                <?php endif; ?>
+                            </a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/my-all-assigned-leads?filter=missing_followup"
+                                class="sidebar__menu-item <?= ($current_route === 'my-all-assigned-leads' && isset($_GET['filter']) && $_GET['filter'] === 'missing_followup') ? 'active' : '' ?>">
+                                Missing Follow-Ups
+                            </a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/upcoming-follow-up"
+                                class="sidebar__menu-item <?= isActive('overdue-next-followup', $current_route) ?>">
+                                <span>Upcoming Follow Up</span>
+                                <?php if ($upcomingCount > 0): ?>
+                                    <span class="ms-auto me-2 badge bg-warning"><?= $upcomingCount ?></span>
+                                <?php endif; ?>
+                            </a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/my-onboarding-projects"
+                                class="sidebar__menu-item <?= isActive('my-onboarding-projects', $current_route) ?>">My
+                                Onboarding Projects </a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/team-refunds"
+                                class="sidebar__menu-item <?= isActive('team-refunds', $current_route) ?>">Refunds</a>
+                        </li>
+
+                        <!-- Incentive Module for Sales Executives & Team Leaders -->
+                        <li class="slide <?= isActive('my-incentives', $current_route) ?>">
+                            <a href="<?= $base_url ?>/my-incentives"
+                                class="sidebar__menu-item <?= isActive('my-incentives', $current_route) ?>">
+                                <i class="fa-solid fa-hand-holding-dollar text-primary me-2"></i>My Incentive
+                            </a>
+                        </li>
+                        <?php if (!empty($_SESSION['user']['is_team_leader']) && $_SESSION['user']['is_team_leader'] == 1): ?>
+                        <li class="slide <?= isActive('my-team-incentives', $current_route) ?>">
+                            <a href="<?= $base_url ?>/my-team-incentives"
+                                class="sidebar__menu-item <?= isActive('my-team-incentives', $current_route) ?>">
+                                <i class="fa-solid fa-users text-info me-2"></i>Team Target
+                            </a>
+                        </li>
+                        <?php endif; ?>
+                    </ul>
+                <?php endif; ?>
+                <!-- for sales executive  -->
+
+                <?php 
                 $isMgmtUserForDM = !$sbIsPureSalesLeadership && (!empty($isManagement) || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 33, 34, 35, 38], true));
-                $isDmHubActive = isActive([
-                    'digital-marketing-dashboard', 'digital-marketing-executive-dashboard',
-                    'all-platform-leads', 'campaign-leads', 'team-lead-report',
-                    'digital-marketing-upload-report', 'lead-automation-upload',
-                    'lead-automation/team-project-setup', 'lead-investment-report',
-                    'land-investment-report', 'brochure-leads', 'forms', 'form-responses'
-                ], $current_route) !== '';
-                if ($isMgmtUserForDM && !hasPermission("Digital Marketing Panel") && ($_SESSION['user']['role_id'] ?? 0) != 10 && ($_SESSION['user']['secondary_role_id'] ?? 0) != 10):
+                if ($isMgmtUserForDM && !hasPermission("Digital Marketing Panel") && ($_SESSION['user']['role_id'] ?? 0) != 10 && ($_SESSION['user']['secondary_role_id'] ?? 0) != 10): 
                 ?>
-                    <li class="slide <?= $isDmHubActive ? 'active' : '' ?>">
+                    <li class="slide ">
                         <a href="<?= $base_url ?>/all-platform-leads"
-                            class="sidebar__menu-item <?= $isDmHubActive ? 'active' : '' ?>">
+                            class="sidebar__menu-item <?= isActive('all-platform-leads', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-layer-group"></i></div>
+                            <span class="sidebar__menu-label">All Platform Leads</span>
+                        </a>
+                    </li>
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/campaign-leads"
+                            class="sidebar__menu-item <?= isActive(['campaign-leads'], $current_route) ?>">
                             <div class="side-menu__icon"><i class="fa-solid fa-bullhorn"></i></div>
-                            <span class="sidebar__menu-label">Digital Marketing</span>
+                            <span class="sidebar__menu-label">Campaign Leads</span>
+                        </a>
+                    </li>
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/team-lead-report"
+                            class="sidebar__menu-item <?= isActive(['team-lead-report', 'digital-marketing-upload-report'], $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-file-waveform"></i></div>
+                            <span class="sidebar__menu-label">Team Lead Report</span>
+                        </a>
+                    </li>
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/lead-automation-upload"
+                            class="sidebar__menu-item <?= isActive('lead-automation-upload', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-wand-magic-sparkles text-primary"></i></div>
+                            <span class="sidebar__menu-label">Lead Automation Upload</span>
+                        </a>
+                    </li>
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/lead-investment-report"
+                            class="sidebar__menu-item <?= isActive('lead-investment-report', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-chart-pie text-success"></i></div>
+                            <span class="sidebar__menu-label">Leads Investment Report</span>
                         </a>
                     </li>
                 <?php endif; ?>
 
                 <?php if (!$sbIsPureSalesLeadership): ?>
-                <!-- Start Marketing Head Hub -->
+                <!--Start Marketing Head Dashboard  -->
                 <?php if (hasPermission("Digital Marketing Panel") || (isset($_SESSION['user']) && (($_SESSION['user']['role_id'] ?? 0) == 10 || ($_SESSION['user']['secondary_role_id'] ?? 0) == 10))): ?>
+                    <!--CED CATEGORY -->
                     <li class="sidebar__menu-category">
-                        <span class="category-name">Digital Marketing</span>
+
+                        <span class="category-name">My Dashboard</span>
                     </li>
-                    <li class="slide <?= $isDmHubActive ? 'active' : '' ?>">
+                    <li class="slide ">
                         <a href="<?= $base_url ?>/digital-marketing-dashboard"
-                            class="sidebar__menu-item <?= $isDmHubActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-bullhorn"></i></div>
-                            <span class="sidebar__menu-label">Digital Marketing</span>
+                            class="sidebar__menu-item <?= isActive('digital-marketing-dashboard', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-chart-line"></i></div>
+                            <span class="sidebar__menu-label">Marketing Head Dashboard</span>
                         </a>
                     </li>
-                <?php endif; ?>
-                <!-- End Marketing Head Hub -->
 
-                <!-- Start Marketing Executive Hub -->
-                <?php if (hasPermission("Upload CSV") || (isset($_SESSION['user']) && (($_SESSION['user']['role_id'] ?? 0) == 11 || ($_SESSION['user']['secondary_role_id'] ?? 0) == 11))):
-                    $isDmExecLeadManageActive = isActive(['lead-lists', 'create-lead', 'edit-lead', 'view-lead', 'onboarding-clients', 'edit-onboard-client'], $current_route) !== '';
-                ?>
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/all-platform-leads"
+                            class="sidebar__menu-item <?= isActive('all-platform-leads', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-layer-group"></i></div>
+                            <span class="sidebar__menu-label">All Platform Leads</span>
+                        </a>
+                    </li>
+
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/team-lead-report"
+                            class="sidebar__menu-item <?= isActive(['team-lead-report', 'digital-marketing-upload-report'], $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-file-waveform"></i></div>
+                            <span class="sidebar__menu-label">Team Lead Report</span>
+                        </a>
+                    </li>
+
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/campaign-leads"
+                            class="sidebar__menu-item <?= isActive(['campaign-leads', 'digital-marketing-executive-dashboard'], $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-bullhorn"></i></div>
+                            <span class="sidebar__menu-label">Campaign Leads</span>
+                        </a>
+                    </li>
+
+                    <?php if (($_SESSION['user']['role_id'] ?? 0) != 11 && ($_SESSION['user']['secondary_role_id'] ?? 0) != 11): ?>
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/lead-automation-upload"
+                            class="sidebar__menu-item <?= isActive('lead-automation-upload', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-wand-magic-sparkles text-primary"></i></div>
+                            <span class="sidebar__menu-label">Lead Automation Upload</span>
+                        </a>
+                    </li>
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/lead-investment-report"
+                            class="sidebar__menu-item <?= isActive('lead-investment-report', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-chart-pie text-success"></i></div>
+                            <span class="sidebar__menu-label">Leads Investment Report</span>
+                        </a>
+                    </li>
+                    <?php endif; ?>
+                <?php endif; ?>
+                <!--End Marketing Head Dashboard  -->
+                <!--Start Marketing Executive Dashboard  -->
+                <?php if (hasPermission("Upload CSV") || (isset($_SESSION['user']) && (($_SESSION['user']['role_id'] ?? 0) == 11 || ($_SESSION['user']['secondary_role_id'] ?? 0) == 11))): ?>
+                    <!--CED CATEGORY -->
                     <li class="sidebar__menu-category">
-                        <span class="category-name">Digital Marketing</span>
+                        <span class="category-name">My Dashboard</span>
                     </li>
-                    <li class="slide <?= $isDmHubActive ? 'active' : '' ?>">
+                    <li class="slide ">
                         <a href="<?= $base_url ?>/digital-marketing-executive-dashboard"
-                            class="sidebar__menu-item <?= $isDmHubActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-bullhorn"></i></div>
-                            <span class="sidebar__menu-label">Digital Marketing</span>
+                            class="sidebar__menu-item <?= isActive('digital-marketing-executive-dashboard', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-chart-line"></i></div>
+                            <span class="sidebar__menu-label">Marketing Executive Dashboard</span>
                         </a>
                     </li>
-                    <li class="slide <?= $isDmExecLeadManageActive ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/lead-lists"
-                            class="sidebar__menu-item <?= $isDmExecLeadManageActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fas fa-clipboard-list"></i></div>
-                            <span class="sidebar__menu-label">Lead Manage</span>
-                        </a>
-                    </li>
-                <?php endif; ?>
-                <!-- End Marketing Executive Hub -->
 
-                <!-- For Sales Team Head / view lead (e.g. DM Head Role 10) -->
-                <?php if (hasPermission("view lead")):
-                    $isViewLeadReportsActive = isActive(['sales-team-view', 'sales-report'], $current_route) !== '';
-                    $isViewLeadManageActive  = isActive(['lead-lists', 'view-lead', 'edit-lead', 'client-refunds', 'client-refund'], $current_route) !== '';
-                    $isViewLeadFlatsActive   = isActive(['inventory-lists', 'flat-lists', 'edit-flat', 'flat-details'], $current_route) !== '';
-                ?>
-                    <li class="slide <?= $isViewLeadReportsActive ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/sales-team-view"
-                            class="sidebar__menu-item <?= $isViewLeadReportsActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-chart-pie"></i></div>
-                            <span class="sidebar__menu-label">Sales Reports</span>
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/all-platform-leads"
+                            class="sidebar__menu-item <?= isActive('all-platform-leads', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-layer-group"></i></div>
+                            <span class="sidebar__menu-label">All Platform Leads</span>
                         </a>
                     </li>
-                    <li class="slide <?= $isViewLeadManageActive ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/lead-lists"
-                            class="sidebar__menu-item <?= $isViewLeadManageActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fas fa-clipboard-list"></i></div>
-                            <span class="sidebar__menu-label">Lead Manage</span>
-                            <?php if (($_SESSION['user']['role_id'] ?? 0) != 9 && $unpaidRefundsCount > 0): ?>
-                                <span class="badge bg-danger rounded-pill ms-auto me-2"><?= $unpaidRefundsCount ?></span>
+
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/campaign-leads"
+                            class="sidebar__menu-item <?= isActive(['campaign-leads'], $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-bullhorn"></i></div>
+                            <span class="sidebar__menu-label">Campaign Leads</span>
+                        </a>
+                    </li>
+
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/team-lead-report"
+                            class="sidebar__menu-item <?= isActive(['team-lead-report', 'digital-marketing-upload-report'], $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-file-waveform"></i></div>
+                            <span class="sidebar__menu-label">Team Lead Report</span>
+                        </a>
+                    </li>
+
+                    <li class="slide">
+                        <a href="<?= $base_url ?>/create-lead"
+                            class="sidebar__menu-item <?= isActive('create-lead', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-user"></i></div>
+                            <span class="sidebar__menu-label">Create Lead</span>
+                        </a>
+                    </li>
+                    <ul class="sidebar-menu child2" style="display:block;">
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/lead-lists"
+                                class="sidebar__menu-item <?= isActive('lead-lists', $current_route) ?>">Lead List</a>
+                        </li>
+                        <li class="slide ">
+                            <a href="<?= $base_url ?>/onboarding-clients"
+                                class="sidebar__menu-item <?= isActive('onboarding-clients', $current_route) ?>">Team
+                                Onboarding Clients</a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/brochure-leads"
+                                class="sidebar__menu-item <?= isActive('brochure-leads', $current_route) ?>">Web Leads</a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/forms"
+                                class="sidebar__menu-item <?= isActive(['forms', 'form-responses'], $current_route) ?>">TPHL
+                                Form Leads</a>
+                        </li>
+                    </ul>
+                <?php endif; ?>
+
+
+                <!--End Marketing Executive Dashboard  -->
+                <!-- For Sales Team Head  sales-head -->
+                <?php if (hasPermission("view lead")): ?>
+                    <!-- Sales Team Dashboard  -->
+
+                    <!-- sales Dashboard -->
+                    <li class="slide d-none">
+                        <a href="<?= $base_url ?>/task-dashboard"
+                            class="sidebar__menu-item">
+                            <div class="side-menu__icon"><i class="fa-solid fa-list-check"></i></div>
+                            <span class="sidebar__menu-label">Task Dashboard</span>
+                            <?php if ($pendingTasksCount > 0): ?>
+                                <span class="badge bg-danger ms-auto me-2 rounded-pill"
+                                    style="font-size: 10px; padding: 2px 6px; line-height: 1;"><?= $pendingTasksCount ?></span>
                             <?php endif; ?>
                         </a>
                     </li>
+
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/sales-team-view"
+                            class="sidebar__menu-item <?= isActive('sales-team-view', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-user-group"></i></div>
+                            <span class="sidebar__menu-label">Sales Team View</span>
+                        </a>
+
+                    </li>
+
+
                     <?php if (($_SESSION['user']['role_id'] ?? 0) != 9): ?>
-                        <li class="slide <?= isActive(['project-lists', 'project-details'], $current_route) ?>">
+                        <li class="slide child2">
                             <a href="<?= $base_url ?>/project-lists"
-                                class="sidebar__menu-item <?= isActive(['project-lists', 'project-details'], $current_route) ?>">
-                                <div class="side-menu__icon"><i class="fa-solid fa-building"></i></div>
+                                class="sidebar__menu-item <?= isActive('project-lists', $current_route) ?>">
+                                <div class="side-menu__icon"><i class="fa-solid fa-chart-line"></i></div>
                                 <span class="sidebar__menu-label">Project List</span>
+                            </a>
+
+                        </li>
+                    <?php endif; ?>
+                    <li class="slide child2">
+                        <a href="<?= $base_url ?>/flat-lists"
+                            class="sidebar__menu-item <?= isActive('flat-lists', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-chart-line"></i></div>
+                            <span class="sidebar__menu-label">Flat List</span>
+                        </a>
+
+                    </li>
+                    <li class="slide child2">
+                        <a href="<?= $base_url ?>/sales-report"
+                            class="sidebar__menu-item <?= isActive('sales-report', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-chart-line"></i></div>
+                            <span class="sidebar__menu-label">Sales Report</span>
+                        </a>
+
+                    </li>
+                    <?php if (($_SESSION['user']['role_id'] ?? 0) != 9): ?>
+                        <li class="slide child2">
+                            <a href="<?= $base_url ?>/client-refunds"
+                                class="sidebar__menu-item <?= isActive('client-refunds', $current_route) ?>">
+                                <div class="side-menu__icon"><i class="fa-solid fa-arrow-rotate-left"></i></div>
+                                <span class="sidebar__menu-label">Client Refunds</span>
+                                <?php if ($unpaidRefundsCount > 0): ?>
+                                    <span class="badge bg-danger rounded-pill ms-auto me-2"><?= $unpaidRefundsCount ?></span>
+                                <?php endif; ?>
                             </a>
                         </li>
                     <?php endif; ?>
-                    <li class="slide <?= $isViewLeadFlatsActive ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/flat-lists"
-                            class="sidebar__menu-item <?= $isViewLeadFlatsActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-house"></i></div>
-                            <span class="sidebar__menu-label">Flats Manage</span>
+
+                        <!-- Lead & Booking -->
+                        <li
+                            class="slide has-sub <?= isActive(['create-lead', 'lead-lists', 'onboarding-clients'], $current_route) ? 'active' : '' ?>">
+                            <a href="javascript:void(0);"
+                                class="sidebar__menu-item <?= isActive(['create-lead', 'lead-lists', 'onboarding-clients'], $current_route) ? 'menu-open active' : '' ?>">
+                                <div class="side-menu__icon"><i class="fas fa-clipboard-list"></i></div>
+                                <span class="sidebar__menu-label">Lead & Booking</span>
+                                <i class="fa-regular fa-angle-down side-menu__angle"></i>
+                            </a>
+                            <ul class="sidebar-menu child2" style="display:block;">
+                                <li class="slide">
+                                    <a href="<?= $base_url ?>/lead-lists"
+                                        class="sidebar__menu-item <?= isActive('lead-lists', $current_route) ?>">Lead List</a>
+                                </li>
+                                <li class="slide d-none">
+                                    <a href="<?= $base_url ?>/onboarding-clients"
+                                        class="sidebar__menu-item <?= isActive('onboarding-clients', $current_route) ?>">Team
+                                        Onboarding Clients</a>
+                                </li>
+                            </ul>
+                        </li>
+                    <!-- Inventroy -->
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/inventory-lists"
+                            class="sidebar__menu-item <?= isActive('inventory-lists', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="bi bi-stack"></i> </div>
+                            <span class="sidebar__menu-label">Project Wise Inventory</span>
                         </a>
                     </li>
+
                 <?php endif; ?>
                 <!--End For Sales Team Head  -->
 
-                <!--HRM CATEGORY (Clean Single-Click Hubs + In-Page Glass Tabs) -->
+                <!--HRM CATEGORY -->
                 <?php if (hasPermission("Hr Manage") && ($_SESSION['user']['role_id'] ?? 0) != 9): ?>
                     <li class="sidebar__menu-category">
                         <span class="category-name">HR & Payroll </span>
                     </li>
 
                     <!-- 1. HR Dashboard -->
-                    <li class="slide <?= isActive('hrm-dashboard', $current_route) ?>">
+                    <li class="slide ">
                         <a href="<?= $base_url ?>/hrm-dashboard"
                             class="sidebar__menu-item <?= isActive('hrm-dashboard', $current_route) ?>">
                             <div class="side-menu__icon"><i class="fa-solid fa-chart-line"></i></div>
                             <span class="sidebar__menu-label">HR Dashboard</span>
                         </a>
                     </li>
-
-                    <!-- 2. Employees & Setup Hub (Employees, Add, Departments, Designations, Holidays, Letters) -->
-                    <?php
-                    $isHrmEmpHubActive = (
-                        isActive(['employee-lists', 'create-employee', 'edit-employee', 'employee-profile', 'departments', 'designations', 'generate-letter', 'letter-templates', 'create-letter-template', 'edit-letter-template', 'view-letter', 'edit-letter'], $current_route) !== ''
-                        || (isActive('holiday-lists', $current_route) !== '' && (($_GET['tab'] ?? '') !== 'tipsoi'))
-                    );
-                    ?>
-                    <li class="slide <?= $isHrmEmpHubActive ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/employee-lists"
-                            class="sidebar__menu-item <?= $isHrmEmpHubActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-users"></i></div>
-                            <span class="sidebar__menu-label">Employees & Setup</span>
+                    <li class="slide d-none">
+                        <a href="<?= $base_url ?>/task-dashboard"
+                            class="sidebar__menu-item">
+                            <div class="side-menu__icon"><i class="fa-solid fa-list-check"></i></div>
+                            <span class="sidebar__menu-label">Task Dashboard</span>
+                            <?php if ($pendingTasksCount > 0): ?>
+                                <span class="badge bg-danger ms-auto me-2 rounded-pill"
+                                    style="font-size: 10px; padding: 2px 6px; line-height: 1;"><?= $pendingTasksCount ?></span>
+                            <?php endif; ?>
                         </a>
                     </li>
 
-                    <!-- 3. ATS (Recruitment) Hub (Dashboard, Jobs, Tracker, Settings, Logs, Trash) -->
-                    <?php
-                    $isHrmAtsHubActive = isActive(['ats-dashboard', 'ats-jobs', 'ats-tracker', 'ats-dropdown-settings', 'ats-activity-logs', 'ats-trash'], $current_route) !== '';
-                    ?>
-                    <li class="slide <?= $isHrmAtsHubActive ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/ats-dashboard"
-                            class="sidebar__menu-item <?= $isHrmAtsHubActive ? 'active' : '' ?>">
+                    <!-- 2. Employee Manage -->
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/employee-lists"
+                            class="sidebar__menu-item <?= isActive('employee-lists', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-users"></i></div>
+                            <span class="sidebar__menu-label">Employee Manage</span>
+                        </a>
+                    </li>
+
+                    <!-- ATS Recruitment Module -->
+                    <li class="slide has-sub <?= isActive(['ats-tracker', 'ats-jobs', 'ats-dashboard', 'ats-dropdown-settings', 'ats-trash', 'ats-activity-logs'], $current_route) ? 'open' : '' ?>">
+                        <a href="javascript:void(0);" class="sidebar__menu-item <?= isActive(['ats-tracker', 'ats-jobs', 'ats-dashboard', 'ats-dropdown-settings', 'ats-trash', 'ats-activity-logs'], $current_route) ? 'menu-open active' : '' ?>">
                             <div class="side-menu__icon"><i class="fa-solid fa-address-book"></i></div>
                             <span class="sidebar__menu-label">ATS (Recruitment)</span>
+                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
                         </a>
+                        <ul class="sidebar-menu child2" style="<?= isActive(['ats-tracker', 'ats-jobs', 'ats-dashboard', 'ats-dropdown-settings', 'ats-trash', 'ats-activity-logs'], $current_route) ? 'display:block;' : 'display:none;' ?>">
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/ats-jobs"
+                                    class="sidebar__menu-item <?= isActive('ats-jobs', $current_route) ?>">
+                                    Job Postings
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/ats-tracker"
+                                    class="sidebar__menu-item <?= isActive('ats-tracker', $current_route) ?>">
+                                    Candidate Tracker
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/ats-dashboard"
+                                    class="sidebar__menu-item <?= isActive('ats-dashboard', $current_route) ?>">
+                                    Recruitment Dashboard
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/ats-dropdown-settings"
+                                    class="sidebar__menu-item <?= isActive('ats-dropdown-settings', $current_route) ?>">
+                                    Dropdown Settings
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/ats-trash"
+                                    class="sidebar__menu-item <?= isActive('ats-trash', $current_route) ?>">
+                                    Trash
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/ats-activity-logs"
+                                    class="sidebar__menu-item <?= isActive('ats-activity-logs', $current_route) ?>">
+                                    Activity Log
+                                </a>
+                            </li>
+                        </ul>
                     </li>
 
-                    <!-- 4A. Tipsoi Attendance Hub (Attendance, Employees, Create, Tipsoi Holidays, Day Off) -->
-                    <?php
-                    $isHrmAttHubActive = (
-                        isActive(['hrm-attendance-dashboard', 'hrm-external-employees', 'hrm-create-tipsoi-employee', 'hrm-day-off-lists', 'day-off'], $current_route) !== ''
-                        || (isActive('holiday-lists', $current_route) !== '' && (($_GET['tab'] ?? '') === 'tipsoi'))
-                    );
-                    ?>
-                    <li class="slide <?= $isHrmAttHubActive ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/hrm-attendance-dashboard"
-                            class="sidebar__menu-item <?= $isHrmAttHubActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-fingerprint"></i></div>
-                            <span class="sidebar__menu-label">Tipsoi Attendance</span>
+                    <!-- Tipsoi Employee Data Group -->
+                    <li class="slide has-sub open <?= isActive(['hrm-external-employees', 'hrm-create-tipsoi-employee', 'hrm-attendance-dashboard', 'hrm-leave-history', 'hrm-leave-balances', 'hrm-monthly-lwp', 'hrm-tipsoi-requests', 'tipsoi-email-logs'], $current_route) ? 'active' : '' ?>">
+                        <a href="javascript:void(0);" class="sidebar__menu-item <?= isActive(['hrm-external-employees', 'hrm-create-tipsoi-employee', 'hrm-attendance-dashboard', 'hrm-leave-history', 'hrm-leave-balances', 'hrm-monthly-lwp', 'hrm-tipsoi-requests', 'tipsoi-email-logs'], $current_route) ? 'menu-open active' : '' ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-users-line"></i></div>
+                            <span class="sidebar__menu-label">Tipsoi Employee Data</span>
+                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
                         </a>
+                        <ul class="sidebar-menu child2" style="display:block;">
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/hrm-external-employees"
+                                    class="sidebar__menu-item <?= isActive('hrm-external-employees', $current_route) ?>">
+                                    Tipsoi Employees
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/hrm-create-tipsoi-employee"
+                                    class="sidebar__menu-item <?= isActive('hrm-create-tipsoi-employee', $current_route) ?>">
+                                    Create Employee
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/hrm-attendance-dashboard"
+                                    class="sidebar__menu-item <?= isActive('hrm-attendance-dashboard', $current_route) ?>">
+                                    Tipsoi Attendance
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/hrm-leave-history"
+                                    class="sidebar__menu-item <?= isActive('hrm-leave-history', $current_route) ?>">
+                                    Tipsoi Leave History
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/hrm-leave-balances"
+                                    class="sidebar__menu-item <?= isActive('hrm-leave-balances', $current_route) ?>">
+                                    Tipsoi Leave Balances
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/hrm-monthly-lwp"
+                                    class="sidebar__menu-item <?= isActive('hrm-monthly-lwp', $current_route) ?>">
+                                    Monthly LWP
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/hrm-tipsoi-requests"
+                                    class="sidebar__menu-item <?= isActive('hrm-tipsoi-requests', $current_route) ?>">
+                                    All Pending Requests
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/tipsoi-email-logs"
+                                    class="sidebar__menu-item <?= isActive('tipsoi-email-logs', $current_route) ?>">
+                                    Email Log for Pending Req
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/holiday-lists?tab=tipsoi"
+                                    class="sidebar__menu-item <?= (isset($_GET['tab']) && $_GET['tab'] === 'tipsoi' && isActive('holiday-lists', $current_route)) ? 'active' : '' ?>">
+                                    Tipsoi Holidays
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/hrm-day-off-lists"
+                                    class="sidebar__menu-item <?= isActive('hrm-day-off-lists', $current_route) ?>">
+                                    Day Off Lists
+                                </a>
+                            </li>
+                        </ul>
                     </li>
 
-                    <!-- 4B. Leave & Requests Hub (Leave History, Balances, Monthly LWP, Pending Requests, Email Logs) -->
-                    <?php
-                    $isHrmLeaveHubActive = isActive(['hrm-leave-history', 'hrm-leave-balances', 'hrm-monthly-lwp', 'hrm-tipsoi-requests', 'tipsoi-email-logs'], $current_route) !== '';
-                    ?>
-                    <li class="slide <?= $isHrmLeaveHubActive ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/hrm-leave-history"
-                            class="sidebar__menu-item <?= $isHrmLeaveHubActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-calendar-check"></i></div>
-                            <span class="sidebar__menu-label">Leave & Requests</span>
-                        </a>
-                    </li>
-
-                    <!-- 5. Tipsoi Reports Hub (Daily, Monthly, Department Reports) -->
                     <?php if (hasPermission("HRM Management") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 34, 35, 4, 38])): ?>
-                        <?php
-                        $isHrmReportHubActive = isActive(['tipsoi-daily-report', 'tipsoi-monthly-report', 'tipsoi-department-report'], $current_route) !== '';
-                        ?>
-                        <li class="slide <?= $isHrmReportHubActive ? 'active' : '' ?>">
-                            <a href="<?= $base_url ?>/tipsoi-daily-report"
-                                class="sidebar__menu-item <?= $isHrmReportHubActive ? 'active' : '' ?>">
+                        <!-- Tipsoi Reports -->
+                        <li
+                            class="slide has-sub <?= isActive(['tipsoi-monthly-report', 'tipsoi-daily-report', 'tipsoi-department-report'], $current_route) ? 'active open' : '' ?>">
+                            <a href="javascript:void(0);"
+                                class="sidebar__menu-item <?= isActive(['tipsoi-monthly-report', 'tipsoi-daily-report', 'tipsoi-department-report'], $current_route) ? 'active' : '' ?>">
+                                <i class="fa-regular fa-angle-down side-menu__angle"></i>
                                 <div class="side-menu__icon"><i class="fa-solid fa-chart-column"></i></div>
                                 <span class="sidebar__menu-label">Tipsoi Reports</span>
                             </a>
+                            <ul class="sidebar-menu child2"
+                                style="display: <?= isActive(['tipsoi-monthly-report', 'tipsoi-daily-report', 'tipsoi-department-report'], $current_route) ? 'block' : 'none' ?>;">
+                                <li class="slide <?= isActive('tipsoi-monthly-report', $current_route) ?>">
+                                    <a href="<?= $base_url ?>/tipsoi-monthly-report"
+                                        class="sidebar__menu-item <?= isActive('tipsoi-monthly-report', $current_route) ?>">
+                                        Monthly Report
+                                    </a>
+                                </li>
+                                <li class="slide <?= isActive('tipsoi-daily-report', $current_route) ?>">
+                                    <a href="<?= $base_url ?>/tipsoi-daily-report"
+                                        class="sidebar__menu-item <?= isActive('tipsoi-daily-report', $current_route) ?>">
+                                        Daily Report
+                                    </a>
+                                </li>
+                                <li class="slide <?= isActive('tipsoi-department-report', $current_route) ?>">
+                                    <a href="<?= $base_url ?>/tipsoi-department-report"
+                                        class="sidebar__menu-item <?= isActive('tipsoi-department-report', $current_route) ?>">
+                                        Department Report
+                                    </a>
+                                </li>
+                            </ul>
                         </li>
+                        <?php if (false): // Temporarily hidden Attendance Management (Test) ?>
+                        <!-- Attendance Management (Test) -->
+                        <li class="slide has-sub <?= isActive(['attendance-test', 'shift-lists', 'day-off', 'leave-management-test'], $current_route) ? 'active open' : '' ?>">
+                            <a href="javascript:void(0);"
+                                class="sidebar__menu-item <?= isActive(['attendance-test', 'shift-lists', 'day-off', 'leave-management-test'], $current_route) ? 'active' : '' ?>">
+                                <i class="fa-regular fa-angle-down side-menu__angle"></i>
+                                <div class="side-menu__icon"><i class="fa-solid fa-clock-rotate-left"></i></div>
+                                <span class="sidebar__menu-label">Attendance Management (Test)</span>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle ms-auto fs-10 px-2 py-0 rounded-pill">Test</span>
+                            </a>
+                            <ul class="sidebar-menu child2"
+                                style="display: <?= isActive(['attendance-test', 'shift-lists', 'day-off', 'leave-management-test'], $current_route) ? 'block' : 'none' ?>;">
+                                <li class="slide <?= isActive('attendance-test', $current_route) ?>">
+                                    <a href="<?= $base_url ?>/attendance-test"
+                                        class="sidebar__menu-item <?= isActive('attendance-test', $current_route) ?>">
+                                        Daily Attendance (Test)
+                                    </a>
+                                </li>
+                                <li class="slide <?= isActive('shift-lists', $current_route) ?>">
+                                    <a href="<?= $base_url ?>/shift-lists"
+                                        class="sidebar__menu-item <?= isActive('shift-lists', $current_route) ?>">
+                                        Shift Manage (Test)
+                                    </a>
+                                </li>
+                                <li class="slide <?= isActive('day-off', $current_route) ?>">
+                                    <a href="<?= $base_url ?>/day-off"
+                                        class="sidebar__menu-item <?= isActive('day-off', $current_route) ?>">
+                                        Day Off Manage (Test)
+                                    </a>
+                                </li>
+                                <li class="slide <?= isActive('leave-management-test', $current_route) ?>">
+                                    <a href="<?= $base_url ?>/leave-management-test"
+                                        class="sidebar__menu-item <?= isActive('leave-management-test', $current_route) ?>">
+                                        Leave Manage (Test)
+                                    </a>
+                                </li>
+                            </ul>
+                        </li>
+                        <?php endif; ?>
+                    <?php endif; ?>
+
+                    <?php if (!$isManagement): ?>
+                        <!-- department -->
+                        <li class="slide ">
+                            <a href="<?= $base_url ?>/departments"
+                                class="sidebar__menu-item <?= isActive('departments', $current_route) ?>">
+                                <div class="side-menu__icon"><i class="fa-solid fa-building"></i></div>
+                                <span class="sidebar__menu-label">Department Lists</span>
+                            </a>
+                        </li>
+                        <!-- designation -->
+                        <li class="slide ">
+                            <a href="<?= $base_url ?>/designations"
+                                class="sidebar__menu-item <?= isActive('designations', $current_route) ?>">
+                                <div class="side-menu__icon"><i class="fa-solid fa-id-card"></i></div>
+                                <span class="sidebar__menu-label">Designation Lists</span>
+                            </a>
+                        </li>
+                        <!-- Holiday Manage -->
+                        <li class="slide <?= isActive('holiday-lists', $current_route) ? 'active' : '' ?>">
+                            <a href="<?= $base_url ?>/holiday-lists"
+                                class="sidebar__menu-item <?= isActive('holiday-lists', $current_route) ?>">
+                                <div class="side-menu__icon"><i class="fa-solid fa-umbrella-beach"></i></div>
+                                <span class="sidebar__menu-label">Holiday Manage</span>
+                            </a>
+                        </li>
+                        <li class="slide">
+                            <a href="<?= $base_url ?>/generate-letter"
+                                class="sidebar__menu-item <?= isActive('generate-letter', $current_route) ?>">
+                                <div class="side-menu__icon"><i class="fa-solid fa-id-card"></i></div>
+                                <span class="sidebar__menu-label">Generate Employee Letter</span>
+                            </a>
+                            <a href="<?= $base_url ?>/letter-templates"
+                                class="d-none sidebar__menu-item <?= isActive('letter-templates', $current_route) ?>">
+                                <div class="side-menu__icon"><i class="fa-solid fa-id-card"></i></div>
+                                <span class="sidebar__menu-label">Generate Template</span>
+                            </a>
+                        </li>
+                        
+                        <li
+                            class="slide has-sub d-none <?= isActive(['create-attendance', 'attendance-list'], $current_route) ?>">
+                            <a href="javascript:void(0);"
+                                class="sidebar__menu-item <?= isActive(['create-attendance', 'attendance-list'], $current_route) ? 'active' : '' ?>">
+                                <i class="fa-regular fa-angle-down side-menu__angle"></i>
+                                <div class="side-menu__icon"><i class="fas fa-clipboard-list"></i></div>
+                                <span class="sidebar__menu-label">Attendance Manage</span>
+                            </a>
+                            <ul class="sidebar-menu child2" style="display:block;">
+                                <li class="slide <?= isActive('create-attendance', $current_route) ?>">
+                                    <a class="sidebar__menu-item <?= isActive('create-attendance', $current_route) ?>"
+                                        href="<?= $base_url ?>/create-attendance">Add Attendance</a>
+                                </li>
+                                <li class="slide <?= isActive('attendance-list', $current_route) ?>">
+                                    <a class="sidebar__menu-item <?= isActive('attendance-list', $current_route) ?>"
+                                        href="<?= $base_url ?>/attendance-list">Attendance List</a>
+                                </li>
+                            </ul>
+                        </li>
+
+                        <li class="slide has-sub d-none <?= isActive(['leave-types', 'leave-lists'], $current_route) ?>">
+                            <a href="javascript:void(0);"
+                                class="sidebar__menu-item <?= isActive(['leave-types', 'leave-lists'], $current_route) ? 'active' : '' ?>">
+                                <i class="fa-regular fa-angle-down side-menu__angle"></i>
+                                <div class="side-menu__icon"><i class="fas fa-clipboard-list"></i></div>
+                                <span class="sidebar__menu-label">Leave Manage</span>
+                            </a>
+                            <ul class="sidebar-menu child2" style="display:block;">
+                                <li class="slide <?= isActive('leave-types', $current_route) ?>">
+                                    <a class="sidebar__menu-item <?= isActive('leave-types', $current_route) ?>"
+                                        href="<?= $base_url ?>/leave-types">Add Leave Type</a>
+                                </li>
+                                <li class="slide <?= isActive('leave-lists', $current_route) ?>">
+                                    <a class="sidebar__menu-item <?= isActive('leave-lists', $current_route) ?>"
+                                        href="<?= $base_url ?>/leave-lists">Employee Leave Request</a>
+                                </li>
+
+                            </ul>
+                        </li>
+
+
+                        <li class="sidebar__menu-category d-none">
+                            <span class="category-name">Report</span>
+                        </li>
+
+                        <ul class="sidebar-menu child2 d-none" style="display:block;">
+                            <li class="slide <?= isActive('daily-attendance-report', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('daily-attendance-report', $current_route) ?>"
+                                    href="<?= $base_url ?>/daily-attendance-report">Dept. Wise Attendance Report</a>
+                            </li>
+                            <li class="slide <?= isActive('leave-report', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('leave-report', $current_route) ?>"
+                                    href="<?= $base_url ?>/leave-report">Leave Report</a>
+                            </li>
+                            <li class="slide <?= isActive('absent-report', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('absent-report', $current_route) ?>"
+                                    href="<?= $base_url ?>/absent-report">Absent Report</a>
+                            </li>
+                            <li class="slide <?= isActive('daily-late-report', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('daily-late-report', $current_route) ?>"
+                                    href="<?= $base_url ?>/daily-late-report"> Daily Late Report</a>
+                            </li>
+                            <li class="slide <?= isActive('mobile-punch-report', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('mobile-punch-report', $current_route) ?>"
+                                    href="<?= $base_url ?>/mobile-punch-report"> Mobile Punch Report</a>
+                            </li>
+                        </ul>
+                        <li class="sidebar__menu-category d-none">
+                            <span class="category-name">All Report </span>
+                        </li>
+
+                        <ul class="sidebar-menu child2 d-none" style="display:block;">
+                            <li class="slide <?= isActive('department-kpi', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('department-kpi', $current_route) ?>"
+                                    href="<?= $base_url ?>/department-kpi">Performance Report</a>
+                            </li>
+                            <li class="slide <?= isActive('job-card-report', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('job-card-report', $current_route) ?>"
+                                    href="<?= $base_url ?>/job-card-report">Attendance (Job Card)</a>
+                            </li>
+                            <li class="slide <?= isActive('hrm-daily-report', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('hrm-daily-report', $current_route) ?>"
+                                    href="<?= $base_url ?>/hrm-daily-report">Daily Punch Report</a>
+                            </li>
+                            <li class="slide <?= isActive('hrm-monthly-report', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('hrm-monthly-report', $current_route) ?>"
+                                    href="<?= $base_url ?>/hrm-monthly-report">Monthly Report</a>
+                            </li>
+                            <li class="slide <?= isActive('dept-wise-report', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('dept-wise-report', $current_route) ?>"
+                                    href="<?= $base_url ?>/dept-wise-report"> Department Wise</a>
+                            </li>
+
+                        </ul>
+
                     <?php endif; ?>
 
                 <?php endif; ?>
 
-                <!-- User Activity Log (for Admin/Management who do not have User Manage menu) -->
-                <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 34, 35, 38]) && !(hasPermission("User Manage") && ($_SESSION['user']['role_id'] ?? 0) != 9)): ?>
+                <!-- User Activity Log — Admin / Management only -->
+                <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 34, 35, 38])): ?>
                     <li class="slide <?= isActive('user-activity-log', $current_route) ?>">
                         <a href="<?= $base_url ?>/user-activity-log"
                             class="sidebar__menu-item <?= isActive('user-activity-log', $current_route) ?>">
@@ -1410,57 +2135,122 @@
                     </li>
                 <?php endif; ?>
 
-                <!-- 6A. Payroll & Reports Hub (Workplace, Salary Hold, Attendance Sync, Joining, Resign, Reports) -->
+
+
+                <!--Payroll CATEGORY -->
                 <?php if (hasPermission("Payroll Manage") && !in_array($_SESSION['user']['role_id'] ?? 0, [9, 33])): ?>
-                    <?php
-                    $isHrmPayrollHubActive = isActive([
-                        'payroll-workspace', 'payroll-salary-hold', 'payroll-attendance-report',
-                        'payroll-joining-list', 'payroll-resign-list', 'payroll-reports',
-                        'payroll-detailed-summary', 'payroll-summary-report',
-                        'payroll-salary-report', 'payroll-liquidity-report'
-                    ], $current_route) !== '';
-                    $isHrmPayslipHubActive = isActive([
-                        'payslip-lists', 'create-payslip', 'import-payslips', 'show-payslip',
-                        'auto-generate-payslip', 'payslip-items', 'advance-salary'
-                    ], $current_route) !== '';
-                    ?>
-                    <li class="slide <?= $isHrmPayrollHubActive ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/payroll-workspace"
-                            class="sidebar__menu-item <?= $isHrmPayrollHubActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-calculator"></i></div>
-                            <span class="sidebar__menu-label">Payroll & Reports</span>
+                    <li class="sidebar__menu-category ">
+                        <span class="category-name">Payroll Manage</span>
+                    </li>
+                    <!-- payslip items -->
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/payslip-items"
+                            class="sidebar__menu-item <?= isActive('payslip-items', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-chart-line"></i></div>
+                            <span class="sidebar__menu-label">Payslip Items</span>
                         </a>
                     </li>
 
-                    <!-- 6B. Payslips & Advance Hub (Payslip Lists, Auto Generate, Items, Advance Salary) -->
-                    <li class="slide <?= $isHrmPayslipHubActive ? 'active' : '' ?>">
+                    <!-- Payslip Lists -->
+                    <li class="slide ">
                         <a href="<?= $base_url ?>/payslip-lists"
-                            class="sidebar__menu-item <?= $isHrmPayslipHubActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-file-invoice-dollar"></i></div>
-                            <span class="sidebar__menu-label">Payslips & Advance</span>
+                            class="sidebar__menu-item <?= isActive('payslip-lists', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-money-bill"></i></div>
+                            <span class="sidebar__menu-label">Payslip Lists</span>
                         </a>
+                    </li>
+
+                    <!-- Advance Salary -->
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/advance-salary"
+                            class="sidebar__menu-item <?= isActive('advance-salary', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-money-bill"></i></div>
+                            <span class="sidebar__menu-label">Advance Salary</span>
+                        </a>
+                    </li>
+
+                    <!-- Auto Generate Payslip -->
+                    <li class="slide ">
+                        <a href="<?= $base_url ?>/auto-generate-payslip"
+                            class="sidebar__menu-item <?= isActive('auto-generate-payslip', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+                            <span class="sidebar__menu-label">Auto Generate Payslip</span>
+                        </a>
+                    </li>
+
+                    <!-- Payroll & Report -->
+                    <li
+                        class="slide has-sub <?= isActive(['payroll-workspace', 'payroll-salary-hold', 'payroll-attendance-report', 'payroll-joining-list', 'payroll-resign-list', 'payroll-reports', 'payroll-detailed-summary', 'payroll-summary-report', 'payroll-salary-report', 'payroll-liquidity-report'], $current_route) ? 'active' : '' ?>">
+                        <a href="javascript:void(0);"
+                            class="sidebar__menu-item <?= isActive(['payroll-workspace', 'payroll-salary-hold', 'payroll-attendance-report', 'payroll-joining-list', 'payroll-resign-list', 'payroll-reports', 'payroll-detailed-summary', 'payroll-summary-report', 'payroll-salary-report', 'payroll-liquidity-report'], $current_route) ? 'menu-open active' : '' ?>">
+                            <div class="side-menu__icon"><i class="fa-regular fa-file-excel"></i></div>
+                            <span class="sidebar__menu-label">Payroll & Report</span>
+                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
+                        </a>
+                        <ul class="sidebar-menu child2" style="display:block;">
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/payroll-workspace"
+                                    class="sidebar__menu-item <?= isActive('payroll-workspace', $current_route) ?>">Payroll
+                                    Workplace</a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/payroll-salary-hold"
+                                    class="sidebar__menu-item <?= isActive('payroll-salary-hold', $current_route) ?>">Salary
+                                    Hold</a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/payroll-attendance-report"
+                                    class="sidebar__menu-item <?= isActive('payroll-attendance-report', $current_route) ?>">Attendance
+                                    Report</a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/payroll-joining-list"
+                                    class="sidebar__menu-item <?= isActive('payroll-joining-list', $current_route) ?>">Joining
+                                    List</a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/payroll-resign-list"
+                                    class="sidebar__menu-item <?= isActive('payroll-resign-list', $current_route) ?>">Resign
+                                    List</a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/payroll-reports"
+                                    class="sidebar__menu-item <?= isActive(['payroll-reports', 'payroll-detailed-summary', 'payroll-summary-report', 'payroll-salary-report', 'payroll-liquidity-report'], $current_route) ? 'active' : '' ?>">Payroll
+                                    Reports</a>
+                            </li>
+                        </ul>
                     </li>
                 <?php endif; ?>
 
-                <!-- 7. User Manage Hub (User List, Add User, Activity Log) -->
                 <?php if (hasPermission("User Manage") && ($_SESSION['user']['role_id'] ?? 0) != 9): ?>
-                    <?php
-                    $isHrmUserHubActive = isActive(['user-lists', 'create-user', 'edit-user', 'show-user', 'user-activity-log'], $current_route) !== '';
-                    ?>
-                    <li class="slide <?= $isHrmUserHubActive ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/user-lists"
-                            class="sidebar__menu-item <?= $isHrmUserHubActive ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-users-gear"></i></div>
-                            <span class="sidebar__menu-label">User Manage</span>
+                    <li
+                        class="slide has-sub <?= isActive(['create-user', 'user-lists'], $current_route) ? 'active' : '' ?>">
+                        <a href="javascript:void(0);"
+                            class="sidebar__menu-item <?= isActive(['create-user', 'user-lists'], $current_route) ? 'active' : '' ?>">
+                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
+                            <div class="side-menu__icon"><i class="fa-solid fa-user"></i></div>
+                            <span class="sidebar__menu-label">User</span>
                         </a>
+                        <ul class="sidebar-menu child2" style="display:block;">
+                            <li class="slide <?= isActive('create-user', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('create-user', $current_route) ?>"
+                                    href="<?= $base_url ?>/create-user">
+                                    Add User
+                                </a>
+                            </li>
+                            <li class="slide <?= isActive('user-lists', $current_route) ?>">
+                                <a class="sidebar__menu-item <?= isActive('user-lists', $current_route) ?>"
+                                    href="<?= $base_url ?>/user-lists">
+                                    User List
+                                </a>
+                            </li>
+                        </ul>
                     </li>
+
                 <?php endif; ?>
 
                 <!--End HRM CATEGORY -->
                 <?php endif; ?>
-
-                <!-- Dedicated HRM V2 Menu (Role & Permission Gated) -->
-                <?php require __DIR__ . '/hrm_v2_sidebar.php'; ?>
 
                 <!-- Meal Tracker Menu (Accessible to Admin, Operation, HR roles and Enrolled Employees) -->
                 <?php
@@ -1522,13 +2312,29 @@
                     <li class="sidebar__menu-category ">
                         <span class="category-name">Meal Management</span>
                     </li>
-                    <!-- Meal Tracker Hub (Workspace, History & My Meal inside in-page tabs) -->
-                    <li class="slide <?= isActive(['meal-tracker', 'meal-tracker-history', 'my-meal-tracker'], $current_route) ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/meal-tracker"
-                            class="sidebar__menu-item <?= isActive(['meal-tracker', 'meal-tracker-history', 'my-meal-tracker'], $current_route) ? 'active' : '' ?>">
+                    <li class="slide has-sub <?= isActive(['meal-tracker', 'meal-tracker-history', 'my-meal-tracker'], $current_route) ? 'active' : '' ?>">
+                        <a href="javascript:void(0);"
+                            class="sidebar__menu-item <?= isActive(['meal-tracker', 'meal-tracker-history', 'my-meal-tracker'], $current_route) ? 'menu-open active' : '' ?>">
                             <div class="side-menu__icon"><i class="fa-solid fa-utensils"></i></div>
                             <span class="sidebar__menu-label">Meal Tracker</span>
+                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
                         </a>
+                        <ul class="sidebar-menu child2" style="display:block;">
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/meal-tracker"
+                                    class="sidebar__menu-item <?= isActive('meal-tracker', $current_route) ?>">Meal Workspace</a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/meal-tracker-history"
+                                    class="sidebar__menu-item <?= isActive('meal-tracker-history', $current_route) ?>">Meal History</a>
+                            </li>
+                            <?php if ($hasMealAccess): ?>
+                                <li class="slide">
+                                    <a href="<?= $base_url ?>/my-meal-tracker"
+                                        class="sidebar__menu-item <?= isActive('my-meal-tracker', $current_route) ?>">My Meal Tracker</a>
+                                </li>
+                            <?php endif; ?>
+                        </ul>
                     </li>
                 <?php endif; ?>
                 <?php if ((!$canAccessMealTracker && $hasMealAccess) || (empty($canViewTaskManageV2) && !empty($canViewMyWorkV2))): ?>
@@ -1562,29 +2368,110 @@
 
 
 
-                <!-- My Profile (Direct Single-Click Link) -->
-                <li class="slide <?= isActive('my-profile', $current_route) ? 'active' : '' ?>">
-                    <a href="<?= $base_url ?>/my-profile"
-                        class="sidebar__menu-item <?= isActive('my-profile', $current_route) ? 'active' : '' ?>">
+                <!-- My Profile (Accessible by all logged-in employees) -->
+                <li class="slide has-sub <?= isActive(['my-profile', 'my-attendance-test', 'my-leaves-test', 'my-employees-test'], $current_route) ? 'active open' : '' ?>">
+                    <a href="javascript:void(0);"
+                        class="sidebar__menu-item <?= isActive(['my-profile', 'my-attendance-test', 'my-leaves-test', 'my-employees-test'], $current_route) ? 'active' : '' ?>">
+                        <i class="fa-regular fa-angle-down side-menu__angle"></i>
                         <div class="side-menu__icon"><i class="fas fa-user"></i></div>
                         <span class="sidebar__menu-label">My Profile</span>
                     </a>
+                    <ul class="sidebar-menu child2"
+                        style="display: <?= isActive(['my-profile', 'my-attendance-test', 'my-leaves-test', 'my-employees-test'], $current_route) ? 'block' : 'none' ?>;">
+                        <li class="slide <?= isActive('my-profile', $current_route) ?>">
+                            <a href="<?= $base_url ?>/my-profile"
+                                class="sidebar__menu-item <?= isActive('my-profile', $current_route) ?>">
+                                Profile
+                            </a>
+                        </li>
+                        <?php if (false): // Temporarily hidden test items under My Profile ?>
+                        <li class="slide <?= isActive('my-attendance-test', $current_route) ?>">
+                            <a href="<?= $base_url ?>/my-attendance-test"
+                                class="sidebar__menu-item <?= isActive('my-attendance-test', $current_route) ?>">
+                                Attendance
+                                <span class="badge bg-success-subtle text-success border border-success-subtle ms-auto fs-10 px-2 py-0 rounded-pill">Test</span>
+                            </a>
+                        </li>
+                        <li class="slide <?= isActive('my-leaves-test', $current_route) ?>">
+                            <a href="<?= $base_url ?>/my-leaves-test"
+                                class="sidebar__menu-item <?= isActive('my-leaves-test', $current_route) ?>">
+                                Leaves
+                                <span class="badge bg-success-subtle text-success border border-success-subtle ms-auto fs-10 px-2 py-0 rounded-pill">Test</span>
+                            </a>
+                        </li>
+                        <li class="slide <?= isActive('my-employees-test', $current_route) ?>">
+                            <a href="<?= $base_url ?>/my-employees-test"
+                                class="sidebar__menu-item <?= isActive('my-employees-test', $current_route) ?>">
+                                Employees
+                                <span class="badge bg-success-subtle text-success border border-success-subtle ms-auto fs-10 px-2 py-0 rounded-pill">Test</span>
+                            </a>
+                        </li>
+                        <?php endif; ?>
+                    </ul>
                 </li>
 
                 <?php
-                $showTipsoiMyData = !empty($_SESSION['user']['employee_id'])
+                $showTipsoiMyData = checkTipsoiEmployeeMatch(db())
+                    || !empty($_SESSION['user']['employee_id'])
                     || (($_SESSION['user']['role_id'] ?? 0) == 9)
-                    || hasPermission("Employee Dashboard")
-                    || checkTipsoiEmployeeMatch(db());
+                    || hasPermission("Employee Dashboard");
                 if ($showTipsoiMyData):
                     ?>
-                    <!-- Tipsoi My Data (Single Clean Self-Service Hub — all 9 tabs live inside /my-tipsoi-info) -->
-                    <li class="slide <?= isActive(['my-tipsoi-info', 'tipsoi-pending-requests'], $current_route) ? 'active' : '' ?>">
-                        <a href="<?= $base_url ?>/my-tipsoi-info"
-                            class="sidebar__menu-item <?= isActive(['my-tipsoi-info', 'tipsoi-pending-requests'], $current_route) ? 'active' : '' ?>">
-                            <div class="side-menu__icon"><i class="fa-solid fa-fingerprint"></i></div>
-                            <span class="sidebar__menu-label">Tipsoi Profile & Leave Manage</span>
+                    <!-- Tipsoi My Data -->
+                    <li class="slide has-sub <?= isActive(['my-tipsoi-info', 'tipsoi-pending-requests'], $current_route) ? 'active' : '' ?>">
+                        <a href="javascript:void(0);" class="sidebar__menu-item <?= isActive(['my-tipsoi-info', 'tipsoi-pending-requests'], $current_route) ? 'active' : '' ?>">
+                            <i class="fa-regular fa-angle-down side-menu__angle"></i>
+                            <div class="side-menu__icon"><i class="fa-solid fa-users-line"></i></div>
+                            <span class="sidebar__menu-label">Tipsoi My Data</span>
                         </a>
+                        <ul class="sidebar-menu child2" style="display:block;">
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/my-tipsoi-info#profile" class="sidebar__menu-item">
+                                    My Profile
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/my-tipsoi-info#attendance" class="sidebar__menu-item">
+                                    Attendance Data
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/my-tipsoi-info#leave" class="sidebar__menu-item">
+                                    My Leave Balance
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/my-tipsoi-info#requests" class="sidebar__menu-item">
+                                    Pending Request
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/my-tipsoi-info#approvals" class="sidebar__menu-item">
+                                    Approval Pending
+                                </a>
+                            </li>
+
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/my-tipsoi-info#apply-leave" class="sidebar__menu-item">
+                                    Apply Leave
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/my-tipsoi-info#late-request" class="sidebar__menu-item">
+                                    Late Request
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/my-tipsoi-info#history" class="sidebar__menu-item">
+                                    History
+                                </a>
+                            </li>
+                            <li class="slide">
+                                <a href="<?= $base_url ?>/my-tipsoi-info#manual-entry" class="sidebar__menu-item">
+                                    Manual Entry
+                                </a>
+                            </li>
+                        </ul>
                     </li>
                 <?php endif; ?>
 
@@ -1606,7 +2493,7 @@
                         <a href="<?= $base_url ?>/my-leaves"
                             class="d-none sidebar__menu-item <?= isActive('my-leaves', $current_route) ?>">
                             <div class="side-menu__icon"><i class="fas fa-clipboard-list"></i></div>
-                            <span class="sidebar__menu-label">My Leave History</span>
+                            <span class="sidebar__menu-label">My Leaves </span>
                         </a>
                     </li>
                 <?php endif; ?>
@@ -1625,24 +2512,12 @@
                 if ($canViewCedCategory) {
                     global $db;
                     if ($db) {
-                        $sbCedFollowupRes = $db->query("
-                            SELECT
-                                SUM(CASE WHEN f.next_follow_up_date = CURDATE() THEN 1 ELSE 0 END) AS today_cnt,
-                                SUM(CASE WHEN f.next_follow_up_date > CURDATE() AND f.next_follow_up_date <= DATE_ADD(CURDATE(), INTERVAL 5 DAY) THEN 1 ELSE 0 END) AS upcoming_cnt
-                            FROM emi_followups f
-                            INNER JOIN (SELECT booking_id, MAX(id) AS max_id FROM emi_followups GROUP BY booking_id) latest ON latest.max_id = f.id
-                            INNER JOIN lead_bookings lb ON f.booking_id = lb.id
-                            WHERE lb.deleted_at IS NULL
-                              AND f.next_follow_up_date >= CURDATE()
-                              AND f.next_follow_up_date <= DATE_ADD(CURDATE(), INTERVAL 5 DAY)
-                        ");
-                        if ($sbCedFollowupRes && ($sbRow = $sbCedFollowupRes->fetch_assoc())) {
-                            $sbTodayFollowupCount = (int) ($sbRow['today_cnt'] ?? 0);
-                            $sbUpcomingFollowupCount = (int) ($sbRow['upcoming_cnt'] ?? 0);
-                        }
+                        $sbR1 = $db->query("SELECT COUNT(*) as cnt FROM emi_followups f INNER JOIN (SELECT booking_id, MAX(id) AS max_id FROM emi_followups GROUP BY booking_id) latest ON latest.max_id = f.id INNER JOIN lead_bookings lb ON f.booking_id = lb.id WHERE lb.deleted_at IS NULL AND f.next_follow_up_date = CURDATE()");
+                        if ($sbR1 && $sbRow = $sbR1->fetch_assoc()) $sbTodayFollowupCount = (int)$sbRow['cnt'];
+
+                        $sbR2 = $db->query("SELECT COUNT(*) as cnt FROM emi_followups f INNER JOIN (SELECT booking_id, MAX(id) AS max_id FROM emi_followups GROUP BY booking_id) latest ON latest.max_id = f.id INNER JOIN lead_bookings lb ON f.booking_id = lb.id WHERE lb.deleted_at IS NULL AND f.next_follow_up_date > CURDATE() AND f.next_follow_up_date <= DATE_ADD(CURDATE(), INTERVAL 5 DAY)");
+                        if ($sbR2 && $sbRow = $sbR2->fetch_assoc()) $sbUpcomingFollowupCount = (int)$sbRow['cnt'];
                     }
-                    $GLOBALS['v2_hub_badges']['ced_today_followup'] = $sbTodayFollowupCount;
-                    $GLOBALS['v2_hub_badges']['ced_upcoming_followup'] = $sbUpcomingFollowupCount;
                 }
                 ?>
                 <?php if ($canViewCedCategory): ?>
@@ -1671,12 +2546,12 @@
                                     style="font-size:9px; padding: 2px 5px;">New</span>
                             </a>
                         </li>
-                        <li class="slide <?= isActive(['client-wise-due-tracking', 'client-due-tracking', 'client-emi-tracking'], $current_route) ?>">
+                        <li class="slide <?= isActive(['client-wise-due-tracking', 'client-due-tracking'], $current_route) ?>">
                             <a href="<?= $base_url ?>/client-wise-due-tracking"
-                                class="sidebar__menu-item <?= isActive(['client-wise-due-tracking', 'client-due-tracking', 'client-emi-tracking'], $current_route) ?>"
+                                class="sidebar__menu-item <?= isActive(['client-wise-due-tracking', 'client-due-tracking'], $current_route) ?>"
                                 title="Client-wise Due Tracking & Payment Management">
                                 <div class="side-menu__icon"><i class="fa-solid fa-money-bill-trend-up"></i></div>
-                                <span class="sidebar__menu-label">Due Tracking &amp; Mgt</span>
+                                <span class="sidebar__menu-label">Due Tracking & Mgt</span>
                             </a>
                         </li>
                         <li class="slide <?= isActive(['today-follow-ups', 'today-followups'], $current_route) ?>">
@@ -1713,42 +2588,42 @@
                             </a>
                         </li>
                     <?php else: ?>
-                        <li class="slide <?= isActive('ced-dashboard', $current_route) ?>">
+                        <li class="slide ">
                             <a href="<?= $base_url ?>/ced-dashboard"
                                 class="sidebar__menu-item <?= isActive('ced-dashboard', $current_route) ?>">
                                 <div class="side-menu__icon"><i class="fa-solid fa-chart-line"></i></div>
                                 <span class="sidebar__menu-label">CED Dashboard</span>
                             </a>
                         </li>
-                        <li class="slide <?= isActive(['ced-report', 'ced-project-dashboard'], $current_route) ?>">
+                        <li class="slide ">
                             <a href="<?= $base_url ?>/ced-report"
-                                class="sidebar__menu-item <?= isActive(['ced-report', 'ced-project-dashboard'], $current_route) ?>">
-                                <div class="side-menu__icon"><i class="fa-solid fa-file-lines"></i></div>
+                                class="sidebar__menu-item <?= isActive('ced-report', $current_route) ?>">
+                                <div class="side-menu__icon"><i class="fa-solid fa-file-earmark-bar-graph"></i></div>
                                 <span class="sidebar__menu-label">CED Team Report</span>
                             </a>
                         </li>
-                        <li class="slide <?= isActive('ced-central-report', $current_route) ?>">
+                        <li class="slide ">
                             <a href="<?= $base_url ?>/ced-central-report"
                                 class="sidebar__menu-item <?= isActive('ced-central-report', $current_route) ?>">
                                 <div class="side-menu__icon"><i class="fa-solid fa-table-list"></i></div>
                                 <span class="sidebar__menu-label">CED Central Report</span>
                             </a>
                         </li>
-                        <li class="slide <?= isActive('ced-project-notices', $current_route) ?>">
+                        <li class="slide ">
                             <a href="<?= $base_url ?>/ced-project-notices"
                                 class="sidebar__menu-item <?= isActive('ced-project-notices', $current_route) ?>">
                                 <div class="side-menu__icon"><i class="fa-solid fa-bullhorn"></i></div>
                                 <span class="sidebar__menu-label">Project Notices</span>
                             </a>
                         </li>
-                        <li class="slide <?= isActive('ced-project-polls', $current_route) ?>">
+                        <li class="slide ">
                             <a href="<?= $base_url ?>/ced-project-polls"
                                 class="sidebar__menu-item <?= isActive('ced-project-polls', $current_route) ?>">
                                 <div class="side-menu__icon"><i class="fa-solid fa-square-poll-vertical"></i></div>
                                 <span class="sidebar__menu-label">Polling Agent</span>
                             </a>
                         </li>
-                        <li class="slide <?= isActive('company-bank-accounts', $current_route) ?>">
+                        <li class="slide ">
                             <a href="<?= $base_url ?>/company-bank-accounts"
                                 class="sidebar__menu-item <?= isActive('company-bank-accounts', $current_route) ?>">
                                 <div class="side-menu__icon"><i class="fa-solid fa-landmark"></i></div>
@@ -1787,20 +2662,18 @@
                             </li>
                         <?php endif; ?>
 
-                        <!-- Cash In View (Preserved Original Grouping) -->
-                        <?php
-                            $cedCashInRoutes = ['ced-collection-statement', 'clients-cashin-view', 'clients-cash-in-history-view', 'ced-payment-tracking', 'ced-add-transaction-form', 'client-refunds', 'client-wise-due-tracking', 'client-due-tracking', 'client-emi-tracking', 'today-follow-ups', 'today-followups', 'upcoming-follow-ups', 'upcoming-followups'];
-                            $cedCashInOpen   = isActive($cedCashInRoutes, $current_route) !== '';
-                        ?>
-                        <li class="slide has-sub <?= $cedCashInOpen ? 'open active' : '' ?>">
+
+                        <!-- Cash In Manage -->
+                        <li
+                            class="slide has-sub <?= isActive(['ced-collection-statement', 'clients-cashin-view', 'clients-cash-in-history-view', 'client-refunds', 'client-wise-due-tracking', 'client-due-tracking', 'today-follow-ups', 'today-followups', 'upcoming-follow-ups', 'upcoming-followups'], $current_route) ? 'open active' : '' ?>">
                             <a href="javascript:void(0);"
-                                class="sidebar__menu-item <?= $cedCashInOpen ? 'active' : '' ?>">
+                                class="sidebar__menu-item <?= isActive(['ced-collection-statement', 'clients-cashin-view', 'clients-cash-in-history-view', 'client-refunds', 'client-wise-due-tracking', 'client-due-tracking', 'today-follow-ups', 'today-followups', 'upcoming-follow-ups', 'upcoming-followups'], $current_route) ? 'active' : '' ?>">
                                 <div class="side-menu__icon"><i class="fa-solid fa-money-bill-trend-up"></i></div>
                                 <span class="sidebar__menu-label">Cash In View</span>
                                 <i class="fa-regular fa-angle-down side-menu__angle"></i>
                             </a>
                             <ul class="sidebar-menu child2"
-                                style="<?= $cedCashInOpen ? 'display:block;' : 'display:none;' ?>">
+                                style="<?= isMenuOpen(['ced-collection-statement', 'clients-cashin-view', 'clients-cash-in-history-view', 'client-refunds', 'client-wise-due-tracking', 'client-due-tracking', 'today-follow-ups', 'today-followups', 'upcoming-follow-ups', 'upcoming-followups'], $current_route) ? 'display:block;' : 'display:none;' ?>">
                                 <li class="slide <?= isActive('ced-collection-statement', $current_route) ?>">
                                     <a href="<?= $base_url ?>/ced-collection-statement"
                                         class="sidebar__menu-item <?= isActive('ced-collection-statement', $current_route) ?>"
@@ -1810,14 +2683,14 @@
                                             style="font-size:9px; padding: 2px 5px;">New</span>
                                     </a>
                                 </li>
-                                <li class="slide <?= isActive(['clients-cashin-view', 'clients-cash-in-history-view', 'ced-payment-tracking', 'ced-add-transaction-form'], $current_route) ?>">
+                                <li class="slide <?= isActive('clients-cashin-view', $current_route) ?>">
                                     <a href="<?= $base_url ?>/clients-cashin-view"
-                                        class="sidebar__menu-item <?= isActive(['clients-cashin-view', 'clients-cash-in-history-view', 'ced-payment-tracking', 'ced-add-transaction-form'], $current_route) ?>">Clients</a>
+                                        class="sidebar__menu-item <?= isActive('clients-cashin-view', $current_route) ?>">Clients</a>
                                 </li>
-                                <li class="slide <?= isActive(['client-wise-due-tracking', 'client-due-tracking', 'client-emi-tracking'], $current_route) ?>">
+                                <li class="slide <?= isActive(['client-wise-due-tracking', 'client-due-tracking'], $current_route) ?>">
                                     <a href="<?= $base_url ?>/client-wise-due-tracking"
-                                        class="sidebar__menu-item <?= isActive(['client-wise-due-tracking', 'client-due-tracking', 'client-emi-tracking'], $current_route) ?>"
-                                        title="Client-wise Due Tracking & Payment Management">Due Tracking &amp; Mgt</a>
+                                        class="sidebar__menu-item <?= isActive(['client-wise-due-tracking', 'client-due-tracking'], $current_route) ?>"
+                                        title="Client-wise Due Tracking & Payment Management">Due Tracking & Mgt</a>
                                 </li>
                                 <li class="slide <?= isActive(['today-follow-ups', 'today-followups'], $current_route) ?>">
                                     <a href="<?= $base_url ?>/today-follow-ups"
@@ -1850,11 +2723,10 @@
                                 </li>
                             </ul>
                         </li>
-
                         <!-- Clients For Login  -->
-                        <li class="slide <?= isActive(['onboard-access-client-lists', 'create-onboard-client', 'edit-onboard-client', 'onboard-client-bulk-upload', 'onboard-client-bulk-preview'], $current_route) ?>">
+                        <li class="slide ">
                             <a href="<?= $base_url ?>/onboard-access-client-lists"
-                                class="sidebar__menu-item <?= isActive(['onboard-access-client-lists', 'create-onboard-client', 'edit-onboard-client', 'onboard-client-bulk-upload', 'onboard-client-bulk-preview'], $current_route) ?>">
+                                class="sidebar__menu-item <?= isActive('onboard-access-client-lists', $current_route) ?>">
                                 <div class="side-menu__icon"><i class="fa-solid fa-user-group"></i></div>
                                 <span class="sidebar__menu-label">Access Onboard Clients</span>
                             </a>
@@ -2392,16 +3264,37 @@
                     <?php endif; ?>
 
 
-                    <!-- Site Manage Hub (Setting Manage & Flat Purchase Rules inside in-page tabs) -->
+                    <!-- Site Manage -->
                     <?php if (hasPermission("others") || hasPermission("Hr Manage")): ?>
-                        <li class="slide <?= isActive(['site-settings', 'home-footer-setting', 'flat-purchase-rules'], $current_route) ? 'active' : '' ?>">
-                            <a href="<?= $GLOBALS['base_url'] ?>/site-settings"
+                        <li
+                            class="slide has-sub <?= isActive(['site-settings', 'home-footer-setting', 'flat-purchase-rules'], $current_route) ? 'active' : '' ?>">
+                            <a href="javascript:void(0);"
                                 class="sidebar__menu-item <?= isActive(['site-settings', 'home-footer-setting', 'flat-purchase-rules'], $current_route) ? 'active' : '' ?>">
+                                <i class="fa-regular fa-angle-down side-menu__angle"></i>
                                 <div class="side-menu__icon">
                                     <i class="fa-solid fa-gear"></i>
                                 </div>
                                 <span class="sidebar__menu-label">Site Manage</span>
                             </a>
+
+                            
+                            <!-- always open -->
+                            <ul class="sidebar-menu child1" style="display:block;">
+                                
+                                <li class="slide <?= isActive('site-settings', $current_route) ?>">
+                                    <a class="sidebar__menu-item <?= isActive('site-settings', $current_route) ?>"
+                                        href="<?= $GLOBALS['base_url'] ?>/site-settings">
+                                        Setting Manage
+                                    </a>
+                                </li>
+
+                                <li class="slide <?= isActive('flat-purchase-rules', $current_route) ?>">
+                                    <a class="sidebar__menu-item <?= isActive('flat-purchase-rules', $current_route) ?>"
+                                        href="<?= $GLOBALS['base_url'] ?>/flat-purchase-rules">
+                                        Flat Purchase Rules
+                                    </a>
+                                </li>
+                            </ul>
                         </li>
                     <?php endif; ?>
 
@@ -3739,14 +4632,21 @@
                         }
                     }
                     ?>
-                    <li class="slide <?= isActive(['office-procurement/orders', 'office-procurement/vendors', 'office-procurement-orders', 'office-procurement-vendors'], $current_route) ? 'active' : '' ?>">
+                    <li class="slide <?= isActive('office-procurement-orders', $current_route) ?>">
                         <a href="<?= $base_url ?>/office-procurement/orders"
-                            class="sidebar__menu-item <?= isActive(['office-procurement/orders', 'office-procurement/vendors', 'office-procurement-orders', 'office-procurement-vendors'], $current_route) ? 'active' : '' ?>">
+                            class="sidebar__menu-item <?= isActive('office-procurement-orders', $current_route) ?>">
                             <div class="side-menu__icon"><i class="fa-solid fa-file-invoice-dollar"></i></div>
-                            <span class="sidebar__menu-label">Office Procurement</span>
+                            <span class="sidebar__menu-label">Office Procurement Orders</span>
                             <?php if ($sbOpoPending > 0): ?>
                                 <span class="badge bg-warning text-dark rounded-pill ms-auto me-2"><?= $sbOpoPending ?></span>
                             <?php endif; ?>
+                        </a>
+                    </li>
+                    <li class="slide <?= isActive('office-procurement-vendors', $current_route) ?>">
+                        <a href="<?= $base_url ?>/office-procurement/vendors"
+                            class="sidebar__menu-item <?= isActive('office-procurement-vendors', $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-store"></i></div>
+                            <span class="sidebar__menu-label">Office Procurement Vendors</span>
                         </a>
                     </li>
                     <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [18, 16, 21])): ?>
@@ -3834,23 +4734,45 @@
                 <?php endif; ?>
 
                 <?php if (empty($inTopMgmtBlock) && !empty($canViewTaskManageV2)): ?>
-                <!-- Task Manage Hub (Management Overview, Team Performance & My Work inside in-page tabs) -->
-                <?php
-                $botTaskHubUrl = !empty($canViewMgmtOverviewV2)
-                    ? ($base_url . '/management-task-overview-v2')
-                    : (!empty($canViewTeamPerfV2) ? ($base_url . '/team-performance-v2') : ($base_url . '/my-work-dashboard'));
-                $isBotTaskHubActive = isActive(['my-work-dashboard', 'my-work', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets', 'team-performance-v2', 'team-performance', 'management-task-overview-v2', 'management-task-overview'], $current_route) !== '';
-                ?>
-                <li class="slide <?= $isBotTaskHubActive ? 'active' : '' ?>">
-                    <a href="<?= $botTaskHubUrl ?>"
-                        class="sidebar__menu-item <?= $isBotTaskHubActive ? 'active' : '' ?>">
+                <!-- Task Manage Module (All roles outside top management block, including Sales Manager & Head of Sales) -->
+                <li
+                    class="slide has-sub <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets', 'team-performance-v2', 'management-task-overview-v2'], $current_route) ? 'active' : '' ?>">
+                    <a href="javascript:void(0);"
+                        class="sidebar__menu-item <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets', 'team-performance-v2', 'management-task-overview-v2'], $current_route) ? 'menu-open active' : '' ?>">
                         <div class="side-menu__icon"><i class="fas fa-clipboard-list"></i></div>
                         <span class="sidebar__menu-label">Task Manage</span>
                         <?php if (($myWorkPendingCount ?? 0) > 0): ?>
-                            <span class="badge bg-danger ms-auto me-2 rounded-pill"
+                            <span class="badge bg-danger ms-auto me-4 rounded-pill"
                                 style="font-size: 10px; padding: 2px 6px; line-height: 1;"><?= $myWorkPendingCount ?></span>
                         <?php endif; ?>
+                        <i class="fa-regular fa-angle-down side-menu__angle"></i>
                     </a>
+                    <ul class="sidebar-menu child2" style="display:block;">
+                        <?php if ($canViewMgmtOverviewV2): ?>
+                        <li class="slide <?= isActive('management-task-overview-v2', $current_route) ?>">
+                            <a class="sidebar__menu-item <?= isActive('management-task-overview-v2', $current_route) ?>"
+                                href="<?= $base_url ?>/management-task-overview-v2">Management Overview</a>
+                        </li>
+                        <?php endif; ?>
+                        <?php if ($canViewTeamPerfV2): ?>
+                        <li class="slide <?= isActive('team-performance-v2', $current_route) ?>">
+                            <a class="sidebar__menu-item <?= isActive('team-performance-v2', $current_route) ?>"
+                                href="<?= $base_url ?>/team-performance-v2">Team Performance</a>
+                        </li>
+                        <?php endif; ?>
+                        <?php if (!empty($canViewMyWorkV2)): ?>
+                        <li class="slide <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets'], $current_route) ? 'active' : '' ?>">
+                            <a href="<?= $base_url ?>/my-work-dashboard"
+                                class="sidebar__menu-item <?= isActive(['my-work-dashboard', 'my-work-add', 'my-work-list', 'my-work-created', 'my-work-sheets'], $current_route) ?>">
+                                <span class="sidebar__menu-label">My Work</span>
+                                <?php if (($myWorkPendingCount ?? 0) > 0): ?>
+                                    <span class="badge bg-danger ms-auto me-2 rounded-pill"
+                                        style="font-size: 10px; padding: 2px 6px; line-height: 1;"><?= $myWorkPendingCount ?></span>
+                                <?php endif; ?>
+                            </a>
+                        </li>
+                        <?php endif; ?>
+                    </ul>
                 </li>
                 <?php endif; ?>
 
@@ -3967,11 +4889,6 @@
                 </li>
 
             </ul>
-            <?php
-            if (!empty($__rbacStrictSidebar)) {
-                echo AuthMiddleware::filterStrictSidebarHtml(ob_get_clean(), $base_url ?? '', $current_route ?? '');
-            }
-            ?>
             <div class="sidebar-right" id="sidebar-right"></div>
 
         </nav>

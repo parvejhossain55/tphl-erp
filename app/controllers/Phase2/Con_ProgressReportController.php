@@ -19,9 +19,8 @@ class Con_ProgressReportController extends Controller
         }
 
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
-        $hasRbacAccess = \class_exists('AuthMiddleware') && (\AuthMiddleware::isStrictUser() || \AuthMiddleware::hasDynamicControllerAccess('Phase2\\Con_ProgressReportController'));
-        // Authorize roles: 1 (Super Admin), 3 (Admin), 12 (Site Engineer), 15 (Project Manager), 20 (Operation Head), 22 (PM Head), or RBAC permission
-        if (!$hasRbacAccess && !in_array($roleId, [1, 3, 33, 12, 15, 20, 22])) {
+        // Authorize roles: 1 (Super Admin), 3 (Admin), 12 (Site Engineer), 15 (Project Manager), 20 (Operation Head), 22 (PM Head)
+        if (!in_array($roleId, [1, 3, 33, 12, 15, 20, 22])) {
             header("Location: " . $GLOBALS['base_url'] . "/home");
             exit;
         }

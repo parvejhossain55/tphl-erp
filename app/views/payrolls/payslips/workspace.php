@@ -160,11 +160,11 @@ window.executeDeleteProject = function(projId) {
                     timer: 1500,
                     showConfirmButton: false
                 }).then(function() {
-                    window.location.href = baseUrl + '<?= !empty($isHrmV2Mode) ? '/hrm-v2/payroll' : '/payroll-workspace' ?>';
+                    window.location.href = baseUrl + '/payroll-workspace';
                 });
             } else {
                 alert(res.message || 'Payroll project deleted successfully.');
-                window.location.href = baseUrl + '<?= !empty($isHrmV2Mode) ? '/hrm-v2/payroll' : '/payroll-workspace' ?>';
+                window.location.href = baseUrl + '/payroll-workspace';
             }
         } else {
             var errMsg = (res && res.message) || 'Failed to delete payroll project.';
@@ -189,7 +189,7 @@ window.executeDeleteProject = function(projId) {
 
 <!-- Filter Section (Compact Single-Line Bar) -->
 <div class="bg-white rounded-3 px-3 py-2 mb-3" style="border: 1px solid #e9ecef; box-shadow: 0 1px 2px rgba(0,0,0,0.03);">
-    <form method="GET" action="<?= $GLOBALS['base_url'] ?><?= !empty($isHrmV2Mode) ? '/hrm-v2/payroll' : '/payroll-workspace' ?>" class="d-flex align-items-end justify-content-between flex-wrap" style="gap: 10px;" id="workspaceFilterForm">
+    <form method="GET" action="<?= $GLOBALS['base_url'] ?>/payroll-workspace" class="d-flex align-items-end justify-content-between flex-wrap" style="gap: 10px;" id="workspaceFilterForm">
 
         <!-- Hidden: carries filter_type on submit -->
         <input type="hidden" name="filter_type" id="filterTypeInput" value="<?= htmlspecialchars($_filterType) ?>">
@@ -314,7 +314,7 @@ window.executeDeleteProject = function(projId) {
             <button type="submit" class="btn btn-sm btn-primary fw-semibold d-inline-flex align-items-center" style="height: 32px; font-size: 12px; padding: 0 12px; gap: 5px;">
                 <i class="fa-solid fa-magnifying-glass"></i><span>Search</span>
             </button>
-            <a href="<?= $GLOBALS['base_url'] ?><?= !empty($isHrmV2Mode) ? '/hrm-v2/payroll' : '/payroll-workspace' ?>" class="btn btn-sm btn-outline-secondary fw-semibold d-inline-flex align-items-center" style="height: 32px; font-size: 12px; padding: 0 10px; gap: 5px;">
+            <a href="<?= $GLOBALS['base_url'] ?>/payroll-workspace" class="btn btn-sm btn-outline-secondary fw-semibold d-inline-flex align-items-center" style="height: 32px; font-size: 12px; padding: 0 10px; gap: 5px;">
                 <i class="fa-solid fa-rotate-left"></i><span>Reset</span>
             </a>
         </div>
@@ -759,8 +759,8 @@ window.executeDeleteProject = function(projId) {
                 <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
                     <button type="button" class="btn btn-sm btn-outline-primary fw-semibold d-inline-flex align-items-center"
                         style="height: 32px; font-size: 12px; padding: 0 11px; gap: 5px;"
-                        id="btnSyncTipsoiAttendance" onclick="syncTipsoiAttendance(this)" title="<?= !empty($isHrmV2Mode) ? 'Sync attendance strictly from local ERP database for this cycle' : 'Fetch and sync live attendance from Tipsoi for unsynced employees' ?>">
-                        <i class="fa-solid fa-arrows-rotate"></i><span><?= !empty($isHrmV2Mode) ? 'Sync DB Attendance' : 'Sync Tipsoi' ?></span>
+                        id="btnSyncTipsoiAttendance" onclick="syncTipsoiAttendance(this)" title="Fetch and sync live attendance from Tipsoi for unsynced employees">
+                        <i class="fa-solid fa-arrows-rotate"></i><span>Sync Tipsoi</span>
                     </button>
                     <button type="button" class="btn btn-sm btn-info fw-semibold d-inline-flex align-items-center text-white shadow-sm"
                         style="height: 32px; font-size: 12px; padding: 0 11px; gap: 5px; background-color: #0f766e; border-color: #0f766e;"
@@ -792,7 +792,7 @@ window.executeDeleteProject = function(projId) {
             <div class="d-flex align-items-center justify-content-between p-3 mb-3 border-0 shadow-sm d-none" id="tipsoiNoticeBanner" style="border-radius: 10px; background: #e0f2fe; color: #0369a1;">
                 <div class="d-flex align-items-center gap-2">
                     <i class="fa-solid fa-circle-info fs-5" style="color: #0284c7; flex-shrink: 0;"></i>
-                    <span><?= !empty($isHrmV2Mode) ? '<strong>ERP Attendance DB:</strong> Click Sync DB Attendance to update unsynced employees from your local attendance records.' : '<strong>Tipsoi Attendance:</strong> Some employees have not been synced yet from Tipsoi for this project cycle.' ?></span>
+                    <span><strong>Tipsoi Attendance:</strong> Some employees have not been synced yet from Tipsoi for this project cycle.</span>
                 </div>
                 <button type="button" class="btn btn-sm btn-success fw-semibold d-inline-flex align-items-center gap-1" onclick="syncTipsoiAttendance(this)">
                     <i class="fa-solid fa-arrows-rotate"></i>
@@ -1359,20 +1359,13 @@ window.executeDeleteProject = function(projId) {
         attachCalculations();
         
     
-            // Dynamic Sticky Header Calculation (Glass-Theme Aware)
+            // Dynamic Sticky Header Calculation
             setTimeout(function() {
-                var isGlassPage = document.body.classList.contains('hrm-v2-glass');
-                var nav = document.querySelector('.app__header__area') || document.querySelector('.header') || document.querySelector('.navbar') || document.querySelector('header') || document.getElementById('header');
-                var navHeight = nav ? (nav.offsetHeight + (isGlassPage ? 18 : 0)) : (isGlassPage ? 88 : 60);
-
+                var nav = document.querySelector('.header') || document.querySelector('.navbar') || document.querySelector('header') || document.getElementById('header');
+                var navHeight = nav ? nav.offsetHeight : 60;
+                
                 var style = document.createElement('style');
-                style.innerHTML = isGlassPage ? `
-                    .dataTables_scrollHead {
-                        position: sticky !important;
-                        top: ${navHeight}px !important;
-                        z-index: 15 !important;
-                    }
-                ` : `
+                style.innerHTML = `
                     .dataTables_scrollHead {
                         position: sticky !important;
                         top: ${navHeight}px !important;
@@ -1483,33 +1476,6 @@ window.executeDeleteProject = function(projId) {
                 return;
             }
 
-            <?php if (!empty($isHrmV2Mode)): ?>
-            fetch(`<?= $GLOBALS['base_url'] ?>/hrm-v2/payroll/sync-db-attendance`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
-                body: 'project_id=' + encodeURIComponent(projectId)
-            })
-            .then(r => r.json())
-            .then(res => {
-                $btn.prop('disabled', false).html(origHtml);
-                if (res && res.success) {
-                    if (typeof Swal !== 'undefined') {
-                        Swal.fire({ icon: 'success', title: 'Sync Complete', text: res.message, showConfirmButton: false, timer: 1500 }).then(() => window.location.reload());
-                    } else {
-                        alert(res.message);
-                        window.location.reload();
-                    }
-                } else {
-                    if (typeof Swal !== 'undefined') Swal.fire({ icon: 'error', title: 'Sync Failed', text: (res && res.message) || 'Failed to sync local DB attendance.' });
-                    else alert((res && res.message) || 'Failed to sync local DB attendance.');
-                }
-            })
-            .catch(err => {
-                $btn.prop('disabled', false).html(origHtml);
-                alert('DB attendance sync error: ' + err.message);
-            });
-            return;
-            <?php endif; ?>
             var overrideParams = new URLSearchParams({
                 from_date: fromDateStr,
                 to_date: toDateStr,
@@ -2094,7 +2060,7 @@ window.executeDeleteProject = function(projId) {
                         
                         if (res.success) {
                             Swal.fire('Success', res.message, 'success').then(() => {
-                                window.location.href = '<?= $GLOBALS['base_url'] ?><?= !empty($isHrmV2Mode) ? '/hrm-v2/payroll' : '/payroll-workspace' ?>?payroll_project_id=' + projectId;
+                                window.location.href = '<?= $GLOBALS['base_url'] ?>/payroll-workspace?payroll_project_id=' + projectId;
                             });
                         } else {
                             Swal.fire('Error', res.message || 'Operation failed', 'error');

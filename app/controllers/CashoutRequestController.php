@@ -67,8 +67,7 @@ class CashoutRequestController extends Controller
         // Passively check and send any missing emails for requests recently approved via Home dashboard
         $this->syncApprovalsSilently();
         
-        $hasRbacAccess = class_exists('AuthMiddleware') && (AuthMiddleware::isStrictUser() || AuthMiddleware::hasDynamicControllerAccess('CashoutRequestController'));
-        if (!$hasRbacAccess && !$this->isAdminUser()) {
+        if (!$this->isAdminUser()) {
             setError("You are not authorized to access this page.");
             header("Location: {$GLOBALS['base_url']}/cashout-requests");
             exit;

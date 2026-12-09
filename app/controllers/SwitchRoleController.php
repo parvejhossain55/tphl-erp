@@ -40,10 +40,6 @@ class SwitchRoleController extends Controller
             
             // Re-fetch permissions for the new role
             $_SESSION['user']['permissions'] = $this->userModel->getPermissionsByRole($newRoleId);
-
-            // Re-sign Bearer JWT token with the newly active role
-            $permVersion = AuthMiddleware::getEffectiveVersion((int) ($_SESSION['user']['id'] ?? 0), (int) $newRoleId);
-            JwtToken::issueForSessionUser($_SESSION['user'], $permVersion);
         }
 
         redirectByRole();
