@@ -9,121 +9,119 @@ $qs = http_build_query([
     'start_date' => $filters['start_date'] ?? '',
     'end_date'   => $filters['end_date'] ?? '',
 ]);
+require __DIR__ . '/_audit_styles.php';
 ?>
-<div class="container-fluid py-3">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div>
-            <h4 class="fw-bold mb-1 text-dark">
-                <i class="fa-solid fa-triangle-exclamation text-danger me-2"></i>Audit Red-Flag &amp; Exception Monitor
-            </h4>
-            <p class="text-muted small mb-0">
-                Real-time risk monitoring: Unsettled Advances, Trashed Payments, Force-Verifications, Waivers &amp; Audit Savings —
-                <span class="badge bg-danger-subtle text-danger border border-danger-subtle"><?= htmlspecialchars($filters['period_label'] ?? '') ?></span>
-            </p>
+<div class="audit-wrap">
+    <!-- Header -->
+    <div class="audit-header">
+        <div class="audit-title-group">
+            <div class="audit-title-icon danger"><i class="fa-solid fa-triangle-exclamation"></i></div>
+            <div>
+                <h4 class="audit-title">Audit Red-Flag &amp; Exception Monitor</h4>
+                <div class="audit-subtitle">
+                    Real-time risk alerts: Unsettled Advances, Trashed Payments, Force-Verifications, Waivers &amp; Audit Savings
+                    <span class="audit-period-pill" style="background:#fef2f2; color:#dc2626; border-color:#fecaca;"><i class="fa-regular fa-calendar"></i><?= htmlspecialchars($filters['period_label'] ?? '') ?></span>
+                </div>
+            </div>
         </div>
-        <div class="d-flex gap-2">
-            <a href="<?= $base ?>/audit-red-flags/export?<?= htmlspecialchars($qs) ?>" class="btn btn-danger btn-sm">
-                <i class="fa-solid fa-file-excel me-1"></i>Export Red-Flag Report (.xls)
+        <div class="audit-actions">
+            <a href="<?= $base ?>/audit-red-flags/export?<?= htmlspecialchars($qs) ?>" class="audit-btn audit-btn-danger">
+                <i class="fa-solid fa-file-excel"></i>Export Red-Flag Report (.xls)
             </a>
         </div>
     </div>
 
-    <!-- Period Filter -->
-    <div class="card border-0 shadow-sm mb-3">
-        <div class="card-body py-2">
-            <form method="GET" action="<?= $base ?>/audit-red-flags" class="row g-2 align-items-end">
-                <div class="col-md-2">
-                    <label class="form-label small fw-semibold mb-1">Period</label>
-                    <select name="period" class="form-select form-select-sm">
-                        <option value="today" <?= ($filters['period'] ?? '') === 'today' ? 'selected' : '' ?>>Today</option>
-                        <option value="this_week" <?= ($filters['period'] ?? '') === 'this_week' ? 'selected' : '' ?>>This Week</option>
-                        <option value="last_week" <?= ($filters['period'] ?? '') === 'last_week' ? 'selected' : '' ?>>Last Week</option>
-                        <option value="this_month" <?= ($filters['period'] ?? '') === 'this_month' ? 'selected' : '' ?>>This Month</option>
-                        <option value="last_month" <?= ($filters['period'] ?? '') === 'last_month' ? 'selected' : '' ?>>Last Month</option>
-                        <option value="custom" <?= ($filters['period'] ?? '') === 'custom' ? 'selected' : '' ?>>Custom</option>
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label small fw-semibold mb-1">Start Date</label>
-                    <input type="date" name="start_date" class="form-control form-control-sm" value="<?= htmlspecialchars($filters['start_date'] ?? '') ?>">
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label small fw-semibold mb-1">End Date</label>
-                    <input type="date" name="end_date" class="form-control form-control-sm" value="<?= htmlspecialchars($filters['end_date'] ?? '') ?>">
-                </div>
-                <div class="col-md-2">
-                    <button type="submit" class="btn btn-primary btn-sm w-100"><i class="fa-solid fa-filter me-1"></i>Refresh</button>
-                </div>
-            </form>
+    <!-- Compact Full-Width Filter Bar -->
+    <div class="audit-filter-card">
+        <form method="GET" action="<?= $base ?>/audit-red-flags" class="audit-filter-grid cols-4">
+            <div class="audit-field">
+                <label>Period</label>
+                <select name="period">
+                    <option value="today" <?= ($filters['period'] ?? '') === 'today' ? 'selected' : '' ?>>Today</option>
+                    <option value="this_week" <?= ($filters['period'] ?? '') === 'this_week' ? 'selected' : '' ?>>This Week</option>
+                    <option value="last_week" <?= ($filters['period'] ?? '') === 'last_week' ? 'selected' : '' ?>>Last Week</option>
+                    <option value="this_month" <?= ($filters['period'] ?? '') === 'this_month' ? 'selected' : '' ?>>This Month</option>
+                    <option value="last_month" <?= ($filters['period'] ?? '') === 'last_month' ? 'selected' : '' ?>>Last Month</option>
+                    <option value="custom" <?= ($filters['period'] ?? '') === 'custom' ? 'selected' : '' ?>>Custom Range</option>
+                </select>
+            </div>
+            <div class="audit-field">
+                <label>Start Date</label>
+                <input type="date" name="start_date" value="<?= htmlspecialchars($filters['start_date'] ?? '') ?>">
+            </div>
+            <div class="audit-field">
+                <label>End Date</label>
+                <input type="date" name="end_date" value="<?= htmlspecialchars($filters['end_date'] ?? '') ?>">
+            </div>
+            <div class="audit-filter-btns">
+                <button type="submit" class="audit-btn audit-btn-primary"><i class="fa-solid fa-filter"></i>Refresh Monitor</button>
+                <a href="<?= $base ?>/audit-red-flags" class="audit-btn audit-btn-outline" title="Reset"><i class="fa-solid fa-rotate-left"></i></a>
+            </div>
+        </form>
+    </div>
+
+    <!-- 4 KPI Cards — Guaranteed Single Row -->
+    <div class="audit-kpi-grid">
+        <div class="audit-kpi-card amber">
+            <div class="audit-kpi-top">
+                <span class="audit-kpi-label">Unsettled Advances</span>
+                <span class="audit-kpi-ico"><i class="fa-solid fa-clock"></i></span>
+            </div>
+            <div class="audit-kpi-val text-amber">৳<?= number_format((float)($s['unsettled_amount'] ?? 0), 2) ?></div>
+            <div class="audit-kpi-sub"><?= (int)($s['unsettled_count'] ?? 0) ?> open paid requisitions</div>
+        </div>
+        <div class="audit-kpi-card red">
+            <div class="audit-kpi-top">
+                <span class="audit-kpi-label">Trashed Payments</span>
+                <span class="audit-kpi-ico"><i class="fa-solid fa-trash-can"></i></span>
+            </div>
+            <div class="audit-kpi-val text-red">৳<?= number_format((float)($s['trashed_amount'] ?? 0), 2) ?></div>
+            <div class="audit-kpi-sub"><?= (int)($s['trashed_count'] ?? 0) ?> deleted · <?= (int)($s['force_verify_cnt'] ?? 0) ?> force-verified</div>
+        </div>
+        <div class="audit-kpi-card cyan">
+            <div class="audit-kpi-top">
+                <span class="audit-kpi-label">Waivers &amp; Discounts</span>
+                <span class="audit-kpi-ico"><i class="fa-solid fa-percent"></i></span>
+            </div>
+            <div class="audit-kpi-val text-cyan">৳<?= number_format((float)($s['waiver_amount'] ?? 0), 2) ?></div>
+            <div class="audit-kpi-sub"><?= (int)($s['waiver_count'] ?? 0) ?> payment entries</div>
+        </div>
+        <div class="audit-kpi-card green">
+            <div class="audit-kpi-top">
+                <span class="audit-kpi-label">Audit Cost Savings</span>
+                <span class="audit-kpi-ico"><i class="fa-solid fa-piggy-bank"></i></span>
+            </div>
+            <div class="audit-kpi-val text-green">৳<?= number_format((float)($s['savings_amount'] ?? 0), 2) ?></div>
+            <div class="audit-kpi-sub"><?= (int)($s['savings_count'] ?? 0) ?> bills reduced by QC</div>
         </div>
     </div>
 
-    <!-- KPI Row -->
-    <div class="row g-3 mb-3">
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm border-start border-4 border-warning">
-                <div class="card-body">
-                    <div class="text-muted small fw-semibold">UNSETTLED ADVANCES</div>
-                    <div class="fs-4 fw-bold text-warning">৳<?= number_format((float)($s['unsettled_amount'] ?? 0), 2) ?></div>
-                    <div class="small text-muted"><?= (int)($s['unsettled_count'] ?? 0) ?> open paid requisitions</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm border-start border-4 border-danger">
-                <div class="card-body">
-                    <div class="text-muted small fw-semibold">TRASHED PAYMENTS</div>
-                    <div class="fs-4 fw-bold text-danger">৳<?= number_format((float)($s['trashed_amount'] ?? 0), 2) ?></div>
-                    <div class="small text-muted"><?= (int)($s['trashed_count'] ?? 0) ?> deleted | <?= (int)($s['force_verify_cnt'] ?? 0) ?> force-verified</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm border-start border-4 border-info">
-                <div class="card-body">
-                    <div class="text-muted small fw-semibold">WAIVERS &amp; DISCOUNTS</div>
-                    <div class="fs-4 fw-bold text-info">৳<?= number_format((float)($s['waiver_amount'] ?? 0), 2) ?></div>
-                    <div class="small text-muted"><?= (int)($s['waiver_count'] ?? 0) ?> payment entries</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm border-start border-4 border-success">
-                <div class="card-body">
-                    <div class="text-muted small fw-semibold">AUDIT COST SAVINGS</div>
-                    <div class="fs-4 fw-bold text-success">৳<?= number_format((float)($s['savings_amount'] ?? 0), 2) ?></div>
-                    <div class="small text-muted"><?= (int)($s['savings_count'] ?? 0) ?> bills reduced by QC</div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Tabs -->
-    <ul class="nav nav-tabs mb-3" role="tablist">
-        <li class="nav-item"><button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#rfUnsettled">Unsettled Advances <span class="badge bg-warning text-dark"><?= (int)($s['unsettled_count'] ?? 0) ?></span></button></li>
-        <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#rfTrashed">Trashed Payments <span class="badge bg-danger"><?= (int)($s['trashed_count'] ?? 0) ?></span></button></li>
-        <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#rfForce">Force-Verified <span class="badge bg-dark"><?= (int)($s['force_verify_cnt'] ?? 0) ?></span></button></li>
-        <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#rfWaivers">Waivers &amp; Discounts <span class="badge bg-info"><?= (int)($s['waiver_count'] ?? 0) ?></span></button></li>
-        <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#rfSavings">Audit Savings <span class="badge bg-success"><?= (int)($s['savings_count'] ?? 0) ?></span></button></li>
+    <!-- Modern Pill Tabs -->
+    <ul class="nav audit-tabs" role="tablist">
+        <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#rfUnsettled">Unsettled Advances <span class="audit-pill amber"><?= (int)($s['unsettled_count'] ?? 0) ?></span></button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#rfTrashed">Trashed Payments <span class="audit-pill red"><?= (int)($s['trashed_count'] ?? 0) ?></span></button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#rfForce">Force-Verified <span class="audit-pill dark"><?= (int)($s['force_verify_cnt'] ?? 0) ?></span></button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#rfWaivers">Waivers &amp; Discounts <span class="audit-pill blue"><?= (int)($s['waiver_count'] ?? 0) ?></span></button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#rfSavings">Audit Savings <span class="audit-pill green"><?= (int)($s['savings_count'] ?? 0) ?></span></button></li>
     </ul>
 
-    <div class="tab-content card border-0 shadow-sm">
-        <div class="tab-pane fade show active p-0" id="rfUnsettled">
-            <div class="table-responsive">
-                <table class="table table-sm table-hover mb-0">
-                    <thead class="table-light"><tr><th>Ref</th><th>Department</th><th>Requester</th><th>Type / Category</th><th>Paid Date</th><th class="text-center">Days Open</th><th class="text-end">Paid Amount</th></tr></thead>
+    <div class="tab-content audit-panel">
+        <div class="tab-pane fade show active" id="rfUnsettled">
+            <div class="audit-table-wrap">
+                <table class="audit-table">
+                    <thead><tr><th>Ref</th><th>Department</th><th>Requester</th><th>Type / Category</th><th>Paid Date</th><th class="audit-ctr">Days Open</th><th class="audit-num">Paid Amount</th></tr></thead>
                     <tbody>
                         <?php if (empty($data['unsettled_advances'])): ?>
-                            <tr><td colspan="7" class="text-center text-muted py-4">All paid fund requisitions are settled.</td></tr>
+                            <tr><td colspan="7" class="audit-ctr" style="padding:24px; color:#64748b;">All paid fund requisitions are settled.</td></tr>
                         <?php else: foreach ($data['unsettled_advances'] as $u): ?>
                             <tr>
-                                <td class="fw-semibold">FR-<?= (int)$u['id'] ?></td>
-                                <td><?= htmlspecialchars($u['department_name']) ?></td>
+                                <td style="font-weight:600;">FR-<?= (int)$u['id'] ?></td>
+                                <td style="font-weight:600;"><?= htmlspecialchars($u['department_name']) ?></td>
                                 <td><?= htmlspecialchars($u['requester_name']) ?></td>
-                                <td class="small"><?= strtoupper(htmlspecialchars($u['requisition_type'])) ?> — <?= htmlspecialchars($u['category']) ?></td>
-                                <td class="small"><?= htmlspecialchars(substr((string)$u['paid_at'], 0, 10)) ?></td>
-                                <td class="text-center"><span class="badge <?= (int)$u['days_open'] > 14 ? 'bg-danger' : 'bg-warning text-dark' ?>"><?= (int)$u['days_open'] ?> days</span></td>
-                                <td class="text-end fw-bold">৳<?= number_format((float)($u['paid_amount'] ?: $u['amount']), 2) ?></td>
+                                <td><?= strtoupper(htmlspecialchars($u['requisition_type'])) ?> — <?= htmlspecialchars($u['category']) ?></td>
+                                <td style="white-space:nowrap;"><?= htmlspecialchars(substr((string)$u['paid_at'], 0, 10)) ?></td>
+                                <td class="audit-ctr"><span class="audit-pill <?= (int)$u['days_open'] > 14 ? 'red' : 'amber' ?>"><?= (int)$u['days_open'] ?> days</span></td>
+                                <td class="audit-num" style="font-weight:700;">৳<?= number_format((float)($u['paid_amount'] ?: $u['amount']), 2) ?></td>
                             </tr>
                         <?php endforeach; endif; ?>
                     </tbody>
@@ -131,22 +129,22 @@ $qs = http_build_query([
             </div>
         </div>
 
-        <div class="tab-pane fade p-0" id="rfTrashed">
-            <div class="table-responsive">
-                <table class="table table-sm table-hover mb-0">
-                    <thead class="table-light"><tr><th>Pay ID</th><th>Project</th><th>Client</th><th>Payment Date</th><th>Trashed At</th><th>Trashed By</th><th class="text-end">Amount</th></tr></thead>
+        <div class="tab-pane fade" id="rfTrashed">
+            <div class="audit-table-wrap">
+                <table class="audit-table">
+                    <thead><tr><th>Pay ID</th><th>Project</th><th>Client</th><th>Payment Date</th><th>Trashed At</th><th>Trashed By</th><th class="audit-num">Amount</th></tr></thead>
                     <tbody>
                         <?php if (empty($data['trashed_payments'])): ?>
-                            <tr><td colspan="7" class="text-center text-muted py-4">No trashed payments in this period.</td></tr>
+                            <tr><td colspan="7" class="audit-ctr" style="padding:24px; color:#64748b;">No trashed payments in this period.</td></tr>
                         <?php else: foreach ($data['trashed_payments'] as $t): ?>
                             <tr>
-                                <td class="fw-semibold">#<?= (int)$t['id'] ?></td>
+                                <td style="font-weight:600;">#<?= (int)$t['id'] ?></td>
                                 <td><?= htmlspecialchars($t['project_name']) ?></td>
-                                <td><?= htmlspecialchars($t['client_name']) ?></td>
-                                <td class="small"><?= htmlspecialchars($t['payment_date']) ?></td>
-                                <td class="small"><?= htmlspecialchars((string)$t['trashed_at']) ?></td>
+                                <td style="font-weight:600;"><?= htmlspecialchars($t['client_name']) ?></td>
+                                <td><?= htmlspecialchars($t['payment_date']) ?></td>
+                                <td><?= htmlspecialchars((string)$t['trashed_at']) ?></td>
                                 <td><?= htmlspecialchars($t['trashed_by_name']) ?></td>
-                                <td class="text-end fw-bold text-danger">৳<?= number_format((float)$t['amount'], 2) ?></td>
+                                <td class="audit-num" style="font-weight:700; color:#dc2626;">৳<?= number_format((float)$t['amount'], 2) ?></td>
                             </tr>
                         <?php endforeach; endif; ?>
                     </tbody>
@@ -154,21 +152,21 @@ $qs = http_build_query([
             </div>
         </div>
 
-        <div class="tab-pane fade p-0" id="rfForce">
-            <div class="table-responsive">
-                <table class="table table-sm table-hover mb-0">
-                    <thead class="table-light"><tr><th>Pay ID</th><th>Project</th><th>Client</th><th>Verified By</th><th>Force Verify Note</th><th class="text-end">Amount</th></tr></thead>
+        <div class="tab-pane fade" id="rfForce">
+            <div class="audit-table-wrap">
+                <table class="audit-table">
+                    <thead><tr><th>Pay ID</th><th>Project</th><th>Client</th><th>Verified By</th><th>Force Verify Note</th><th class="audit-num">Amount</th></tr></thead>
                     <tbody>
                         <?php if (empty($data['force_verified'])): ?>
-                            <tr><td colspan="6" class="text-center text-muted py-4">No force-verified payments in this period.</td></tr>
+                            <tr><td colspan="6" class="audit-ctr" style="padding:24px; color:#64748b;">No force-verified payments in this period.</td></tr>
                         <?php else: foreach ($data['force_verified'] as $f): ?>
                             <tr>
-                                <td class="fw-semibold">#<?= (int)$f['id'] ?></td>
+                                <td style="font-weight:600;">#<?= (int)$f['id'] ?></td>
                                 <td><?= htmlspecialchars($f['project_name']) ?></td>
-                                <td><?= htmlspecialchars($f['client_name']) ?></td>
+                                <td style="font-weight:600;"><?= htmlspecialchars($f['client_name']) ?></td>
                                 <td><?= htmlspecialchars($f['verified_by_name']) ?></td>
-                                <td class="small text-danger"><?= htmlspecialchars($f['force_verify_note']) ?></td>
-                                <td class="text-end fw-bold">৳<?= number_format((float)$f['amount'], 2) ?></td>
+                                <td style="color:#dc2626;"><?= htmlspecialchars($f['force_verify_note']) ?></td>
+                                <td class="audit-num" style="font-weight:700;">৳<?= number_format((float)$f['amount'], 2) ?></td>
                             </tr>
                         <?php endforeach; endif; ?>
                     </tbody>
@@ -176,22 +174,22 @@ $qs = http_build_query([
             </div>
         </div>
 
-        <div class="tab-pane fade p-0" id="rfWaivers">
-            <div class="table-responsive">
-                <table class="table table-sm table-hover mb-0">
-                    <thead class="table-light"><tr><th>Pay ID</th><th>Project</th><th>Client</th><th class="text-end">Bulk Discount</th><th class="text-end">Penalty Waived</th><th>Status</th><th>Approved By</th></tr></thead>
+        <div class="tab-pane fade" id="rfWaivers">
+            <div class="audit-table-wrap">
+                <table class="audit-table">
+                    <thead><tr><th>Pay ID</th><th>Project</th><th>Client</th><th class="audit-num">Bulk Discount</th><th class="audit-num">Penalty Waived</th><th>Status</th><th>Approved By</th></tr></thead>
                     <tbody>
                         <?php if (empty($data['waivers'])): ?>
-                            <tr><td colspan="7" class="text-center text-muted py-4">No waivers or discounts in this period.</td></tr>
+                            <tr><td colspan="7" class="audit-ctr" style="padding:24px; color:#64748b;">No waivers or discounts in this period.</td></tr>
                         <?php else: foreach ($data['waivers'] as $w): ?>
                             <tr>
-                                <td class="fw-semibold">#<?= (int)$w['id'] ?></td>
+                                <td style="font-weight:600;">#<?= (int)$w['id'] ?></td>
                                 <td><?= htmlspecialchars($w['project_name']) ?></td>
-                                <td><?= htmlspecialchars($w['client_name']) ?></td>
-                                <td class="text-end">৳<?= number_format((float)$w['bulk_emi_discount'], 2) ?></td>
-                                <td class="text-end text-danger fw-semibold">৳<?= number_format((float)$w['penalty_waived'], 2) ?></td>
-                                <td><span class="badge bg-secondary-subtle text-dark"><?= strtoupper(htmlspecialchars($w['waiver_status'] ?? 'NONE')) ?></span></td>
-                                <td class="small"><?= htmlspecialchars($w['approved_by_name']) ?></td>
+                                <td style="font-weight:600;"><?= htmlspecialchars($w['client_name']) ?></td>
+                                <td class="audit-num">৳<?= number_format((float)$w['bulk_emi_discount'], 2) ?></td>
+                                <td class="audit-num" style="color:#dc2626; font-weight:600;">৳<?= number_format((float)$w['penalty_waived'], 2) ?></td>
+                                <td><span class="audit-pill slate"><?= strtoupper(htmlspecialchars($w['waiver_status'] ?? 'NONE')) ?></span></td>
+                                <td><?= htmlspecialchars($w['approved_by_name']) ?></td>
                             </tr>
                         <?php endforeach; endif; ?>
                     </tbody>
@@ -199,22 +197,22 @@ $qs = http_build_query([
             </div>
         </div>
 
-        <div class="tab-pane fade p-0" id="rfSavings">
-            <div class="table-responsive">
-                <table class="table table-sm table-hover mb-0">
-                    <thead class="table-light"><tr><th>Module</th><th>Ref No</th><th>Audit Date</th><th class="text-end">Requested</th><th class="text-end">QC Approved</th><th class="text-end text-success">Saved</th><th>Audited By</th></tr></thead>
+        <div class="tab-pane fade" id="rfSavings">
+            <div class="audit-table-wrap">
+                <table class="audit-table">
+                    <thead><tr><th>Module</th><th>Ref No</th><th>Audit Date</th><th class="audit-num">Requested</th><th class="audit-num">QC Approved</th><th class="audit-num">Saved</th><th>Audited By</th></tr></thead>
                     <tbody>
                         <?php if (empty($data['audit_savings'])): ?>
-                            <tr><td colspan="7" class="text-center text-muted py-4">No QC amount reductions recorded in this period.</td></tr>
+                            <tr><td colspan="7" class="audit-ctr" style="padding:24px; color:#64748b;">No QC amount reductions recorded in this period.</td></tr>
                         <?php else: foreach ($data['audit_savings'] as $sv): ?>
                             <tr>
-                                <td><span class="badge bg-primary-subtle text-primary"><?= htmlspecialchars($sv['module_name']) ?></span></td>
-                                <td class="fw-semibold"><?= htmlspecialchars($sv['ref_no']) ?></td>
-                                <td class="small"><?= htmlspecialchars($sv['audit_date']) ?></td>
-                                <td class="text-end">৳<?= number_format((float)$sv['requested_amount'], 2) ?></td>
-                                <td class="text-end">৳<?= number_format((float)$sv['qc_approved_amount'], 2) ?></td>
-                                <td class="text-end fw-bold text-success">৳<?= number_format((float)$sv['saved_amount'], 2) ?></td>
-                                <td class="small"><?= htmlspecialchars($sv['audited_by']) ?></td>
+                                <td><span class="audit-pill blue"><?= htmlspecialchars($sv['module_name']) ?></span></td>
+                                <td style="font-weight:600;"><?= htmlspecialchars($sv['ref_no']) ?></td>
+                                <td><?= htmlspecialchars($sv['audit_date']) ?></td>
+                                <td class="audit-num">৳<?= number_format((float)$sv['requested_amount'], 2) ?></td>
+                                <td class="audit-num">৳<?= number_format((float)$sv['qc_approved_amount'], 2) ?></td>
+                                <td class="audit-num" style="color:#15803d; font-weight:700;">৳<?= number_format((float)$sv['saved_amount'], 2) ?></td>
+                                <td><?= htmlspecialchars($sv['audited_by']) ?></td>
                             </tr>
                         <?php endforeach; endif; ?>
                     </tbody>
