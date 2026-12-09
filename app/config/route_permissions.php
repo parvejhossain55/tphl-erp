@@ -88,6 +88,8 @@ return [
         'TaskController',
         'TaskV2Controller',
         'EmployeeTaskController',
+        'Phase2\\OfficeProcurementOrderController',
+        'Phase2\\OfficeProcurementVendorController',
     ],
 
     // =========================================================================
@@ -344,13 +346,13 @@ return [
             'helpers'     => ['isCedUser', 'isAccountsExecutive'],
         ],
         'ApprovalRequestController' => [
-            'roles'       => array_merge($MGMT_ROLES, [6, 9, 17, 20, 22, 24, 30, 31, 32, 39]),
-            'permissions' => ['accounts manage', 'Operation manage', 'role & permission'],
+            'roles'       => array_merge($MGMT_ROLES, $QC_ROLES, [6, 9, 17, 20, 22, 30, 31, 32, 39]),
+            'permissions' => ['accounts manage', 'Operation manage', 'role & permission', 'QC & Internal Audit', 'QC Dashboard'],
             'helpers'     => ['isOperationRole', 'isAccountsHead', 'isSalesManager'],
         ],
         'EnrollmentApprovalController' => [
-            'roles'       => array_merge($MGMT_ROLES, [17, 20, 31, 32]),
-            'permissions' => ['Operation manage', 'Vendor Manage', 'Purchase order'],
+            'roles'       => array_merge($MGMT_ROLES, $QC_ROLES, $ACCOUNTS_ROLES, [17, 20, 31, 32]),
+            'permissions' => ['Operation manage', 'Vendor Manage', 'Purchase order', 'QC & Internal Audit', 'QC Dashboard'],
             'helpers'     => ['isOperationRole'],
         ],
         'ErpTrackerController' => [
@@ -523,24 +525,24 @@ return [
         // C. CRM, SALES, INVENTORY, MARKETING & WHATSAPP
         // ---------------------------------------------------------------------
         'SalesDashboardController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, [32]),
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $OPS_ROLES),
             'permissions' => ['sales & business'],
-            'helpers'     => ['isSalesManager'],
+            'helpers'     => ['isSalesManager', 'isOperationRole'],
         ],
         'SalesHeadDashboardController' => [
-            'roles'       => array_merge($MGMT_ROLES, [9, 32]),
-            'permissions' => ['sales & business'],
-            'helpers'     => ['isSalesManager'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $OPS_ROLES),
+            'permissions' => ['sales & business', 'view lead'],
+            'helpers'     => ['isSalesManager', 'isOperationRole'],
         ],
         'TeamDashboardController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, [32]),
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $OPS_ROLES),
             'permissions' => ['sales & business', 'add Lead', 'Sales Team', 'Sales team Performance', 'view lead'],
-            'helpers'     => ['isSalesManager', 'isTeamLeader', 'isSalesCoLeader'],
+            'helpers'     => ['isSalesManager', 'isTeamLeader', 'isSalesCoLeader', 'isOperationRole'],
         ],
         'UserDashboardController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES),
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $OPS_ROLES),
             'permissions' => ['sales & business', 'add Lead', 'view lead'],
-            'helpers'     => ['isSalesManager', 'isTeamLeader', 'isSalesCoLeader'],
+            'helpers'     => ['isSalesManager', 'isTeamLeader', 'isSalesCoLeader', 'isOperationRole'],
         ],
         'SalesActivityReportController' => [
             'roles'       => array_merge($MGMT_ROLES, [2, 5, 8, 9, 15, 32]),
@@ -563,9 +565,9 @@ return [
             'helpers'     => ['isSalesManager', 'isTeamLeader'],
         ],
         'LeadController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $DM_ROLES, [32]),
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $DM_ROLES, $OPS_ROLES),
             'permissions' => ['sales & business', 'add Lead', 'view lead', 'Digital Marketing Panel', 'Upload CSV'],
-            'helpers'     => ['isSalesManager', 'isTeamLeader', 'isSalesCoLeader'],
+            'helpers'     => ['isSalesManager', 'isTeamLeader', 'isSalesCoLeader', 'isOperationRole'],
         ],
         'FollowUpController' => [
             'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES),
@@ -588,9 +590,9 @@ return [
             'helpers'     => ['isSalesManager', 'isCedUser'],
         ],
         'ProjectCategoryController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
-            'permissions' => ['Project Manage', 'sales & business', 'Construction Management', 'CED Manage'],
-            'helpers'     => ['isCedUser'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $ACCOUNTS_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
+            'permissions' => ['Project Manage', 'sales & business', 'Construction Management', 'CED Manage', 'accounts manage'],
+            'helpers'     => ['isSalesManager', 'isCedUser'],
         ],
         'ProjectInventoryController' => [
             'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $ACCOUNTS_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
@@ -598,27 +600,29 @@ return [
             'helpers'     => ['isSalesManager', 'isCedUser'],
         ],
         'ProjectProgressController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
-            'permissions' => ['Project Manage', 'sales & business', 'Construction Management', 'CED Manage'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $ACCOUNTS_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
+            'permissions' => ['Project Manage', 'sales & business', 'Construction Management', 'CED Manage', 'accounts manage'],
+            'helpers'     => ['isSalesManager', 'isCedUser'],
         ],
         'CameraController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
-            'permissions' => ['Project Manage', 'sales & business', 'Construction Management', 'CED Manage'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $ACCOUNTS_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
+            'permissions' => ['Project Manage', 'sales & business', 'Construction Management', 'CED Manage', 'accounts manage'],
+            'helpers'     => ['isSalesManager', 'isCedUser'],
         ],
         'LocationController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $OPS_ROLES),
-            'permissions' => ['sales & business', 'Project Manage', 'CED Manage'],
-            'helpers'     => ['isCedUser'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $ACCOUNTS_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
+            'permissions' => ['sales & business', 'Project Manage', 'CED Manage', 'Construction Management', 'accounts manage'],
+            'helpers'     => ['isSalesManager', 'isCedUser'],
         ],
         'AmenityController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $OPS_ROLES),
-            'permissions' => ['sales & business', 'Project Manage', 'CED Manage'],
-            'helpers'     => ['isCedUser'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $ACCOUNTS_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
+            'permissions' => ['sales & business', 'Project Manage', 'CED Manage', 'Construction Management', 'accounts manage'],
+            'helpers'     => ['isSalesManager', 'isCedUser'],
         ],
         'CommunityController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $OPS_ROLES),
-            'permissions' => ['sales & business', 'whatsapp panel', 'CED Manage'],
-            'helpers'     => ['isCedUser'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $ACCOUNTS_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
+            'permissions' => ['sales & business', 'whatsapp panel', 'CED Manage', 'Construction Management', 'accounts manage'],
+            'helpers'     => ['isSalesManager', 'isCedUser'],
         ],
         'ContactController' => [
             'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $DM_ROLES),
@@ -727,10 +731,10 @@ return [
             'helpers'     => ['isCedUser'],
         ],
         'ClientRefundController' => [
-            // Sidebar lines 1067-1074, 1714, 2576, 3109: Sales, CED, Accounts, Mgmt
-            'roles'       => array_merge($MGMT_ROLES, $CED_ROLES, $ACCOUNTS_ROLES, $SALES_ROLES),
-            'permissions' => ['CED Manage', 'accounts manage', 'sales & business', 'view lead'],
-            'helpers'     => ['isCedUser', 'isSalesManager', 'isAccountsExecutive'],
+            // Sidebar lines 1067-1074, 1714, 2576, 3109: Sales, CED, Accounts, Ops, Mgmt, Audit Read-Only
+            'roles'       => array_merge($MGMT_ROLES, $CED_ROLES, $ACCOUNTS_ROLES, $SALES_ROLES, $OPS_ROLES),
+            'permissions' => ['CED Manage', 'accounts manage', 'sales & business', 'view lead', 'Audit Read-Only Financials'],
+            'helpers'     => ['isCedUser', 'isSalesManager', 'isAccountsExecutive', 'isOperationRole'],
         ],
 
         // ---------------------------------------------------------------------
@@ -767,7 +771,7 @@ return [
         ],
         'CentralStatementV2Controller' => [
             'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES),
-            'permissions' => ['accounts manage'],
+            'permissions' => ['accounts manage', 'Audit Read-Only Financials'],
             'helpers'     => ['isAccountsExecutive'],
         ],
         'CollectionStatementController' => [
@@ -825,7 +829,7 @@ return [
             'permissions' => ['accounts manage', 'QC & Internal Audit', 'Operation manage', 'Construction Management'],
         ],
         'ExpenseAnalyticsController' => [
-            'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES, $OPS_ROLES, $QC_ROLES),
+            'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES, $OPS_ROLES, $QC_ROLES, [17]),
             'permissions' => ['accounts manage', 'Central Payment Report'],
         ],
         'ReportsController' => [
@@ -981,13 +985,13 @@ return [
             'permissions' => ['Vendor Manage', 'Purchase order', 'QC & Internal Audit', 'Operation manage'],
         ],
         'Phase2\\Con_ContractorController' => [
-            'roles'       => array_merge($MGMT_ROLES, $CON_CORE_ROLES, $OPS_ROLES, $ACCOUNTS_ROLES, $QC_ROLES),
-            'permissions' => ['Operation manage', 'Contractor Bill', 'Construction Management', 'Work Order'],
+            'roles'       => array_merge($MGMT_ROLES, $CON_CORE_ROLES, $OPS_ROLES, $PURCHASE_ROLES, $ACCOUNTS_ROLES, $QC_ROLES),
+            'permissions' => ['Operation manage', 'Contractor Bill', 'Construction Management', 'Work Order', 'Purchase order'],
             'helpers'     => ['isOperationRole'],
         ],
         'Phase2\\Con_ContractorBillController' => [
-            'roles'       => array_merge($MGMT_ROLES, $CON_CORE_ROLES, $OPS_ROLES, $ACCOUNTS_ROLES, $QC_ROLES),
-            'permissions' => ['Contractor Bill', 'QC & Internal Audit', 'Operation manage', 'Construction Management', 'site engineer dashboard', 'accounts manage'],
+            'roles'       => array_merge($MGMT_ROLES, $CON_CORE_ROLES, $OPS_ROLES, $PURCHASE_ROLES, $ACCOUNTS_ROLES, $QC_ROLES),
+            'permissions' => ['Contractor Bill', 'QC & Internal Audit', 'Operation manage', 'Construction Management', 'site engineer dashboard', 'accounts manage', 'Purchase order'],
             'helpers'     => ['isOperationRole'],
         ],
         'Phase2\\Con_LaborRequisitionController' => [
@@ -1057,6 +1061,19 @@ return [
         'QcAuditController' => [
             'roles'       => array_merge($MGMT_ROLES, $QC_ROLES, $OPS_ROLES),
             'permissions' => ['QC & Internal Audit', 'QC Dashboard'],
+        ],
+        'AuditReportController' => [
+            // Pure permission-driven (Legacy + Strict RBAC compatible):
+            // Any role granted one of these permissions gets immediate access;
+            // AuditReportController::requirePermission() enforces exact per-report permission.
+            'roles'       => [1],
+            'permissions' => [
+                'Audit Collection Report',
+                'Audit Dept Cashout Report',
+                'Audit Red-Flag Monitor',
+                'Audit Executive Pack Export',
+                'Audit Read-Only Financials',
+            ],
         ],
         'Phase2\\Con_SecurityOperationsController' => [
             'roles'       => array_merge($MGMT_ROLES, $OPS_ROLES, $CON_CORE_ROLES),
