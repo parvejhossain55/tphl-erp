@@ -12,7 +12,12 @@ if (!isset($page)) {
         <nav>
             <ol class="breadcrumb mb-0">
                 <li class="breadcrumb-item fs-5">
-                    <a href="<?= $GLOBALS['base_url'] ?>/home">Home</a>
+                    <?php
+                    $bcHomeUrl = (class_exists('AuthMiddleware') && AuthMiddleware::isStrictUser() && !AuthMiddleware::canAccessUrl('/home'))
+                        ? ($GLOBALS['base_url'] . '/employee-dashboard')
+                        : ($GLOBALS['base_url'] . '/home');
+                    ?>
+                    <a href="<?= $bcHomeUrl ?>">Home</a>
                 </li>
                 <li class="breadcrumb-item active fs-6" aria-current="page">
                     <?php echo $page; ?>

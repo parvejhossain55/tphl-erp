@@ -56,6 +56,7 @@ $GLOBALS['base_url'] = '/TPHL-ERP';
 
 // Load config
 $config = require $root . "/app/config/config.php";
+JwtToken::initFromConfig($config);
 
 // Create DB
 $database = new Database($config);
@@ -82,6 +83,11 @@ $route = trim($route, '/');
 
 if ($route === 'log-client-debug') {
     header('Content-Type: application/json');
+    if (empty($_SESSION['user']['id']) && JwtToken::verify(JwtToken::extractFromRequest()) === null) {
+        http_response_code(401);
+        echo json_encode(['status' => 'error', 'message' => 'Unauthorized']);
+        exit;
+    }
     $input = file_get_contents('php://input');
     $data = json_decode($input, true);
     if ($data) {
@@ -106,7 +112,10 @@ if ($route === 'log-client-debug') {
 // ── Migration: add account_id column to all expense tables ──────────────────
 if ($route === 'run-migration-account-id') {
     $userRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
-    if (!in_array($userRoleId, [1, 3])) { die('Unauthorized.'); }
+    if (!in_array($userRoleId, [1, 3], true)) {
+        AuthMiddleware::logUnauthorized($route, 'inline_migration', ['super_admin_only' => true], 'forbidden_migration');
+        AuthMiddleware::deny403('Access Denied: Super Admin privileges required.', $route);
+    }
     $tables = [
         'fund_requisitions', 'con_labor_requisitions', 'vendor_payment_requests',
         'contractor_bill_requests', 'operational_fund_requests', 'project_other_costs',
@@ -131,7 +140,10 @@ if ($route === 'run-migration-account-id') {
 // ── Resync journals with new COA mappings ────────────────────────────────────
 if ($route === 'run-resync-journals') {
     $userRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
-    if (!in_array($userRoleId, [1, 3])) { die('Unauthorized.'); }
+    if (!in_array($userRoleId, [1, 3], true)) {
+        AuthMiddleware::logUnauthorized($route, 'inline_resync', ['super_admin_only' => true], 'forbidden_resync');
+        AuthMiddleware::deny403('Access Denied: Super Admin privileges required.', $route);
+    }
     header('Content-Type: text/plain; charset=utf-8');
     require_once $root . '/app/services/AutoPostingService.php';
     $svc = new AutoPostingService($db);
@@ -143,45 +155,15 @@ if ($route === 'run-resync-journals') {
     exit;
 }
 
-$public_routes = [
-    '',
-    'admin-login',
-    'logout',
-    'admin-registration',
-    'verify-receipt',
-    'download-receipt',
-    'public-receipt',
-    'api/client-payment-info',
-    'api/project-expenses',
-    'api/client-authenticate',
-    'api/client-details',
-    'run-restore-bookings-payments',
-    'restore-bookings-data',
-    'todo/cron'
-];
+$GLOBALS['route'] = $route;
 
-$isPublicReceiptAccess = (
-    (str_starts_with($route, 'payment-invoice') || $route === 'payment-invoice')
-    && (!empty($_GET['token']) || !empty($_GET['public']) || !empty($_GET['payment_id']))
-);
-
-if (!in_array($route, $public_routes) 
-    && !str_starts_with($route, 'api/') 
-    && !str_starts_with($route, 'verify-receipt')
-    && !str_starts_with($route, 'download-receipt')
-    && !str_starts_with($route, 'public-receipt')
-    && !$isPublicReceiptAccess
-) {
-    checkLogin();
-    checkDashboardAccess($route);
-} else {
-    // logged in user cannot see login page
+// Logged-in users visiting login page are redirected to their role dashboard
+if (AuthMiddleware::isPublicRoute($route)) {
     if (!empty($_SESSION['user']['id']) && ($route === '' || $route === 'admin-login')) {
         redirectByRole();
     }
 }
 
-$GLOBALS['route'] = $route;
 $matched = false;
 $params = [];
 
@@ -252,8 +234,16 @@ if (!$matched) {
         echo "</div></body></html>";
         exit;
     }
-    die("404 - Route not found: $route");
+    // Require authentication before exposing 404 on unknown non-public routes
+    if (!AuthMiddleware::isPublicRoute($route)) {
+        AuthMiddleware::authenticate($db, $route);
+    }
+    http_response_code(404);
+    die("404 - Route not found: " . htmlspecialchars($route, ENT_QUOTES, 'UTF-8'));
 }
+
+// Enforce centralized Bearer Token (JWT) + Role/Permission authorization
+AuthMiddleware::handle($db, $route, $controllerName, $methodName);
 
 // Instantiate controller
 $controller = new $controllerName($db);

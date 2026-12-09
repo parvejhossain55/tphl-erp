@@ -13,7 +13,8 @@ class Con_RecoveryPlanController extends Controller {
         if (!isset($_SESSION['user'])) {
             header("Location: " . $GLOBALS['base_url'] . "/login"); exit;
         }
-        if (!in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 15, 22])) {
+        $hasRbacAccess = \class_exists('AuthMiddleware') && (\AuthMiddleware::isStrictUser() || \AuthMiddleware::hasDynamicControllerAccess('Phase2\\Con_RecoveryPlanController'));
+        if (!$hasRbacAccess && !in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 15, 22])) {
             setError("Access denied.");
             header("Location: " . $GLOBALS['base_url'] . "/con-dashboard"); exit;
         }

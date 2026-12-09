@@ -6312,7 +6312,8 @@ public function discountStatement($bookingId = null)
         $isAccounts = in_array($roleId, [1, 3, 6, 30]);
         $isManagementUser = ($roleId === 1 || $roleId === 3 || strpos($roleName, 'management') !== false || strpos($roleName, 'admin') !== false);
 
-        if (!$isAccounts && !$isManagementUser) {
+        $isStrictRbac = class_exists('AuthMiddleware') && (AuthMiddleware::isStrictUser() || AuthMiddleware::hasDynamicControllerAccess('AccountClientController'));
+        if (!$isStrictRbac && !$isAccounts && !$isManagementUser) {
             setError("You do not have permission to view trash.");
             header("Location: {$GLOBALS['base_url']}/clients-cash-in");
             exit;
@@ -6683,7 +6684,8 @@ public function discountStatement($bookingId = null)
             || hasPermission("Cash In Verify")
             || (function_exists('isClientsCommunicated') && isClientsCommunicated())
             || (function_exists('isAccountsHead') && isAccountsHead())
-            || (function_exists('isAccountsExecutive') && isAccountsExecutive());
+            || (function_exists('isAccountsExecutive') && isAccountsExecutive())
+            || (class_exists('AuthMiddleware') && (AuthMiddleware::isStrictUser() || AuthMiddleware::hasDynamicControllerAccess('AccountClientController')));
 
         if (!$isAuthorized) {
             setError("You do not have permission to access Client-wise Due Tracking.");
@@ -7627,7 +7629,8 @@ public function discountStatement($bookingId = null)
             || hasPermission("Cash In Verify")
             || (function_exists('isClientsCommunicated') && isClientsCommunicated())
             || (function_exists('isAccountsHead') && isAccountsHead())
-            || (function_exists('isAccountsExecutive') && isAccountsExecutive());
+            || (function_exists('isAccountsExecutive') && isAccountsExecutive())
+            || (class_exists('AuthMiddleware') && (AuthMiddleware::isStrictUser() || AuthMiddleware::hasDynamicControllerAccess('AccountClientController')));
     }
 
     /**

@@ -662,7 +662,11 @@
                                             Profile</a>
                                     </li>
                                  
-                                    <?php if (in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 5], true) || in_array((int)($_SESSION['user']['secondary_role_id'] ?? 0), [1, 3], true) || (function_exists('hasPermission') && hasPermission(['role & permission', 'User Manage', 'Add User']))): ?>
+                                    <?php
+                                    $tbCanSeeCreateUser = (class_exists('AuthMiddleware') && AuthMiddleware::isStrictUser())
+                                        ? AuthMiddleware::canAccessUrl('/create-user')
+                                        : (in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 5], true) || in_array((int)($_SESSION['user']['secondary_role_id'] ?? 0), [1, 3], true) || (function_exists('hasPermission') && hasPermission(['role & permission', 'User Manage', 'Add User'])));
+                                    if ($tbCanSeeCreateUser): ?>
                                     <li>
                                         <a href="<?= $GLOBALS['base_url'] ?>/create-user"><svg width="18" height="18" viewBox="0 0 18 18"
                                                 fill="none" xmlns="http://www.w3.org/2000/svg">
