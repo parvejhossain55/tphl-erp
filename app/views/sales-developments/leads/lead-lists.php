@@ -1043,17 +1043,25 @@ $activeCard = $_GET['filter_card'] ?? '';
                             </form>
 
                             <div class="d-flex flex-column gap-2">
-                                <a href="<?= $GLOBALS['base_url'] ?>/follow-up-leads/<?= $lead['id'] ?>"
-                                    class="btn btn-primary btn-sm w-100 d-flex align-items-center gap-2 px-2">
-                                    <span>Follow Up</span>
+                                <div class="d-flex align-items-center gap-1">
+                                    <a href="<?= $GLOBALS['base_url'] ?>/follow-up-leads/<?= $lead['id'] ?>"
+                                        class="btn btn-primary btn-sm flex-grow-1 d-flex align-items-center gap-2 px-2">
+                                        <span>Follow Up</span>
 
-                                    <?php if (!empty($followUpCounts[$lead['id']])): ?>
-                                        <span class="badge bg-white text-dark rounded-circle  justify-content-center"
-                                            style="font-size: 10px; width: 18px; height: 18px;">
-                                            <?= $followUpCounts[$lead['id']] ?>
-                                        </span>
-                                    <?php endif; ?>
-                                </a>
+                                        <?php if (!empty($followUpCounts[$lead['id']])): ?>
+                                            <span class="badge bg-white text-dark rounded-circle  justify-content-center"
+                                                style="font-size: 10px; width: 18px; height: 18px;">
+                                                <?= $followUpCounts[$lead['id']] ?>
+                                            </span>
+                                        <?php endif; ?>
+                                    </a>
+                                    <button type="button"
+                                        class="btn btn-outline-info btn-sm flex-shrink-0 viewLeadHistoryBtn"
+                                        data-lead-id="<?= $lead['id'] ?>"
+                                        title="Lead History">
+                                        <i class="bi bi-clock-history"></i>
+                                    </button>
+                                </div>
 
                                 <a href="<?= $GLOBALS['base_url'] ?>/booking-leads/<?= $lead['id'] ?>"
                                     class="btn btn-secondary btn-sm w-100 d-flex align-items-center gap-2 px-2">
@@ -2069,9 +2077,14 @@ document.addEventListener('DOMContentLoaded', function () {
               <span class="badge ${ac} rounded-pill px-2 py-1 mb-2" style="font-size:.78rem;">${label}</span>
               ${lead.lead_type ? `<span class="badge ${lead.lead_type.toLowerCase() === 'irrelevant' ? 'bg-dark text-white' : 'bg-info-subtle text-info border border-info'} rounded-pill px-2 py-1 mb-2 ms-1" style="font-size:.78rem;">${lead.lead_type}</span>` : ''}
               <div class="d-flex flex-column gap-2">
-                <button type="button" class="btn btn-primary btn-sm w-100 d-flex align-items-center justify-content-center gap-2 px-2 create-followup-btn" data-bs-toggle="modal" data-bs-target="#createFollowUpModal" data-lead-id="${lead.id}">
-                  <span>Follow Up</span>${fuBadge}
-                </button>
+                <div class="d-flex align-items-center gap-1">
+                  <button type="button" class="btn btn-primary btn-sm flex-grow-1 d-flex align-items-center justify-content-center gap-2 px-2 create-followup-btn" data-bs-toggle="modal" data-bs-target="#createFollowUpModal" data-lead-id="${lead.id}">
+                    <span>Follow Up</span>${fuBadge}
+                  </button>
+                  <button type="button" class="btn btn-outline-info btn-sm flex-shrink-0 viewLeadHistoryBtn" data-lead-id="${lead.id}" title="Lead History">
+                    <i class="bi bi-clock-history"></i>
+                  </button>
+                </div>
                 <a href="${base_url}/booking-leads/${lead.id}" class="btn btn-secondary btn-sm w-100 d-flex align-items-center justify-content-center gap-2 px-2">
                   <span>Booking</span>${bkBadge}
                 </a>
