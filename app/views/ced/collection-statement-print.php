@@ -97,11 +97,13 @@ $printMode = $print_mode ?? 'collectors';
         }
         .kpi-row {
             display: flex;
-            gap: 10px;
+            flex-wrap: wrap;
+            gap: 8px;
             margin-bottom: 18px;
         }
         .kpi-box {
-            flex: 1;
+            flex: 1 1 calc(20% - 8px);
+            min-width: 150px;
             padding: 10px 14px;
             border-radius: 6px;
             background: #f8fafc;
@@ -267,11 +269,20 @@ $printMode = $print_mode ?? 'collectors';
     </table>
 
     <!-- KPI Metric Summary -->
+    <?php
+        $printLandShareAmt = ($summary['land_share_amount'] ?? 0) + ($summary['booking_amount'] ?? 0) + ($summary['registration_amount'] ?? 0);
+        $printLandShareCnt = ($summary['land_share_count'] ?? 0) + ($summary['booking_count'] ?? 0) + ($summary['registration_count'] ?? 0);
+    ?>
     <div class="kpi-row">
         <div class="kpi-box">
-            <div class="kpi-label">Total Collections</div>
+            <div class="kpi-label">Total</div>
             <div class="kpi-value font-mono">৳<?= number_format($summary['total_amount'] ?? 0, 2) ?></div>
             <small style="color: #64748b;"><?= number_format($summary['total_count'] ?? 0) ?> Total Trx</small>
+        </div>
+        <div class="kpi-box">
+            <div class="kpi-label">Land Share</div>
+            <div class="kpi-value font-mono" style="color: #0891b2;">৳<?= number_format($printLandShareAmt, 2) ?></div>
+            <small style="color: #64748b;"><?= number_format($printLandShareCnt) ?> Collections</small>
         </div>
         <div class="kpi-box">
             <div class="kpi-label">Development Charge</div>
@@ -284,9 +295,19 @@ $printMode = $print_mode ?? 'collectors';
             <small style="color: #64748b;">Reg: ৳<?= number_format($summary['emi_amount'] ?? 0, 0) ?> &bull; Adv: ৳<?= number_format($summary['advance_emi_amount'] ?? 0, 0) ?></small>
         </div>
         <div class="kpi-box">
-            <div class="kpi-label">Booking &amp; Reg (Rare)</div>
-            <div class="kpi-value font-mono" style="color: #9333ea;">৳<?= number_format(($summary['booking_amount'] ?? 0) + ($summary['registration_amount'] ?? 0), 2) ?></div>
-            <small style="color: #64748b;"><?= number_format(($summary['booking_count'] ?? 0) + ($summary['registration_count'] ?? 0)) ?> Trx</small>
+            <div class="kpi-label">Penalty</div>
+            <div class="kpi-value font-mono" style="color: #dc2626;">৳<?= number_format($summary['penalty_amount'] ?? 0, 2) ?></div>
+            <small style="color: #64748b;"><?= number_format($summary['penalty_count'] ?? 0) ?> Settlements</small>
+        </div>
+        <div class="kpi-box">
+            <div class="kpi-label">Shop Service</div>
+            <div class="kpi-value font-mono" style="color: #ea580c;">৳<?= number_format($summary['shop_service_charge_amount'] ?? 0, 2) ?></div>
+            <small style="color: #64748b;"><?= number_format($summary['shop_service_charge_count'] ?? 0) ?> Collections</small>
+        </div>
+        <div class="kpi-box">
+            <div class="kpi-label">Other Collections</div>
+            <div class="kpi-value font-mono" style="color: #475569;">৳<?= number_format($summary['other_amount'] ?? 0, 2) ?></div>
+            <small style="color: #64748b;"><?= number_format($summary['other_count'] ?? 0) ?> Entries</small>
         </div>
         <div class="kpi-box">
             <div class="kpi-label">Cash Collected</div>
@@ -398,7 +419,7 @@ $printMode = $print_mode ?? 'collectors';
                         <th class="text-end">Booking &amp; Reg (BDT)</th>
                         <th class="text-end">Penalty (BDT)</th>
                         <th class="text-end">Other (BDT)</th>
-                        <th class="text-end">Total Inflow (BDT)</th>
+                        <th class="text-end">Total (BDT)</th>
                         <th>Voucher Entered By</th>
                     </tr>
                 </thead>
