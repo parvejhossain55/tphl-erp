@@ -69,6 +69,10 @@ class ApprovalRequest extends Model
                     'accounts_head_by'     => "INT UNSIGNED NULL DEFAULT NULL",
                     'accounts_head_at'     => "TIMESTAMP NULL DEFAULT NULL",
                     'accounts_head_note'   => "TEXT NULL DEFAULT NULL",
+                    'director_admin_status'=> "VARCHAR(20) NOT NULL DEFAULT 'pending'",
+                    'director_admin_by'    => "INT UNSIGNED NULL DEFAULT NULL",
+                    'director_admin_at'    => "DATETIME NULL DEFAULT NULL",
+                    'director_admin_note'  => "TEXT NULL DEFAULT NULL",
                     'op_head_status'       => "VARCHAR(20) NOT NULL DEFAULT 'pending'",
                     'op_head_by'           => "INT UNSIGNED NULL DEFAULT NULL",
                     'op_head_at'           => "DATETIME NULL DEFAULT NULL",
@@ -99,6 +103,9 @@ class ApprovalRequest extends Model
         $requested_days = (int)($data['requested_days'] ?? 0);
         $requested_by = !empty($data['requested_by']) ? (int)$data['requested_by'] : null;
         $approve_role = $data['approve_role'] ?? 'management';
+        if (strtolower(trim((string)$approve_role)) === 'management' && empty($data['skip_director_admin']) && ($data['status'] ?? 'pending') === 'pending') {
+            $approve_role = 'director_admin';
+        }
         $meta_data = $data['meta_data'] ?? null;
         $request_amount = (float)($data['request_amount'] ?? 0.00);
         $attachment = !empty($data['attachment']) ? $data['attachment'] : null;
@@ -537,9 +544,10 @@ class ApprovalRequest extends Model
         $isAlreadyMgmtApproved = (strtolower($req['status'] ?? '') === 'approved' && !empty($req['approved_by']));
 
         if (($isOver10k || $isPayslipReq || $isIncentiveReq || $isClientRefundReq) && !$isAlreadyPaid && !$isAlreadyMgmtApproved) {
-            // For > 10,000, Payslips, or Incentive Claims (when Management hasn't approved yet): Accounts Head verification complete (Step 2).
-            // ALWAYS forward to Management (Role 1/3) for final executive sign-off!
-            $nextRole = 'management';
+            // For > 10,000, Payslips, Incentive Claims, or Client Refunds (when Management hasn't approved yet):
+            // Accounts Head verification complete -> forward to director_admin (unless already approved by director_admin), then Management!
+            $isDaDone = (strtolower($req['director_admin_status'] ?? 'pending') === 'approved');
+            $nextRole = $isDaDone ? 'management' : 'director_admin';
             $nextStatus = 'pending';
         } else {
             // For <= 10,000 (non-payslip, non-incentive), or when Management has already approved, or historical already paid: fully approved and ready for Accounts Payout!
@@ -871,6 +879,106 @@ class ApprovalRequest extends Model
             $this->db->query("UPDATE lead_bookings SET approval_status = 'rejected' WHERE id = {$sourceId}");
         } elseif ($sourceTable && $sourceId) {
             $this->syncSourceTableStatusDirect($sourceTable, $sourceId, 'rejected', $userId, null, $note);
+        }
+
+        return $res;
+    }
+
+    /**
+     * Approve the Pre-Management (director_admin) stage for an approval request.
+     * Forwards the request to Super Admin / Management ('management') for final sign-off.
+     * Never triggers final source-table approval or accounting journal postings.
+     */
+    public function approveDirectorAdmin($id, $userId = null, $note = null, $approvedAmount = null)
+    {
+        $id = (int)$id;
+        $userId = $userId ? (int)$userId : (int)($_SESSION['user']['id'] ?? 0);
+        $note = ($note !== null && trim((string)$note) !== '') ? trim((string)$note) : 'Approved by Director Admin';
+
+        $req = $this->find($id);
+        if (!$req) {
+            return false;
+        }
+
+        $appAmtSql = "";
+        if ($approvedAmount !== null && (float)$approvedAmount > 0) {
+            $fAmt = (float)$approvedAmount;
+            $appAmtSql = ", approved_amount = {$fAmt}";
+        }
+
+        $stmt = $this->db->prepare("
+            UPDATE {$this->table}
+            SET director_admin_status = 'approved',
+                director_admin_by = ?,
+                director_admin_at = NOW(),
+                director_admin_note = ?,
+                approve_role = 'management',
+                status = CASE WHEN status IN ('paid', 'partially_paid') THEN status ELSE 'pending' END,
+                approval_note = ?
+                {$appAmtSql}
+            WHERE id = ?
+        ");
+        if (!$stmt) {
+            return false;
+        }
+        $daMsg = "Approved by Director Admin. Note: " . $note;
+        $stmt->bind_param('issi', $userId, $note, $daMsg, $id);
+        $res = $stmt->execute();
+        $stmt->close();
+
+        if ($res && !empty($req['source_table']) && !empty($req['source_id'])) {
+            require_once __DIR__ . '/../services/RequisitionRevisionService.php';
+            (new RequisitionRevisionService($this->db))->markResolved((string)$req['source_table'], (int)$req['source_id']);
+        }
+
+        return $res;
+    }
+
+    /**
+     * Reject the Pre-Management (director_admin) stage for an approval request.
+     */
+    public function rejectDirectorAdmin($id, $userId = null, $note = null)
+    {
+        $id = (int)$id;
+        $userId = $userId ? (int)$userId : (int)($_SESSION['user']['id'] ?? 0);
+        $note = ($note !== null && trim((string)$note) !== '') ? trim((string)$note) : 'Rejected by Director Admin';
+
+        $req = $this->find($id);
+        if (!$req) {
+            return false;
+        }
+
+        $stmt = $this->db->prepare("
+            UPDATE {$this->table}
+            SET director_admin_status = 'rejected',
+                director_admin_by = ?,
+                director_admin_at = NOW(),
+                director_admin_note = ?,
+                status = 'rejected',
+                approve_role = 'rejected',
+                approved_by = ?,
+                approved_at = NOW(),
+                rejection_reason = ?,
+                approval_note = ?
+            WHERE id = ?
+        ");
+        if (!$stmt) {
+            return false;
+        }
+        $rejMsg = "Rejected by Director Admin. Note: " . $note;
+        $stmt->bind_param('isissi', $userId, $note, $userId, $note, $rejMsg, $id);
+        $res = $stmt->execute();
+        $stmt->close();
+
+        if ($res && !empty($req['source_table']) && !empty($req['source_id'])) {
+            $sourceTable = (string)$req['source_table'];
+            $sourceId = (int)$req['source_id'];
+            if ($sourceTable === 'project_incentive_claims') {
+                $escNote = $this->db->real_escape_string($note);
+                $this->db->query("UPDATE project_incentive_claims SET claim_status = 'rejected', rejected_by = {$userId}, rejected_at = NOW(), rejection_note = '{$escNote}' WHERE id = {$sourceId}");
+            } else {
+                $this->syncSourceTableStatusDirect($sourceTable, $sourceId, 'rejected', $userId, null, $note);
+            }
         }
 
         return $res;
@@ -1249,7 +1357,7 @@ class ApprovalRequest extends Model
                 SET 
                     department = 'Accounts',
                     request_type = 'advance_salary_payment',
-                    approve_role = 'management',
+                    approve_role = 'director_admin',
                     status = 'pending',
                     approved_amount = NULL,
                     approved_by = NULL,
@@ -1266,10 +1374,10 @@ class ApprovalRequest extends Model
             // Update payslip hr_status
             $this->db->query("UPDATE payslips SET hr_status = 'approved' WHERE id = {$sourceId}");
 
-            // Forward to management for final approval
+            // Forward to director_admin before final management approval
             $sqlForward = "UPDATE {$this->table}
                 SET 
-                    approve_role = 'management',
+                    approve_role = 'director_admin',
                     status = 'pending',
                     approved_amount = NULL,
                     approved_by = NULL,
@@ -1287,7 +1395,17 @@ class ApprovalRequest extends Model
         $userPriRoleSession = (int)($_SESSION['user']['primary_role_id'] ?? 0);
         $isSessionPurchaseHead = in_array(17, [$userRoleSession, $userSecRoleSession, $userPriRoleSession], true);
         $roleNameSession = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
-        $isMgmtOverride = (in_array($userRoleSession, [1, 3, 38], true) || strpos($roleNameSession, 'director') !== false || strpos($roleNameSession, 'dceo') !== false || strpos($roleNameSession, 'management') !== false) && !in_array($userRoleSession, [33, 34, 35], true);
+        $isDirectorAdminSession = ($roleNameSession === 'director_admin');
+        $isMgmtOverride = !$isDirectorAdminSession && (in_array($userRoleSession, [1, 3, 38], true) || strpos($roleNameSession, 'director') !== false || strpos($roleNameSession, 'dceo') !== false || strpos($roleNameSession, 'management') !== false) && !in_array($userRoleSession, [33, 34, 35], true);
+
+        // If currently at director_admin stage and not overridden by Top Management, process director_admin stage only
+        if (strpos(strtolower($request['approve_role'] ?? ''), 'director_admin') !== false && !$isMgmtOverride) {
+            if ($status === 'approved') {
+                return $this->approveDirectorAdmin($id, $approvedBy, $approvalNote, $approvedAmount);
+            } elseif ($status === 'rejected') {
+                return $this->rejectDirectorAdmin($id, $approvedBy, $approvalNote);
+            }
+        }
 
         if ($sourceTable === 'vendor_payment_requests' && in_array(strtolower($request['approve_role'] ?? ''), ['purchase_head', 'purchase', 'purchase team leader', 'purchase_lead'], true) && $status === 'approved' && !$isMgmtOverride) {
             $stmtPh = $this->db->prepare("UPDATE vendor_payment_requests SET purchase_head_approved_by_id = ?, purchase_head_approved_at = NOW(), purchase_head_note = ? WHERE id = ?");
@@ -1424,10 +1542,10 @@ class ApprovalRequest extends Model
                 $stmtEa->close();
             }
 
-            // Forward to management instead of marking as completed
+            // Forward to director_admin before management
             $sqlForward = "UPDATE {$this->table}
                 SET 
-                    approve_role = 'management',
+                    approve_role = 'director_admin',
                     status = 'pending',
                     request_amount = ?,
                     approved_amount = NULL,
@@ -1501,7 +1619,7 @@ class ApprovalRequest extends Model
                 $stmtFr->execute();
                 $stmtFr->close();
             }
-            $sqlForward = "UPDATE {$this->table} SET approve_role = 'management', status = 'pending', request_amount = ?, approved_amount = NULL, approved_by = NULL, approval_note = ?, approved_at = NULL WHERE id = ?";
+            $sqlForward = "UPDATE {$this->table} SET approve_role = 'director_admin', status = 'pending', request_amount = ?, approved_amount = NULL, approved_by = NULL, approval_note = ?, approved_at = NULL WHERE id = ?";
             $stmtForward = $this->db->prepare($sqlForward);
             $qcNote = "Audited & Approved by QC. Note: " . ($approvalNote ?? '');
             $stmtForward->bind_param('dsi', $qcApprovedAmt, $qcNote, $id);
@@ -1599,7 +1717,7 @@ class ApprovalRequest extends Model
                 $stmtOf->execute();
                 $stmtOf->close();
             }
-            $sqlForward = "UPDATE {$this->table} SET approve_role = 'management,site operator', status = 'pending', approval_note = ? WHERE id = ?";
+            $sqlForward = "UPDATE {$this->table} SET approve_role = 'director_admin,site operator', status = 'pending', approval_note = ? WHERE id = ?";
             $stmtForward = $this->db->prepare($sqlForward);
             $phNote = "Approved by Head of Purchase. Note: " . ($approvalNote ?? '');
             $stmtForward->bind_param('si', $phNote, $id);
@@ -1656,7 +1774,7 @@ class ApprovalRequest extends Model
                 $stmtPoc->execute();
                 $stmtPoc->close();
             }
-            $sqlForward = "UPDATE {$this->table} SET approve_role = 'management', status = 'pending', request_amount = ?, approved_amount = NULL, approved_by = NULL, approval_note = ?, approved_at = NULL WHERE id = ?";
+            $sqlForward = "UPDATE {$this->table} SET approve_role = 'director_admin', status = 'pending', request_amount = ?, approved_amount = NULL, approved_by = NULL, approval_note = ?, approved_at = NULL WHERE id = ?";
             $stmtForward = $this->db->prepare($sqlForward);
             $qcNote = "Audited & Approved by QC. Note: " . ($approvalNote ?? '');
             $stmtForward->bind_param('dsi', $qcApprovedAmt, $qcNote, $id);
@@ -1722,7 +1840,7 @@ class ApprovalRequest extends Model
 
             $escOverrideNote = $this->db->real_escape_string(($approvalNote ?: 'Approved by Management') . ' (Management Override)');
             $overrideBySql = $isMgmtOverride
-                ? ", op_head_by = COALESCE(op_head_by, " . (int)$approvedBy . "), op_head_at = COALESCE(op_head_at, NOW()), op_head_note = COALESCE(op_head_note, '{$escOverrideNote}'), accounts_head_by = COALESCE(accounts_head_by, " . (int)$approvedBy . "), accounts_head_at = COALESCE(accounts_head_at, NOW()), accounts_head_note = COALESCE(accounts_head_note, '{$escOverrideNote}')"
+                ? ", op_head_by = COALESCE(op_head_by, " . (int)$approvedBy . "), op_head_at = COALESCE(op_head_at, NOW()), op_head_note = COALESCE(op_head_note, '{$escOverrideNote}'), accounts_head_by = COALESCE(accounts_head_by, " . (int)$approvedBy . "), accounts_head_at = COALESCE(accounts_head_at, NOW()), accounts_head_note = COALESCE(accounts_head_note, '{$escOverrideNote}'), director_admin_status = IF(director_admin_status = 'pending', 'approved', director_admin_status), director_admin_by = COALESCE(director_admin_by, " . (int)$approvedBy . "), director_admin_at = COALESCE(director_admin_at, NOW()), director_admin_note = COALESCE(director_admin_note, '{$escOverrideNote}')"
                 : "";
 
             $sql = "UPDATE {$this->table}
@@ -2603,7 +2721,8 @@ class ApprovalRequest extends Model
             return "1=0";
         }
 
-        $isManagement = in_array($userRoleId, [1, 3, 38], true) || in_array($roleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true);
+        $isDirectorAdmin = ($roleName === 'director_admin');
+        $isManagement = !$isDirectorAdmin && (in_array($userRoleId, [1, 3, 38], true) || in_array($roleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true));
         $isSiteOperator = in_array($userRoleId, [20, 32], true) || strpos($roleName, 'operation head') !== false || strpos($roleName, 'admin & operation') !== false;
         $isAccountsHead = ($userRoleId === 30) || strpos($roleName, 'accounts head') !== false;
         $isAccounts = ($userRoleId === 6) || (strpos($roleName, 'account') !== false && !$isAccountsHead);
@@ -2673,6 +2792,10 @@ class ApprovalRequest extends Model
                 return "({$siteOpCond} OR {$salesHeadCond})";
             }
             return $siteOpCond;
+        } elseif ($isDirectorAdmin) {
+            return "({$prefix}status IN ('pending', 'partially_approved', '')
+                    AND FIND_IN_SET('director_admin', LOWER(REPLACE({$prefix}approve_role, ', ', ','))) > 0
+                    AND ({$prefix}director_admin_status = 'pending' OR {$prefix}director_admin_status IS NULL OR {$prefix}director_admin_status = ''))";
         } elseif ($isManagement) {
             $mgmtCond = "({$prefix}status IN ('pending', 'partially_approved', '') 
                     AND (LOWER({$prefix}approve_role) IN ('management', 'operations') OR {$prefix}approve_role IS NULL OR {$prefix}approve_role = '' OR {$prefix}source_table = 'payslips')
@@ -3046,7 +3169,8 @@ class ApprovalRequest extends Model
         }
         $isChiefOfficer = (in_array($userRoleId, [33, 34, 35], true) || in_array($sessionRoleName, ['chief officer', 'management viewer', 'seal ceo'], true));
 
-        $isFullManagement = !$isChiefOfficer && (in_array($userRoleId, [1, 3, 38], true) || in_array($sessionRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true));
+        $isDirectorAdmin = ($sessionRoleName === 'director_admin') || ($userRoleId === 42);
+        $isFullManagement = !$isChiefOfficer && !$isDirectorAdmin && (in_array($userRoleId, [1, 3, 38], true) || in_array($sessionRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true));
         $isRole20 = in_array($userRoleId, [20, 32], true) || strpos($sessionRoleName, 'operation head') !== false || strpos($sessionRoleName, 'admin & operation') !== false;
         $isSalesHead = in_array(9, [$userRoleId, $userSecRoleId], true) 
             || strpos($sessionRoleName, 'sales team head') !== false 
@@ -3067,6 +3191,7 @@ class ApprovalRequest extends Model
                     approve_role,
                     op_head_status,
                     accounts_head_status,
+                    director_admin_status,
                     status,
                     department,
                     requested_by
@@ -3130,6 +3255,13 @@ class ApprovalRequest extends Model
                                 $isActionable = true;
                             }
                         } elseif (in_array($appRole, ['management', 'operations', '']) && ($amt <= 10000.01 || !$opDone)) {
+                            $isActionable = true;
+                        }
+                    }
+                } elseif ($isDirectorAdmin) {
+                    if (in_array($rowStatus, ['pending', 'partially_approved', ''])) {
+                        $daDone = (strtolower($pRow['director_admin_status'] ?? 'pending') === 'approved');
+                        if (strpos($appRole, 'director_admin') !== false && !$daDone) {
                             $isActionable = true;
                         }
                     }
@@ -3423,6 +3555,10 @@ class ApprovalRequest extends Model
                     ar.accounts_head_by,
                     ar.accounts_head_at,
                     ar.accounts_head_note,
+                    ar.director_admin_status,
+                    ar.director_admin_by,
+                    ar.director_admin_at,
+                    ar.director_admin_note,
                     ar.sales_head_status,
                     ar.sales_head_by,
                     ar.sales_head_at,
@@ -3449,7 +3585,10 @@ class ApprovalRequest extends Model
                     IFNULL(des_op.name, 'Admin & Operation Head') AS op_head_designation,
                     u_ah.full_name AS accounts_head_name,
                     e_ah.employee_id AS accounts_head_code,
-                    IFNULL(des_ah.name, 'AGM - Finance & Accounts') AS accounts_head_designation
+                    IFNULL(des_ah.name, 'AGM - Finance & Accounts') AS accounts_head_designation,
+                    u_da.full_name AS director_admin_name,
+                    e_da.employee_id AS director_admin_code,
+                    IFNULL(des_da.name, 'Director Admin') AS director_admin_designation
                 FROM approval_requests ar
                 LEFT JOIN users u_req ON ar.requested_by = u_req.id
                 LEFT JOIN employees e_req ON (e_req.user_id = u_req.id OR e_req.id = u_req.employee_id)
@@ -3466,8 +3605,11 @@ class ApprovalRequest extends Model
                 LEFT JOIN users u_ah ON ar.accounts_head_by = u_ah.id
                 LEFT JOIN employees e_ah ON (e_ah.user_id = u_ah.id OR e_ah.id = u_ah.employee_id)
                 LEFT JOIN designations des_ah ON des_ah.id = COALESCE(e_ah.designation_id, u_ah.designation_id)
+                LEFT JOIN users u_da ON ar.director_admin_by = u_da.id
+                LEFT JOIN employees e_da ON (e_da.user_id = u_da.id OR e_da.id = u_da.employee_id)
+                LEFT JOIN designations des_da ON des_da.id = COALESCE(e_da.designation_id, u_da.designation_id)
                 WHERE {$whereClause}
-                ORDER BY COALESCE(ar.updated_at, ar.created_at) DESC, ar.id DESC";
+                ORDER BY ar.created_at DESC, ar.id DESC";
 
         if ($limit > 0) {
             $sql .= " LIMIT ? OFFSET ?";
@@ -3582,6 +3724,9 @@ class ApprovalRequest extends Model
             $appRole = strtolower($row['approve_role'] ?? 'management');
             if (empty($appRole)) $appRole = 'management';
             $rowAhStatus = strtolower($row['accounts_head_status'] ?? 'pending');
+            $isDaDoneRow = (strtolower($row['director_admin_status'] ?? 'pending') === 'approved');
+            $preMgmtRole = (!$isDaDoneRow && $appRole !== 'management') ? 'director_admin' : 'management';
+            $preMgmtLabel = ($preMgmtRole === 'director_admin') ? 'Director Admin' : 'Management';
 
             if ($row['source_table'] === 'client_refund_requests' && in_array(strtolower($row['status'] ?? ''), ['pending', 'partially_approved', ''])) {
                 $rfSalesSt = strtolower($row['sales_head_status'] ?? 'pending');
@@ -3613,9 +3758,9 @@ class ApprovalRequest extends Model
                     $pendingStageLabel   = 'Pending Accounts Head';
                     $pendingForText      = 'Accounts Head';
                 } else {
-                    $row['approve_role'] = 'management';
-                    $pendingStageLabel   = 'Pending Super Admin';
-                    $pendingForText      = 'Super Admin';
+                    $row['approve_role'] = $preMgmtRole;
+                    $pendingStageLabel   = ($preMgmtRole === 'director_admin') ? 'Pending Director Admin' : 'Pending Super Admin';
+                    $pendingForText      = ($preMgmtRole === 'director_admin') ? 'Director Admin' : 'Super Admin';
                 }
             } elseif ($appRole === 'dept_head') {
                 $pendingStageLabel = 'Pending Dept Head';
@@ -3635,6 +3780,9 @@ class ApprovalRequest extends Model
             } elseif ($appRole === 'qc') {
                 $pendingStageLabel = 'Pending QC & Audit';
                 $pendingForText = 'QC & Internal Audit Head';
+            } elseif ($appRole === 'director_admin') {
+                $pendingStageLabel = 'Pending Director Admin';
+                $pendingForText = 'Director Admin';
             } elseif ($row['source_table'] === 'client_refund_requests' && $appRole === 'management') {
                 $pendingStageLabel = 'Pending Super Admin';
                 $pendingForText = 'Super Admin';
@@ -3675,9 +3823,9 @@ class ApprovalRequest extends Model
                         $pendingForText = 'Accounts Head';
                         $row['approve_role'] = 'accounts_head';
                     } else {
-                        $pendingStageLabel = 'Pending Management (>10K)';
-                        $pendingForText = 'Management';
-                        $row['approve_role'] = 'management';
+                        $pendingStageLabel = 'Pending ' . $preMgmtLabel . ' (>10K)';
+                        $pendingForText = $preMgmtLabel;
+                        $row['approve_role'] = $preMgmtRole;
                     }
                 } else {
                     if ($rowOpStatus === 'approved' || in_array(strtolower($row['status'] ?? ''), ['approved', 'partially_approved'])) {
@@ -3812,16 +3960,16 @@ class ApprovalRequest extends Model
                                     $pendingStageLabel = 'Pending Accounts Head (>10K)';
                                     $pendingForText = 'Accounts Head';
                                 } else {
-                                    $row['approve_role'] = 'management';
+                                    $row['approve_role'] = $preMgmtRole;
                                     $row['status'] = 'pending';
-                                    $pendingStageLabel = 'Pending Management (>10K)';
-                                    $pendingForText = 'Management';
+                                    $pendingStageLabel = 'Pending ' . $preMgmtLabel . ' (>10K)';
+                                    $pendingForText = $preMgmtLabel;
                                 }
                             } else {
-                                $row['approve_role'] = 'management';
+                                $row['approve_role'] = $preMgmtRole;
                                 $row['status'] = 'pending';
-                                $pendingStageLabel = 'Pending Management';
-                                $pendingForText = 'Management / Operation Head';
+                                $pendingStageLabel = 'Pending ' . $preMgmtLabel;
+                                $pendingForText = $preMgmtLabel . ' / Operation Head';
                             }
                         } elseif ($lrStatus === 'management_approved') {
                             $row['status'] = 'approved';
@@ -3945,10 +4093,10 @@ class ApprovalRequest extends Model
                                     $pendingStageLabel = 'Pending Accounts Head (>10K)';
                                     $pendingForText = 'Accounts Head';
                                 } else {
-                                    $row['approve_role'] = 'management';
+                                    $row['approve_role'] = $preMgmtRole;
                                     $row['status'] = 'pending';
-                                    $pendingStageLabel = 'Pending Management (>10K)';
-                                    $pendingForText = 'Management';
+                                    $pendingStageLabel = 'Pending ' . $preMgmtLabel . ' (>10K)';
+                                    $pendingForText = $preMgmtLabel;
                                 }
                             }
                         } elseif (in_array($vStatus, ['approved', 'management approved', 'management_approved'])) {
@@ -4074,16 +4222,16 @@ class ApprovalRequest extends Model
                                     $pendingStageLabel = 'Pending Accounts Head (>10K)';
                                     $pendingForText = 'Accounts Head';
                                 } else {
-                                    $row['approve_role'] = 'management';
+                                    $row['approve_role'] = $preMgmtRole;
                                     $row['status'] = 'pending';
-                                    $pendingStageLabel = 'Pending Management (>10K)';
-                                    $pendingForText = 'Management';
+                                    $pendingStageLabel = 'Pending ' . $preMgmtLabel . ' (>10K)';
+                                    $pendingForText = $preMgmtLabel;
                                 }
                             } else {
-                                $row['approve_role'] = 'management';
+                                $row['approve_role'] = $preMgmtRole;
                                 $row['status'] = 'pending';
-                                $pendingStageLabel = 'Pending Management';
-                                $pendingForText = 'Management / Operation Head';
+                                $pendingStageLabel = 'Pending ' . $preMgmtLabel;
+                                $pendingForText = $preMgmtLabel . ' / Operation Head';
                             }
                         } elseif ($pocStatus === 'management_approved' || $pocStatus === 'approved') {
                             $row['status'] = 'approved';
@@ -4175,16 +4323,16 @@ class ApprovalRequest extends Model
                                     $pendingStageLabel = 'Pending Accounts Head (>10K)';
                                     $pendingForText = 'Accounts Head';
                                 } else {
-                                    $row['approve_role'] = 'management';
+                                    $row['approve_role'] = $preMgmtRole;
                                     $row['status'] = 'pending';
-                                    $pendingStageLabel = 'Pending Management (>10K)';
-                                    $pendingForText = 'Management';
+                                    $pendingStageLabel = 'Pending ' . $preMgmtLabel . ' (>10K)';
+                                    $pendingForText = $preMgmtLabel;
                                 }
                             } else {
-                                $row['approve_role'] = 'management';
+                                $row['approve_role'] = $preMgmtRole;
                                 $row['status'] = 'pending';
-                                $pendingStageLabel = 'Pending Management';
-                                $pendingForText = 'Management / Operation Head';
+                                $pendingStageLabel = 'Pending ' . $preMgmtLabel;
+                                $pendingForText = $preMgmtLabel . ' / Operation Head';
                             }
                         } elseif ($frStatus === 'approved') {
                             $row['status'] = 'approved';
@@ -4198,7 +4346,7 @@ class ApprovalRequest extends Model
                                 $pendingForText = 'Accounts & Finance';
                             }
                         } elseif ($frStatus === 'partially_approved') {
-                            $row['approve_role'] = 'management';
+                            $row['approve_role'] = $preMgmtRole;
                             $row['status'] = 'partially_approved';
                         } elseif ($frStatus === 'rejected') {
                             $row['status'] = 'rejected';
@@ -4290,9 +4438,9 @@ class ApprovalRequest extends Model
                             $pendingForText = 'Accounts & Finance';
                         } else {
                             $row['status'] = 'pending';
-                            $row['approve_role'] = 'management';
-                            $pendingStageLabel = 'Pending Management';
-                            $pendingForText = 'Management Approval';
+                            $row['approve_role'] = $preMgmtRole;
+                            $pendingStageLabel = 'Pending ' . $preMgmtLabel;
+                            $pendingForText = $preMgmtLabel . ' Approval';
                         }
                     }
                 }
@@ -4378,10 +4526,18 @@ class ApprovalRequest extends Model
                             $pendingStageLabel = 'Pending QC & Audit';
                             $pendingForText = 'QC & Internal Audit Head';
                         } else {
-                            $row['approve_role'] = 'management';
-                            $row['status'] = 'pending';
-                            $pendingStageLabel = 'Pending Management';
-                            $pendingForText = 'Management / Operation Head';
+                            $isOpoOver10k = ((float)($row['request_amount'] ?? 0) > 10000.01);
+                            if ($isOpoOver10k && $rowAhStatus === 'approved' && !$isDaDoneRow && $appRole !== 'management') {
+                                $row['approve_role'] = 'director_admin';
+                                $row['status'] = 'pending';
+                                $pendingStageLabel = 'Pending Director Admin (>10K)';
+                                $pendingForText = 'Director Admin';
+                            } else {
+                                $row['approve_role'] = 'management';
+                                $row['status'] = 'pending';
+                                $pendingStageLabel = 'Pending Management';
+                                $pendingForText = 'Management / Operation Head';
+                            }
                         }
 
                         if ($peaRow['payment_status'] === 'paid') {
@@ -4478,10 +4634,10 @@ class ApprovalRequest extends Model
                                     $pendingStageLabel = 'Pending Accounts Head (>10K)';
                                     $pendingForText = 'Accounts Head';
                                 } else {
-                                    $row['approve_role'] = 'management';
+                                    $row['approve_role'] = $preMgmtRole;
                                     $row['status'] = 'pending';
-                                    $pendingStageLabel = 'Pending Management (>10K)';
-                                    $pendingForText = 'Management';
+                                    $pendingStageLabel = 'Pending ' . $preMgmtLabel . ' (>10K)';
+                                    $pendingForText = $preMgmtLabel;
                                 }
                             }
                         } elseif ($cbStatus === 'approved') {
@@ -4641,10 +4797,11 @@ class ApprovalRequest extends Model
                                 $pendingStageLabel = 'Pending QC & Audit';
                                 $pendingForText = 'QC & Internal Audit Head';
                             } elseif ($eaStatus === 'qc_approved') {
-                                $row['approve_role'] = 'management';
+                                $isDaDoneEa = (strtolower($row['director_admin_status'] ?? 'pending') === 'approved');
+                                $row['approve_role'] = $isDaDoneEa ? 'management' : 'director_admin';
                                 $row['status'] = 'pending';
-                                $pendingStageLabel = 'Pending Management';
-                                $pendingForText = 'Management / Role 20';
+                                $pendingStageLabel = $isDaDoneEa ? 'Pending Management' : 'Pending Director Admin';
+                                $pendingForText = $isDaDoneEa ? 'Management' : 'Director Admin';
                             } elseif ($eaStatus === 'approved') {
                                 $row['approve_role'] = 'accounts';
                                 $row['status'] = 'approved';
@@ -4814,8 +4971,9 @@ class ApprovalRequest extends Model
 
         $isChiefOfficer = (in_array($userRoleId, [33, 34, 35], true) || in_array($sessionRoleName, ['chief officer', 'management viewer', 'seal ceo'], true));
 
-        // Full Management: Super Admin (3), Admin (1)
-        $isFullManagement = !$isChiefOfficer && (in_array($userRoleId, [1, 3, 38], true) || in_array($sessionRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true));
+        // Full Management: Super Admin (3), Admin (1), Board of Director (38) — exclude director_admin
+        $isDirectorAdmin = ($sessionRoleName === 'director_admin');
+        $isFullManagement = !$isChiefOfficer && !$isDirectorAdmin && (in_array($userRoleId, [1, 3, 38], true) || in_array($sessionRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true));
 
         // Site Operator / Admin & Operation Head: Role 20, Role 32
         $isRole20 = in_array($userRoleId, [20, 32], true) || strpos($sessionRoleName, 'operation head') !== false || strpos($sessionRoleName, 'admin & operation') !== false;
@@ -4859,7 +5017,7 @@ class ApprovalRequest extends Model
         $isReportingBoss = !empty($subordinateUserIds);
         $isDesignatedDeptHead = in_array($userRoleId, [5, 9, 10, 14], true) || (strpos($sessionRoleName, 'head') !== false && !in_array($userRoleId, [8, 11, 12, 16, 18, 19, 21, 23, 25]));
 
-        $isActionableByCurrentUser = function($item) use ($isChiefOfficer, $isFullManagement, $isRole20, $isSalesHead, $isAccountsHead, $isAccounts, $isHR, $isQC, $isPurchase, $isPurchaseHead, $isPM, $isReportingBoss, $isDesignatedDeptHead, $subordinateUserIds, $userId) {
+        $isActionableByCurrentUser = function($item) use ($isChiefOfficer, $isDirectorAdmin, $isFullManagement, $isRole20, $isSalesHead, $isAccountsHead, $isAccounts, $isHR, $isQC, $isPurchase, $isPurchaseHead, $isPM, $isReportingBoss, $isDesignatedDeptHead, $subordinateUserIds, $userId) {
             // Chief Officer cannot approve anything
             if ($isChiefOfficer) {
                 return false;
@@ -4885,6 +5043,8 @@ class ApprovalRequest extends Model
                     return ($isPending && ($isSalesHead || $isRole20 || $isFullManagement));
                 } elseif ($approveRole === 'accounts_head') {
                     return ($isPending && ($isAccountsHead || $isFullManagement));
+                } elseif ($approveRole === 'director_admin') {
+                    return ($isPending && ($isDirectorAdmin || $isFullManagement));
                 } elseif ($approveRole === 'management') {
                     return ($isPending && $isFullManagement);
                 } elseif ($status === 'approved' || $approveRole === 'accounts') {
@@ -4950,6 +5110,13 @@ class ApprovalRequest extends Model
                 if ($srcTbl === 'payslips') return false;
                 if (!in_array($approveRole, ['management', 'operations', 'accounts_head', ''])) return false;
                 return ($opStatus !== 'approved');
+            }
+
+            // 2b. Director Admin (Pre-Management stage before Super Admin):
+            if ($isDirectorAdmin) {
+                if (!$isPending) return false;
+                $daSt = strtolower($item['director_admin_status'] ?? 'pending');
+                return (strpos($approveRole, 'director_admin') !== false && $daSt !== 'approved');
             }
 
             // 3. Full Management (Super Admin 3, Admin 1):
@@ -5100,14 +5267,14 @@ class ApprovalRequest extends Model
                     $approveRole = (($row['purchase_head_status'] ?? 'not_required') === 'pending') ? 'purchase_head' : 'qc';
                     $status = 'pending';
                 } elseif ($frStatus === 'pending') {
-                    $approveRole = 'management';
+                    $approveRole = 'director_admin';
                     $status = 'pending';
                 } elseif ($frStatus === 'approved') {
                     $approveRole = 'accounts';
                     $status = 'approved';
                 } elseif ($frStatus === 'partially_approved') {
-                    // Approved part -> Accounts Head / Accounts; remaining balance stays with Management
-                    $approveRole = 'management';
+                    // Approved part -> Accounts Head / Accounts; remaining balance stays with Director Admin / Management
+                    $approveRole = 'director_admin';
                     $status = 'partially_approved';
                 } elseif (in_array($frStatus, ['paid', 'partially_paid'])) {
                     $approveRole = 'accounts';
@@ -5153,9 +5320,14 @@ class ApprovalRequest extends Model
                     WHEN fr.status = 'pending_dept' THEN 'dept_head'
                     WHEN fr.status = 'pending_qc' AND fr.purchase_head_status = 'pending' THEN 'purchase_head'
                     WHEN fr.status = 'pending_qc' THEN 'qc'
-                    WHEN fr.status = 'pending' THEN CASE WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head' ELSE 'management' END
+                    WHEN fr.status = 'pending' THEN CASE
+                        WHEN fr.amount > 10000 AND (ar.op_head_status IS NULL OR ar.op_head_status != 'approved') THEN 'operations'
+                        WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head'
+                        WHEN (ar.director_admin_status IS NULL OR ar.director_admin_status != 'approved') THEN 'director_admin'
+                        ELSE 'management'
+                    END
                     WHEN fr.status = 'approved' THEN CASE WHEN ar.accounts_head_status = 'approved' THEN 'accounts' ELSE 'accounts_head' END
-                    WHEN fr.status = 'partially_approved' THEN 'management'
+                    WHEN fr.status = 'partially_approved' THEN CASE WHEN (ar.director_admin_status IS NULL OR ar.director_admin_status != 'approved') THEN 'director_admin' ELSE 'management' END
                     WHEN fr.status IN ('paid', 'partially_paid') THEN 'completed'
                     WHEN fr.status = 'rejected' THEN 'management'
                     ELSE ar.approve_role 
@@ -5287,7 +5459,7 @@ class ApprovalRequest extends Model
                     WHEN pea.purchase_head_status = 'pending' THEN 'purchase_head'
                     WHEN pea.qc_audit_status = 'pending' THEN 'qc'
                     WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head'
-                    ELSE 'management'
+                    ELSE CASE WHEN (ar.director_admin_status IS NULL OR ar.director_admin_status != 'approved') THEN 'director_admin' ELSE 'management' END
                 END,
                 ar.approved_by = COALESCE(pea.mgmt_by, pea.qc_audit_by, pea.purchase_head_by, pea.operations_by, pea.it_head_by, pea.dept_head_by, ar.approved_by),
                 ar.approved_at = COALESCE(pea.mgmt_at, pea.qc_audit_at, pea.purchase_head_at, pea.operations_at, pea.it_head_at, pea.dept_head_at, ar.approved_at),
@@ -5384,7 +5556,7 @@ class ApprovalRequest extends Model
                     WHEN lr.status = 'pending' THEN 'pm'
                     WHEN lr.status = 'payment_requested' AND lr.purchase_head_status = 'pending' THEN 'purchase_head'
                     WHEN lr.status = 'payment_requested' THEN 'qc'
-                    WHEN lr.status IN ('qc_approved', 'pm_payment_approved') THEN CASE WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head' ELSE 'management' END
+                    WHEN lr.status IN ('qc_approved', 'pm_payment_approved') THEN CASE WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head' WHEN (ar.director_admin_status IS NULL OR ar.director_admin_status != 'approved') THEN 'director_admin' ELSE 'management' END
                     WHEN lr.status = 'management_approved' THEN CASE WHEN ar.accounts_head_status = 'approved' THEN 'accounts' ELSE 'accounts_head' END
                     WHEN lr.status IN ('paid', 'labor_disbursed') THEN 'completed'
                     WHEN lr.status = 'partially_paid' THEN 'accounts'
@@ -5512,7 +5684,7 @@ class ApprovalRequest extends Model
                     WHEN poc.status = 'pending' AND poc.dept_head_status = 'pending' THEN 'dept_head'
                     WHEN poc.status = 'pending' AND poc.purchase_head_status = 'pending' THEN 'purchase_head'
                     WHEN poc.status = 'pending' THEN 'qc'
-                    WHEN poc.status = 'qc_approved' THEN CASE WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head' ELSE 'management' END
+                    WHEN poc.status = 'qc_approved' THEN CASE WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head' WHEN (ar.director_admin_status IS NULL OR ar.director_admin_status != 'approved') THEN 'director_admin' ELSE 'management' END
                     WHEN poc.status = 'management_approved' THEN CASE WHEN ar.accounts_head_status = 'approved' THEN 'accounts' ELSE 'accounts_head' END
                     WHEN poc.status = 'paid' THEN 'completed'
                     ELSE ar.approve_role
@@ -5539,7 +5711,7 @@ class ApprovalRequest extends Model
                OR (poc.status = 'paid' AND ar.approve_role != 'completed')
                OR (poc.status = 'management_approved' AND ar.status != 'approved')
                OR (poc.status = 'rejected' AND ar.status != 'rejected')
-               OR (poc.status = 'qc_approved' AND ar.approve_role NOT IN ('management', 'accounts_head'))
+               OR (poc.status = 'qc_approved' AND ar.approve_role NOT IN ('management', 'accounts_head', 'director_admin'))
         ";
         @$this->db->query($syncSql);
     }
@@ -5666,7 +5838,7 @@ class ApprovalRequest extends Model
                     WHEN vpr.status IN ('Submitted', 'Draft') THEN IF(vpr.purchase_head_approved_by_id IS NULL, 'purchase_head', 'qc')
                     WHEN vpr.status = 'QC Approved' AND ar.op_head_status = 'approved' THEN 
                         CASE 
-                            WHEN ar.accounts_head_status = 'approved' THEN (CASE WHEN ar.request_amount <= 10000.01 THEN 'accounts' ELSE 'management' END)
+                            WHEN ar.accounts_head_status = 'approved' THEN (CASE WHEN ar.request_amount <= 10000.01 THEN 'accounts' WHEN (ar.director_admin_status IS NULL OR ar.director_admin_status != 'approved') THEN 'director_admin' ELSE 'management' END)
                             ELSE 'accounts_head' 
                         END
                     WHEN vpr.status = 'QC Approved' THEN 'operations'
@@ -5710,7 +5882,7 @@ class ApprovalRequest extends Model
                 END
             WHERE 
                 -- Items where QC has approved, but approval_request is not aligned with Op Head / Accounts Head / Management
-                (vpr.status = 'QC Approved' AND ar.approve_role NOT IN ('operations', 'management', 'accounts_head', 'accounts'))
+                (vpr.status = 'QC Approved' AND ar.approve_role NOT IN ('operations', 'management', 'accounts_head', 'director_admin', 'accounts'))
                 OR (vpr.status = 'QC Approved' AND ar.op_head_status = 'approved' AND ar.accounts_head_status != 'approved' AND ar.approve_role != 'accounts_head')
                 -- Items where Management has approved, but approval_request is not in accounts / approved
                 OR (vpr.status = 'Approved' AND (ar.approve_role NOT IN ('accounts', 'accounts_head') OR ar.status != 'approved'))
@@ -5851,7 +6023,7 @@ class ApprovalRequest extends Model
                     WHEN cbr.status = 'verified' AND cbr.qc_approved_at IS NULL THEN IF(cbr.purchase_head_approved_by_id IS NULL, 'purchase_head', 'qc')
                     WHEN cbr.status = 'qc_approved' AND ar.op_head_status = 'approved' THEN 
                         CASE 
-                            WHEN ar.accounts_head_status = 'approved' THEN (CASE WHEN ar.request_amount <= 10000.01 THEN 'accounts' ELSE 'management' END)
+                            WHEN ar.accounts_head_status = 'approved' THEN (CASE WHEN ar.request_amount <= 10000.01 THEN 'accounts' WHEN (ar.director_admin_status IS NULL OR ar.director_admin_status != 'approved') THEN 'director_admin' ELSE 'management' END)
                             ELSE 'accounts_head' 
                         END
                     WHEN cbr.status = 'qc_approved' THEN 'operations'
@@ -5899,7 +6071,7 @@ class ApprovalRequest extends Model
                 (cbr.status IN ('submitted', 'pending', 'draft') AND cbr.qc_approved_at IS NULL AND ar.approve_role != 'pm')
                 OR (cbr.status = 'verified' AND cbr.qc_approved_at IS NULL AND ar.approve_role != IF(cbr.purchase_head_approved_by_id IS NULL, 'purchase_head', 'qc'))
                 -- Items where QC has approved, but approval_request is not aligned with Op Head / Accounts Head / Management
-                OR (cbr.status = 'qc_approved' AND ar.approve_role NOT IN ('operations', 'management', 'accounts_head', 'accounts'))
+                OR (cbr.status = 'qc_approved' AND ar.approve_role NOT IN ('operations', 'management', 'accounts_head', 'director_admin', 'accounts'))
                 OR (cbr.status = 'qc_approved' AND ar.op_head_status = 'approved' AND ar.accounts_head_status != 'approved' AND ar.approve_role != 'accounts_head')
                 -- Items where Management has approved, but approval_request is not in accounts / approved
                 OR (cbr.status = 'approved' AND (ar.approve_role NOT IN ('accounts', 'accounts_head') OR ar.status != 'approved'))
@@ -5922,7 +6094,7 @@ class ApprovalRequest extends Model
                 ar.approve_role = CASE
                     WHEN as_tbl.status = 'rejected' THEN 'rejected'
                     WHEN as_tbl.status = 'pending_hr' THEN 'hr_head'
-                    WHEN as_tbl.status = 'pending' THEN 'management'
+                    WHEN as_tbl.status = 'pending' THEN CASE WHEN (ar.director_admin_status IS NULL OR ar.director_admin_status != 'approved') THEN 'director_admin' ELSE 'management' END
                     WHEN as_tbl.status IN ('pending_accounts', 'approved') THEN CASE WHEN ar.accounts_head_status = 'approved' THEN 'accounts' ELSE 'accounts_head' END
                     WHEN as_tbl.status IN ('paid', 'deducted') THEN 'completed'
                     ELSE ar.approve_role
@@ -5945,7 +6117,7 @@ class ApprovalRequest extends Model
                 OR (as_tbl.status IN ('paid', 'deducted') AND ar.approve_role != 'completed')
                 OR (as_tbl.status = 'rejected' AND ar.status != 'rejected')
                 OR (as_tbl.status = 'pending_hr' AND ar.approve_role != 'hr_head')
-                OR (as_tbl.status = 'pending' AND ar.approve_role != 'management')
+                OR (as_tbl.status = 'pending' AND ar.approve_role NOT IN ('management', 'director_admin'))
         ";
         @$this->db->query($syncSql);
     }
@@ -5958,7 +6130,7 @@ class ApprovalRequest extends Model
             SET 
                 ar.approve_role = CASE
                     WHEN cr.status = 'rejected' THEN 'rejected'
-                    WHEN cr.status = 'pending' THEN CASE WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head' ELSE 'management' END
+                    WHEN cr.status = 'pending' THEN CASE WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head' WHEN (ar.director_admin_status IS NULL OR ar.director_admin_status != 'approved') THEN 'director_admin' ELSE 'management' END
                     WHEN cr.status = 'approved' THEN CASE WHEN ar.accounts_head_status = 'approved' THEN 'accounts' ELSE 'accounts_head' END
                     WHEN cr.status IN ('fully_paid', 'paid') THEN 'completed'
                     ELSE ar.approve_role
@@ -5984,7 +6156,7 @@ class ApprovalRequest extends Model
                 (cr.status IN ('fully_paid', 'paid') AND (ar.approve_role != 'completed' OR ar.status != 'approved'))
                 OR (cr.status = 'approved' AND (ar.approve_role != 'accounts' OR ar.status != 'approved'))
                 OR (cr.status = 'rejected' AND ar.status != 'rejected')
-                OR (cr.status = 'pending' AND (ar.approve_role NOT IN ('management', 'accounts_head') OR ar.status != 'pending'))
+                OR (cr.status = 'pending' AND (ar.approve_role NOT IN ('management', 'accounts_head', 'director_admin') OR ar.status != 'pending'))
                 OR ar.status = '' OR ar.status IS NULL
         ";
         @$this->db->query($syncSql);
@@ -6056,12 +6228,12 @@ class ApprovalRequest extends Model
                     WHEN cr.status = 'rejected' THEN 'rejected'
                     WHEN cr.status = 'refunded' THEN 'completed'
                     WHEN cr.status = 'approved' THEN CASE WHEN ar.accounts_head_status = 'approved' THEN 'accounts' ELSE 'accounts_head' END
-                    WHEN cr.status = 'pending' THEN 'management'
+                    WHEN cr.status = 'pending' THEN CASE WHEN (ar.director_admin_status IS NULL OR ar.director_admin_status != 'approved') THEN 'director_admin' ELSE 'management' END
                     ELSE ar.approve_role
                 END
             WHERE 
                 ar.request_amount != cr.refund_amount
-                OR (cr.status = 'pending' AND ar.approve_role NOT IN ('management', 'operations') AND ar.status != 'pending')
+                OR (cr.status = 'pending' AND ar.approve_role NOT IN ('management', 'operations', 'director_admin') AND ar.status != 'pending')
                 OR (cr.status = 'approved' AND ar.status != 'approved')
                 OR (cr.status = 'rejected' AND ar.status != 'rejected')
         ";
@@ -6188,7 +6360,7 @@ class ApprovalRequest extends Model
                     WHEN ea.status = 'partially_paid' THEN 'accounts'
                     WHEN ea.adjustment_type = 'return' AND ea.status = 'pending' THEN 'accounts'
                     WHEN ea.adjustment_type = 'extra' AND ea.status = 'pending' THEN 'qc'
-                    WHEN ea.adjustment_type = 'extra' AND ea.status = 'qc_approved' THEN CASE WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head' ELSE 'management' END
+                    WHEN ea.adjustment_type = 'extra' AND ea.status = 'qc_approved' THEN CASE WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head' WHEN (ar.director_admin_status IS NULL OR ar.director_admin_status != 'approved') THEN 'director_admin' ELSE 'management' END
                     WHEN ea.adjustment_type = 'extra' AND ea.status = 'approved' THEN CASE WHEN ar.accounts_head_status = 'approved' THEN 'accounts' ELSE 'accounts_head' END
                     ELSE ar.approve_role
                 END,
@@ -6220,7 +6392,7 @@ class ApprovalRequest extends Model
                 OR (ea.status = 'fully_paid' AND (ar.approve_role != 'completed' OR ar.status != 'approved'))
                 OR (ea.adjustment_type = 'return' AND ea.status = 'pending' AND (ar.approve_role != 'accounts' OR ar.status != 'pending'))
                 OR (ea.adjustment_type = 'extra' AND ea.status = 'pending' AND (ar.approve_role != 'qc' OR ar.status != 'pending'))
-                OR (ea.adjustment_type = 'extra' AND ea.status = 'qc_approved' AND (ar.approve_role NOT IN ('management', 'accounts_head') OR ar.status != 'pending'))
+                OR (ea.adjustment_type = 'extra' AND ea.status = 'qc_approved' AND (ar.approve_role NOT IN ('management', 'accounts_head', 'director_admin') OR ar.status != 'pending'))
                 OR (ea.adjustment_type = 'extra' AND ea.status = 'approved' AND (ar.approve_role != 'accounts' OR ar.status != 'approved'))
                 OR (ar.status = '' OR ar.status IS NULL)
         ";
@@ -6316,7 +6488,7 @@ class ApprovalRequest extends Model
                     WHEN lfr.mgmt_status = 'Approved' THEN CASE WHEN ar.accounts_head_status = 'approved' THEN 'accounts' ELSE 'accounts_head' END
                     WHEN lfr.purchase_head_status = 'pending' THEN 'purchase_head'
                     WHEN ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') THEN 'accounts_head'
-                    ELSE 'management'
+                    ELSE CASE WHEN (ar.director_admin_status IS NULL OR ar.director_admin_status != 'approved') THEN 'director_admin' ELSE 'management' END
                 END,
                 ar.status = CASE 
                     WHEN lfr.mgmt_status = 'Rejected' OR lfr.accounts_status = 'Rejected' THEN 'rejected'

@@ -1248,6 +1248,7 @@ class AuthMiddleware
                 in_array($roleId, $mgmtRoles, true)
                 || in_array($priRoleId, $mgmtRoles, true)
                 || in_array($secRoleId, $mgmtRoles, true)
+                || (function_exists('isDirectorAdmin') && isDirectorAdmin())
                 || $userId === 94
             );
             if ($isManagement) {

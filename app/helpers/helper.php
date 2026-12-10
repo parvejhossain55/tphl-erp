@@ -172,6 +172,10 @@ function getRoleDashboardRoute(): string
         return 'sales-dashboard';
     }
 
+    if (isDirectorAdmin()) {
+        return 'home';
+    }
+
     switch ($role) {
         case 1: // Super Admin
         case 3: // Admin
@@ -179,6 +183,7 @@ function getRoleDashboardRoute(): string
         case 34: // Management Viewer
         case 35: // SEAL CEO / Management Viewer
         case 38: // Board of Director
+        case 42: // Director Admin
             return 'home';
 
         case 0: // General User / Employee
@@ -336,11 +341,12 @@ function checkDashboardAccess(string $route): void
     $roleName  = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
 
     $isSalesMgr = function_exists('isSalesManager') && isSalesManager();
-    $mgmtRoles = $isSalesMgr ? [1, 3, 33, 34, 35] : [1, 3, 33, 34, 35, 38];
+    $mgmtRoles = $isSalesMgr ? [1, 3, 33, 34, 35] : [1, 3, 33, 34, 35, 38, 42];
     $isManagement = !$isSalesMgr && (
         in_array($roleId, $mgmtRoles, true)
         || in_array($priRoleId, $mgmtRoles, true)
         || in_array($secRoleId, $mgmtRoles, true)
+        || (function_exists('isDirectorAdmin') && isDirectorAdmin())
         || $userId === 94
     );
 
@@ -711,6 +717,43 @@ function isSalesCoLeader(): bool
         session_start();
     }
     return (int) ($_SESSION['user']['is_sales_co_leader'] ?? 0) === 1;
+}
+
+function isDirectorAdmin(): bool
+{
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+    return strtolower(trim((string) ($_SESSION['user']['role_name'] ?? ''))) === 'director_admin';
+}
+
+function getDirectorAdminTimelineInfo(string $sourceTable, int $sourceId): array
+{
+    $db = $GLOBALS['db'] ?? null;
+    if (!($db instanceof mysqli) && function_exists('db')) {
+        $db = db();
+    }
+    if (!($db instanceof mysqli) || $sourceId <= 0) {
+        return ['has_row' => false, 'status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null];
+    }
+    $tblEsc = $db->real_escape_string($sourceTable);
+    $res = @$db->query("
+        SELECT ar.director_admin_status, ar.director_admin_at, ar.director_admin_note, u.full_name AS da_by_name
+        FROM approval_requests ar
+        LEFT JOIN users u ON u.id = ar.director_admin_by
+        WHERE ar.source_table = '{$tblEsc}' AND ar.source_id = {$sourceId}
+        ORDER BY ar.id DESC LIMIT 1
+    ");
+    if ($res && $row = $res->fetch_assoc()) {
+        return [
+            'has_row' => true,
+            'status'  => strtolower((string)($row['director_admin_status'] ?? 'pending')),
+            'by_name' => $row['da_by_name'] ?? null,
+            'at'      => $row['director_admin_at'] ?? null,
+            'note'    => $row['director_admin_note'] ?? null,
+        ];
+    }
+    return ['has_row' => false, 'status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null];
 }
 
 function isTeamLeader(): bool

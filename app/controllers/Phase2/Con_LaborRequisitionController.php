@@ -33,7 +33,7 @@ class Con_LaborRequisitionController extends Controller
     private function isQC()           { return in_array($this->userRole, [24, 1]); }
     private function isManagement()   {
         $roleName = strtolower($_SESSION['user']['role_name'] ?? '');
-        if (in_array($this->userRole, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo'], true)) {
+        if (in_array($this->userRole, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo', 'director_admin'], true) || (function_exists('isDirectorAdmin') && isDirectorAdmin())) {
             return false;
         }
         return in_array($this->userRole, [3, 1, 38], true) || str_contains($roleName, 'director') || str_contains($roleName, 'dceo') || str_contains($roleName, 'management') || str_contains($roleName, 'super admin');
@@ -44,7 +44,7 @@ class Con_LaborRequisitionController extends Controller
     private function canApproveManagement($amount = 0)
     {
         $roleName = strtolower($_SESSION['user']['role_name'] ?? '');
-        if (in_array($this->userRole, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo'], true)) {
+        if (in_array($this->userRole, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo', 'director_admin'], true) || (function_exists('isDirectorAdmin') && isDirectorAdmin())) {
             return false;
         }
         if (in_array($this->userRole, [1, 3, 38, 20, 32, 22])) {

@@ -282,8 +282,9 @@ class OfficeProcurementOrderController extends Controller
         $logs       = $this->opoModel->getActivityLogs($prId);
 
         // Role & action flags
-        $isChiefOfficer = in_array($roleId, [33, 34, 35], true);
-        $isAdmin        = in_array($roleId, [1, 3, 38], true) && !$isChiefOfficer;
+        $isChiefOfficer  = in_array($roleId, [33, 34, 35], true);
+        $isDirectorAdmin = function_exists('isDirectorAdmin') && isDirectorAdmin();
+        $isAdmin         = !$isDirectorAdmin && in_array($roleId, [1, 3, 38], true) && !$isChiefOfficer;
         $isPurchaseHead = (in_array($roleId, [17, 31], true) || $isAdmin) && !$isChiefOfficer;
         $isQcHead       = ($roleId === 24 || $isAdmin) && !$isChiefOfficer;
         $isOpHead       = ($roleId === 20 || $isAdmin) && !$isChiefOfficer;
@@ -307,11 +308,13 @@ class OfficeProcurementOrderController extends Controller
         $canReviseCst = ($opo['status'] === 'revision_requested' && ($isAssignee || $isAdmin));
 
         $isAhApproved = (strtolower($opo['accounts_head_status'] ?? '') === 'approved');
+        $isDaApproved = (strtolower($opo['director_admin_status'] ?? 'pending') === 'approved');
         $isMgmtApproved = (($opo['mgmt_status'] ?? '') === 'approved');
         $isPaid = (($opo['payment_status'] ?? '') === 'paid');
 
         $canApproveAh   = ($opo['status'] === 'approved' && !$isPaid && !$isAhApproved && !empty($opo['approval_request_id']) && $isAccountsHead);
-        $canApproveMgmt = ($opo['status'] === 'approved' && $isOver10K && $isAhApproved && !$isMgmtApproved && !$isPaid && $isAdmin);
+        $canApproveDa   = ($opo['status'] === 'approved' && $isOver10K && $isAhApproved && !$isDaApproved && !$isMgmtApproved && !$isPaid && !empty($opo['approval_request_id']) && ($isDirectorAdmin || $isAdmin));
+        $canApproveMgmt = ($opo['status'] === 'approved' && $isOver10K && $isAhApproved && $isDaApproved && !$isMgmtApproved && !$isPaid && $isAdmin);
         $canDisburse    = ($opo['status'] === 'approved' && !$isPaid && $isAhApproved && (!$isOver10K || $isMgmtApproved) && $isAccounts);
 
         $canReceivePayment = ($isPaid && empty($opo['assignee_payment_received_at']) && ($isAssignee || $isAdmin) && !in_array($opo['status'], ['process_on_purchase', 'purchased', 'received'], true));
@@ -346,6 +349,8 @@ class OfficeProcurementOrderController extends Controller
             'canActOpoStage'    => $canActOpoStage,
             'canReviseCst'      => $canReviseCst,
             'canApproveAh'      => $canApproveAh,
+            'canApproveDa'      => $canApproveDa,
+            'isDaApproved'      => $isDaApproved,
             'canApproveMgmt'    => $canApproveMgmt,
             'canDisburse'       => $canDisburse,
             'canReceivePayment' => $canReceivePayment,

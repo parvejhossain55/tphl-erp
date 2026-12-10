@@ -74,6 +74,9 @@ class ExpenseAdjustmentController extends Controller
         } elseif ($isPureQc) {
             $actionableRole = 'qc';
             $actionableTabName = 'Pending QC Audit';
+        } elseif ($this->userRole === 42 || (function_exists('isDirectorAdmin') && isDirectorAdmin())) {
+            $actionableRole = 'director_admin';
+            $actionableTabName = 'Pending Director Admin';
         } elseif ($isMgmt) {
             $actionableRole = 'management';
             $actionableTabName = 'Pending Management Approval';
@@ -511,7 +514,8 @@ class ExpenseAdjustmentController extends Controller
         $isOver1Lac = ($approvedAmount > 10000);
         $roleNameLc = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
         $isOpHeadUser = (in_array((int)$this->userRole, [20, 32], true) || str_contains($roleNameLc, 'operation head') || str_contains($roleNameLc, 'admin & operation'));
-        $isMgmtUser = in_array((int)$this->userRole, [1, 3, 38], true) || in_array($roleNameLc, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || str_contains($roleNameLc, 'director') || str_contains($roleNameLc, 'dceo');
+        $isDirectorAdmin = (function_exists('isDirectorAdmin') && isDirectorAdmin()) || $roleNameLc === 'director_admin';
+        $isMgmtUser = !$isDirectorAdmin && (in_array((int)$this->userRole, [1, 3, 38], true) || in_array($roleNameLc, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || str_contains($roleNameLc, 'director') || str_contains($roleNameLc, 'dceo'));
 
         // Fetch approval request record
         $arCheck = $this->db->query("SELECT id, op_head_status, accounts_head_status FROM approval_requests WHERE source_table = 'expense_adjustments' AND source_id = " . (int)$id . " ORDER BY id DESC LIMIT 1");

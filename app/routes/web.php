@@ -271,6 +271,8 @@ return [
     'approval-requests/reject-operation-head' => ['controller' => 'ApprovalRequestController', 'method' => 'rejectOperationHead'],
     'approval-requests/approve-management' => ['controller' => 'ApprovalRequestController', 'method' => 'approveManagement'],
     'approval-requests/reject-management' => ['controller' => 'ApprovalRequestController', 'method' => 'rejectManagement'],
+    'approval-requests/approve-director-admin' => ['controller' => 'ApprovalRequestController', 'method' => 'approveDirectorAdmin'],
+    'approval-requests/reject-director-admin' => ['controller' => 'ApprovalRequestController', 'method' => 'rejectDirectorAdmin'],
     'api/actionable-approval-alerts' => ['controller' => 'ApprovalRequestController', 'method' => 'getActionableAlerts'],
 
     // =========================================================================

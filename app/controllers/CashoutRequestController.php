@@ -931,7 +931,8 @@ class CashoutRequestController extends Controller
     private function isAdminUser()
     {
         $roleId = (int) $this->userRole;
-        return in_array($roleId, [1, 3, 6, 10, 20, 30, 32, 33, 34, 35, 38], true)
+        return in_array($roleId, [1, 3, 6, 10, 20, 30, 32, 33, 34, 35, 38, 42], true)
+            || (function_exists('isDirectorAdmin') && isDirectorAdmin())
             || $this->isManagementUser()
             || $this->isSiteOperator();
     }

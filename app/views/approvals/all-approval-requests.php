@@ -912,7 +912,8 @@
                                 $sessionRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
                                 $isChiefOfficer = (in_array($userRoleId, [33, 34, 35], true) || in_array($sessionRoleName, ['chief officer', 'management viewer', 'seal ceo'], true));
 
-                                $isManagementUser = (in_array($userRoleId, [1, 3, 38], true) || in_array($sessionRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors', 'director', 'dceo'], true) || strpos($sessionRoleName, 'director') !== false || strpos($sessionRoleName, 'dceo') !== false) && !$isChiefOfficer;
+                                $isDirectorAdminUser = ($sessionRoleName === 'director_admin');
+                                $isManagementUser = !$isDirectorAdminUser && (in_array($userRoleId, [1, 3, 38], true) || in_array($sessionRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors', 'director', 'dceo'], true) || strpos($sessionRoleName, 'director') !== false || strpos($sessionRoleName, 'dceo') !== false) && !$isChiefOfficer;
                                 $isSiteOperator = in_array($userRoleId, [20, 32], true) || strpos($sessionRoleName, 'operation head') !== false || strpos($sessionRoleName, 'admin & operation') !== false;
                                 $isAccountsHeadUser = ($userRoleId === 30) || strpos($sessionRoleName, 'accounts head') !== false;
                                 $isAccountsStaffUser = ($userRoleId === 6) || (strpos($sessionRoleName, 'account') !== false && !$isAccountsHeadUser);
@@ -2670,6 +2671,111 @@
         .catch(err => {
             alert('Network or server error: ' + err);
         });
+    }
+
+    function approveDirectorAdmin(reqId, title, amount) {
+        const rawAmt = parseFloat(amount.toString().replace(/,/g, '')) || 0;
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                title: 'Approve (Director Admin)',
+                html: `<div class="text-start">
+                    <p class="mb-2">Approve and forward to Super Admin / Management for final sign-off:</p>
+                    <div class="p-2 bg-light rounded border mb-2">
+                        <strong>Request:</strong> #${String(reqId).padStart(5, '0')}<br>
+                        <strong>Title:</strong> ${title}<br>
+                        <strong>Amount:</strong> ৳ ${amount}
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label extra-small fw-bold">Approved Amount (৳):</label>
+                        <input type="number" step="0.01" min="0" id="swalDaApprovedAmount" class="form-control form-control-sm fw-bold text-success" value="${rawAmt.toFixed(2)}">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label extra-small fw-bold">Note (Optional):</label>
+                        <textarea id="swalDaNote" class="form-control form-control-sm" rows="2" placeholder="e.g. Verified and forwarded to Management."></textarea>
+                    </div>
+                </div>`,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#0dcaf0',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: '<i class="fa-solid fa-check me-1"></i> Approve & Forward',
+                preConfirm: () => {
+                    const note = document.getElementById('swalDaNote') ? document.getElementById('swalDaNote').value : '';
+                    const appAmt = document.getElementById('swalDaApprovedAmount') ? document.getElementById('swalDaApprovedAmount').value : rawAmt;
+                    return { note: note, approved_amount: appAmt };
+                }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    executeDirectorAdminAction(reqId, result.value ? result.value.note : '', 'approve', result.value ? result.value.approved_amount : rawAmt);
+                }
+            });
+        } else {
+            const note = prompt('Approve as Director Admin? Enter note (optional):', 'Approved by Director Admin');
+            if (note !== null) {
+                executeDirectorAdminAction(reqId, note, 'approve', rawAmt);
+            }
+        }
+    }
+
+    function rejectDirectorAdmin(reqId) {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                title: 'Reject (Director Admin)',
+                text: 'Are you sure you want to reject this request?',
+                input: 'textarea',
+                inputPlaceholder: 'Enter reason for rejection...',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#dc3545',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Yes, Reject',
+                inputValidator: (value) => {
+                    if (!value) return 'Please enter a rejection reason!';
+                }
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    executeDirectorAdminAction(reqId, result.value, 'reject');
+                }
+            });
+        } else {
+            const note = prompt('Enter rejection reason:');
+            if (note) {
+                executeDirectorAdminAction(reqId, note, 'reject');
+            }
+        }
+    }
+
+    function executeDirectorAdminAction(reqId, note, action, amount = null) {
+        const endpoint = (action === 'reject')
+            ? '<?= $base_url ?>/approval-requests/reject-director-admin'
+            : '<?= $base_url ?>/approval-requests/approve-director-admin';
+        fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                approval_request_id: reqId,
+                note: note || (action === 'reject' ? 'Rejected by Director Admin' : 'Approved by Director Admin'),
+                approved_amount: amount ? parseFloat(amount.toString().replace(/,/g, '')) : null
+            })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({ icon: 'success', title: (action === 'reject') ? 'Rejected!' : 'Forwarded!', text: data.message || 'Done.', timer: 1200, showConfirmButton: false })
+                        .then(() => window.location.reload());
+                } else {
+                    window.location.reload();
+                }
+            } else {
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'Operation failed' });
+                } else {
+                    alert('Error: ' + data.message);
+                }
+            }
+        })
+        .catch(err => alert('Network or server error: ' + err));
     }
 
     function approveManagement(reqId, title, amount) {

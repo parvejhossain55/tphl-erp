@@ -51,8 +51,8 @@ class ProjectOtherCostController extends Controller
         
         $approvalRequests = [];
         
-        // Approver roles: QC(13, 24, 25), Purchase Head(17), Management(3, 33, 34, 35, 32, 15, 22, 38), Accounts(6, 30), Admin(1), Land Manager(14)
-        $approverRoles = [1, 3, 6, 13, 14, 15, 17, 20, 22, 24, 25, 30, 32, 33, 34, 35, 38];
+        // Approver roles: QC(13, 24, 25), Purchase Head(17), Management(3, 33, 34, 35, 32, 15, 22, 38, 42), Accounts(6, 30), Admin(1), Land Manager(14)
+        $approverRoles = [1, 3, 6, 13, 14, 15, 17, 20, 22, 24, 25, 30, 32, 33, 34, 35, 38, 42];
         
         // Check if user is a designated reporting boss for any employees
         $isReportingBoss = false;
@@ -83,6 +83,16 @@ class ProjectOtherCostController extends Controller
                 if ($row['status'] == 'pending' && $row['dept_head_status'] !== 'pending' && $phStatus === 'pending' && ($isPurchaseHeadUser || in_array($roleId, [1, 3, 38], true))) $canApprove = true;
                 if ($row['status'] == 'pending' && $row['dept_head_status'] !== 'pending' && $phStatus !== 'pending' && in_array($roleId, [13, 24, 25, 1])) $canApprove = true;
                 if ($row['status'] == 'qc_approved' && in_array($roleId, [3, 15, 20, 22, 32, 1, 38])) $canApprove = true;
+                if ($row['status'] == 'qc_approved' && ($roleId === 42 || (function_exists('isDirectorAdmin') && isDirectorAdmin()))) {
+                    $daPocCheck = $this->db->query("SELECT approve_role, accounts_head_status, director_admin_status FROM approval_requests WHERE source_table = 'project_other_costs' AND source_id = " . (int)$row['id'] . " ORDER BY id DESC LIMIT 1");
+                    if ($daPocCheck && $daPocRow = $daPocCheck->fetch_assoc()) {
+                        $daSt = strtolower($daPocRow['director_admin_status'] ?? 'pending');
+                        $arRole = strtolower($daPocRow['approve_role'] ?? '');
+                        if ($daSt !== 'approved' && ($arRole === 'director_admin' || strtolower($daPocRow['accounts_head_status'] ?? '') === 'approved')) {
+                            $canApprove = true;
+                        }
+                    }
+                }
                 if ($row['status'] == 'management_approved' && in_array($roleId, [6, 30, 1])) $canApprove = true;
                 
                 if ($canApprove) {
@@ -509,7 +519,8 @@ class ProjectOtherCostController extends Controller
             $approvedAmount = (float)($_POST['approved_amount'] ?? $req['request_amount'] ?? 0);
             $isOver1Lac = ($approvedAmount > 10000);
             $isOpHeadUser = (in_array($roleId, [20, 32], true) || str_contains($roleName, 'operation head') || str_contains($roleName, 'admin & operation'));
-            $isMgmtUser = in_array($roleId, [1, 3, 38], true) || in_array($roleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || str_contains($roleName, 'director') || str_contains($roleName, 'dceo');
+            $isDirectorAdmin = (function_exists('isDirectorAdmin') && isDirectorAdmin()) || $roleName === 'director_admin';
+            $isMgmtUser = !$isDirectorAdmin && (in_array($roleId, [1, 3, 38], true) || in_array($roleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || str_contains($roleName, 'director') || str_contains($roleName, 'dceo'));
             $note = trim($_POST['management_apporved_note'] ?? '');
 
             // Fetch approval request record

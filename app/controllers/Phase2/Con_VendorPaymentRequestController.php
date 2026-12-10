@@ -48,8 +48,8 @@ class Con_VendorPaymentRequestController extends Controller
     /** Roles 1 (Admin), 3 (Super Admin), 38 (DCEO/Directors), 20 (Operation Head/Site Operator), 32 (Admin Operation) can approve */
     private function canApprove()
     {
-        $roleName = strtolower($_SESSION['user']['role_name'] ?? '');
-        if (in_array($this->userRole, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo'], true)) {
+        $roleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+        if (in_array($this->userRole, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo', 'director_admin'], true)) {
             return false;
         }
         return (
@@ -67,8 +67,8 @@ class Con_VendorPaymentRequestController extends Controller
     private function canReviewTeamLeader()
     {
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
-        $roleName = strtolower($_SESSION['user']['role_name'] ?? '');
-        if (in_array($roleId, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo'], true)) {
+        $roleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+        if (in_array($roleId, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo', 'director_admin'], true)) {
             return false;
         }
         return (
@@ -83,8 +83,8 @@ class Con_VendorPaymentRequestController extends Controller
     private function canApprovePurchaseHead()
     {
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
-        $roleName = strtolower($_SESSION['user']['role_name'] ?? '');
-        if (in_array($roleId, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo'], true)) {
+        $roleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+        if (in_array($roleId, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo', 'director_admin'], true)) {
             return false;
         }
         $secRoleId = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
@@ -102,8 +102,8 @@ class Con_VendorPaymentRequestController extends Controller
     private function canApproveQC()
     {
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
-        $roleName = strtolower($_SESSION['user']['role_name'] ?? '');
-        if (in_array($roleId, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo'], true)) {
+        $roleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+        if (in_array($roleId, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo', 'director_admin'], true)) {
             return false;
         }
         return (
@@ -149,8 +149,8 @@ class Con_VendorPaymentRequestController extends Controller
     /** Roles 1, 3, 6 (Accounts) can process payments */
     private function canProcessPayment()
     {
-        $roleName = strtolower($_SESSION['user']['role_name'] ?? '');
-        if (in_array($this->userRole, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo'], true)) {
+        $roleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+        if (in_array($this->userRole, [33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo', 'director_admin'], true)) {
             return false;
         }
         return (
@@ -1025,7 +1025,7 @@ class Con_VendorPaymentRequestController extends Controller
             $mgtNote = trim($_POST['approval_note'] ?? '');
             $roleNameLower = strtolower($_SESSION['user']['role_name'] ?? '');
             $isOpHeadUser = (in_array((int)$this->userRole, [20, 32], true) || strpos($roleNameLower, 'operation head') !== false || strpos($roleNameLower, 'admin & operation') !== false);
-            $isMgmtUser = (in_array((int)$this->userRole, [1, 3, 38], true) || strpos($roleNameLower, 'director') !== false || strpos($roleNameLower, 'dceo') !== false || strpos($roleNameLower, 'management') !== false) && !in_array((int)$this->userRole, [33, 34, 35], true);
+            $isMgmtUser = ($roleNameLower !== 'director_admin') && (in_array((int)$this->userRole, [1, 3, 38], true) || strpos($roleNameLower, 'director') !== false || strpos($roleNameLower, 'dceo') !== false || strpos($roleNameLower, 'management') !== false) && !in_array((int)$this->userRole, [33, 34, 35], true);
 
             // Fetch approval request record
             $arCheck = $this->db->query("SELECT id, op_head_status, accounts_head_status FROM approval_requests WHERE source_table = 'vendor_payment_requests' AND source_id = {$id} ORDER BY id DESC LIMIT 1");
