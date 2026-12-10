@@ -36,6 +36,8 @@
         $logoLink = $base_url . '/home';
         if ((function_exists('isClientsCommunicated') && isClientsCommunicated()) || in_array((int)($_SESSION['user']['role_id'] ?? 0), [7, 37, 39], true)) {
             $logoLink = $base_url . '/ced-dashboard';
+        } elseif (class_exists('AuthMiddleware') && AuthMiddleware::isStrictUser() && !AuthMiddleware::canAccessUrl('/home')) {
+            $logoLink = $base_url . '/employee-dashboard';
         }
         ?>
         <a href="<?= $logoLink ?>" class="header-logo">
@@ -146,6 +148,9 @@
         } elseif (in_array($lrRoleId, [15, 22])) {
             // Project Manager / PM Head: initial approval (pending) - PM verification after QC is removed
             $rLR = $db->query("SELECT COUNT(*) AS total FROM con_labor_requisitions WHERE status = 'pending'");
+        } elseif (in_array(17, [(int)($_SESSION['user']['role_id'] ?? 0), (int)($_SESSION['user']['secondary_role_id'] ?? 0), (int)($_SESSION['user']['primary_role_id'] ?? 0)], true)) {
+            // Head of Purchase (Role 17): payment requested awaiting Purchase Head verification
+            $rLR = $db->query("SELECT COUNT(*) AS total FROM con_labor_requisitions WHERE status = 'payment_requested' AND purchase_head_status = 'pending'");
         } elseif ($lrRoleId === 24) {
             // QC & Internal Audit Head (Role 24): payment requested
             $rLR = $db->query("SELECT COUNT(*) AS total FROM con_labor_requisitions WHERE status = 'payment_requested'");
@@ -637,6 +642,12 @@
     <div class="main-sidebar" id="sidebar-scroll">
         <nav class="main-menu-container nav nav-pills flex-column sub-open">
             <div class="sidebar-left" id="sidebar-left"></div>
+            <?php
+            $__rbacStrictSidebar = class_exists('AuthMiddleware') && AuthMiddleware::isStrictUser();
+            if ($__rbacStrictSidebar) {
+                ob_start();
+            }
+            ?>
             <ul class="main-menu">
                 <?php if (hasPermission("role & permission") && ($_SESSION['user']['role_id'] ?? 0) != 9 && !$isSbSalesManager): ?>
                     <!-- Home -->
@@ -782,6 +793,18 @@
                             <?php endif; ?>
                         </a>
                     </li>
+                    <?php if (in_array(17, [(int)($_SESSION['user']['role_id'] ?? 0), (int)($_SESSION['user']['secondary_role_id'] ?? 0), (int)($_SESSION['user']['primary_role_id'] ?? 0)], true)): ?>
+                    <li class="slide <?= isActive(['con-labor-requisitions', 'con-labor-requisition'], $current_route) ?>">
+                        <a href="<?= $base_url ?>/con-labor-requisitions?status=payment_requested"
+                            class="sidebar__menu-item <?= isActive(['con-labor-requisitions', 'con-labor-requisition'], $current_route) ?>">
+                            <div class="side-menu__icon"><i class="fa-solid fa-hard-hat text-info"></i></div>
+                            <span class="sidebar__menu-label">Labor Requisitions</span>
+                            <?php if (!empty($pendingLaborReqCount) && $pendingLaborReqCount > 0): ?>
+                                <span class="badge bg-danger rounded-pill ms-auto me-2"><?= $pendingLaborReqCount ?></span>
+                            <?php endif; ?>
+                        </a>
+                    </li>
+                    <?php endif; ?>
                     <?php endif; ?>
                     <?php 
                     $canViewOfficeTxns = !$sbIsPureSalesLeadership && (
@@ -4146,7 +4169,7 @@
                                 </li>
 
                                 <!-- Labor Requisition shortcut inside Bills menu -->
-                                <?php if (in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 6, 12, 15, 20, 22, 24, 30, 33, 34, 35, 38])): ?>
+                                <?php if (in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 6, 12, 15, 17, 20, 22, 24, 30, 33, 34, 35, 38])): ?>
                                     <li class="slide">
                                         <a href="<?= $base_url ?>/con-labor-requisitions"
                                             class="sidebar__menu-item <?= isActive('con-labor-requisitions', $current_route) ?>">
@@ -4173,7 +4196,7 @@
                     <?php endif; ?>
 
                     <!-- ====== Labor Requisitions ====== -->
-                    <?php if (in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 6, 12, 15, 20, 22, 24, 30, 33, 34, 35, 38])): ?>
+                    <?php if (in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 6, 12, 15, 17, 20, 22, 24, 30, 33, 34, 35, 38])): ?>
                         <li
                             class="slide has-sub <?= isActive(['con-labor-requisitions', 'con-labor-requisition', 'con-labor-requisition-create'], $current_route) ? 'active' : '' ?>">
                             <a href="javascript:void(0);"
@@ -4889,6 +4912,11 @@
                 </li>
 
             </ul>
+            <?php
+            if (!empty($__rbacStrictSidebar)) {
+                echo AuthMiddleware::filterStrictSidebarHtml(ob_get_clean(), $base_url ?? '', $current_route ?? '');
+            }
+            ?>
             <div class="sidebar-right" id="sidebar-right"></div>
 
         </nav>

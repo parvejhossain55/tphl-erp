@@ -146,6 +146,10 @@ class LoginController extends Controller
                             $_SESSION['user']['permissions'] =
                                 $this->userModel->getPermissionsByRole($user['role_id']);
 
+                            // Sign Bearer JWT with user role & permission version (HttpOnly cookie + session)
+                            $permVersion = AuthMiddleware::getEffectiveVersion((int) $user['id'], (int) $user['role_id']);
+                            JwtToken::issueForSessionUser($_SESSION['user'], $permVersion);
+
                             // Flag to trigger background pending Tipsoi reminders check upon landing on portal
                             $_SESSION['tipsoi_check_reminders_on_load'] = true;
 
@@ -242,7 +246,8 @@ class LoginController extends Controller
             }
         }
 
-        // Destroy session
+        // Clear Bearer JWT cookie and destroy session
+        JwtToken::clearCookie();
         session_unset();
         session_destroy();
 

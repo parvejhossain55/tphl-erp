@@ -999,15 +999,13 @@ $hasActiveFilters = !empty($search) || !empty($followup_date) || !empty($filterC
                                                 <?php endif; ?>
                                             </button>
 
-                                            <!-- Follow Up History -->
-                                            <button type="button" class="btn btn-info btn-sm position-relative ms-1 view-history-btn" 
-                                                    data-bs-toggle="modal" 
-                                                    data-bs-target="#followupHistoryModal"
-                                                    data-lead-id="<?= $lead['id'] ?>"
-                                                    data-history="<?= htmlspecialchars(json_encode($followUpHistories[$lead['id']] ?? []), ENT_QUOTES, 'UTF-8') ?>"
-                                                    title="<?= $totalHistoryCount > 0 ? $totalHistoryCount . ' follow-up logs found' : 'No history yet' ?>"
-                                                    style="white-space:nowrap; padding: 0.25rem 0.5rem; color: #fff;">
-                                                <i class="bi bi-clock-history me-1"></i>History<?php if ($totalHistoryCount > 0): ?> <span class="badge bg-white text-dark ms-1" style="font-size: 10px;"><?= $totalHistoryCount ?></span><?php endif; ?>
+                                            <!-- Lead History -->
+                                            <button type="button"
+                                                class="btn btn-info btn-sm position-relative ms-1 viewLeadHistoryBtn"
+                                                data-lead-id="<?= $lead['id'] ?>"
+                                                title="Lead History"
+                                                style="white-space:nowrap; padding: 0.25rem 0.5rem; color: #fff;">
+                                                <i class="bi bi-clock-history me-1"></i> Lead History
                                             </button>
 
                                             <!-- Delete Request -->
@@ -1307,18 +1305,10 @@ $hasActiveFilters = !empty($search) || !empty($followup_date) || !empty($filterC
                             <?php endif; ?>
                         </button>
 
-                        <button type="button" class="btn btn-info btn-sm w-100 d-flex justify-content-center align-items-center px-2 view-history-btn" 
-                                data-bs-toggle="modal" 
-                                data-bs-target="#followupHistoryModal"
+                        <button type="button" class="btn btn-info btn-sm w-100 d-flex justify-content-center align-items-center px-2 viewLeadHistoryBtn"
                                 data-lead-id="<?= $lead['id'] ?>"
-                                data-history="<?= htmlspecialchars(json_encode($followUpHistories[$lead['id']] ?? []), ENT_QUOTES, 'UTF-8') ?>"
                                 style="color: #fff;">
-                            <i class="bi bi-clock-history me-1"></i> History<?php if (!empty($mTotalHistoryCount)): ?> <span class="badge bg-white text-dark ms-1" style="font-size: 10px;"><?= $mTotalHistoryCount ?></span><?php endif; ?>
-                        </button>
-
-                        <button type="button" class="btn btn-outline-info btn-sm w-100 d-flex justify-content-center align-items-center px-2 viewLeadHistoryBtn"
-                                data-lead-id="<?= $lead['id'] ?>">
-                            <i class="bi bi-diagram-3 me-1"></i> Lead History
+                            <i class="bi bi-clock-history me-1"></i> Lead History
                         </button>
 
                         <?php if (!empty($deleteRequests[$lead['id']])): ?>

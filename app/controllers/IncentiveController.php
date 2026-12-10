@@ -202,8 +202,9 @@ class IncentiveController extends Controller
         $userId = (int)$_SESSION['user']['id'];
         $roleId = (int)$_SESSION['user']['role_id'];
 
-        // Allow Manager (5), Sales Head (9), Admin (1, 3), Team Leader (is_team_leader = 1), or Coordinator (is_sales_co_leader = 1)
-        if (!in_array($roleId, [5, 9, 1, 3])) {
+        // Allow Manager (5), Sales Head (9), Admin (1, 3), Team Leader (is_team_leader = 1), Coordinator (is_sales_co_leader = 1), or Strict RBAC
+        $hasRbacAccess = class_exists('AuthMiddleware') && (AuthMiddleware::isStrictUser() || AuthMiddleware::hasDynamicControllerAccess('IncentiveController'));
+        if (!$hasRbacAccess && !in_array($roleId, [5, 9, 1, 3])) {
             $emp = $this->db->query("SELECT is_team_leader, is_sales_co_leader FROM employees WHERE user_id = {$userId}")->fetch_assoc();
             if (empty($emp) || ($emp['is_team_leader'] != 1 && $emp['is_sales_co_leader'] != 1)) {
                 header("Location: {$GLOBALS['base_url']}/my-incentives");
@@ -241,7 +242,8 @@ class IncentiveController extends Controller
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $secRoleId = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
         $allowedRoles = [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38];
-        if (!in_array($roleId, $allowedRoles, true) && !in_array($secRoleId, $allowedRoles, true)) {
+        $hasRbacAccess = class_exists('AuthMiddleware') && (AuthMiddleware::isStrictUser() || AuthMiddleware::hasDynamicControllerAccess('IncentiveController'));
+        if (!$hasRbacAccess && !in_array($roleId, $allowedRoles, true) && !in_array($secRoleId, $allowedRoles, true)) {
             header("Location: {$GLOBALS['base_url']}/my-incentives");
             exit;
         }
@@ -696,7 +698,8 @@ class IncentiveController extends Controller
     {
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $allowedRoles = [1, 2, 3, 5, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38];
-        if (!in_array($roleId, $allowedRoles)) {
+        $hasRbacAccess = class_exists('AuthMiddleware') && (AuthMiddleware::isStrictUser() || AuthMiddleware::hasDynamicControllerAccess('IncentiveController'));
+        if (!$hasRbacAccess && !in_array($roleId, $allowedRoles)) {
             header("Location: {$GLOBALS['base_url']}/home");
             exit;
         }
