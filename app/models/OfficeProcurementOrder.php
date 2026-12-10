@@ -585,7 +585,9 @@ class OfficeProcurementOrder
                    u_arcv.full_name AS asset_received_by_name,
                    ar.id AS approval_request_id,
                    ar.accounts_head_status, ar.accounts_head_by, ar.accounts_head_at, ar.accounts_head_note,
-                   u_ah.full_name AS accounts_head_by_name
+                   ar.director_admin_status, ar.director_admin_by, ar.director_admin_at, ar.director_admin_note,
+                   u_ah.full_name AS accounts_head_by_name,
+                   u_da.full_name AS director_admin_name
             FROM office_procurement_orders opo
             JOIN project_extra_assets pea ON pea.id = opo.extra_purchase_id
             LEFT JOIN office_procurement_vendors v ON v.id = opo.vendor_id
@@ -608,6 +610,7 @@ class OfficeProcurementOrder
             LEFT JOIN users u_arcv ON u_arcv.id = pea.asset_received_by
             LEFT JOIN approval_requests ar ON (ar.source_table IN ('project_extra_assets', 'purchase_requests') AND ar.source_id = pea.id)
             LEFT JOIN users u_ah ON u_ah.id = ar.accounts_head_by
+            LEFT JOIN users u_da ON u_da.id = ar.director_admin_by
             WHERE opo.id = ?
             LIMIT 1
         ");
@@ -689,25 +692,29 @@ class OfficeProcurementOrder
         $tab    = $filters['tab'] ?? 'all';
         $userId = (int)($filters['user_id'] ?? 0);
         $roleId = (int)($filters['role_id'] ?? 0);
+        $isDirectorAdmin = function_exists('isDirectorAdmin') && isDirectorAdmin();
 
         if ($tab === 'pending_my_action') {
             $conds = [];
-            if (in_array($roleId, [17, 31, 1, 3], true)) {
+            if (!$isDirectorAdmin && in_array($roleId, [17, 31, 1, 3], true)) {
                 $conds[] = "opo.status = 'pending_purchase_head'";
             }
-            if (in_array($roleId, [24, 1, 3], true)) {
+            if (!$isDirectorAdmin && in_array($roleId, [24, 1, 3], true)) {
                 $conds[] = "opo.status = 'pending_qc'";
             }
-            if (in_array($roleId, [20, 1, 3], true)) {
+            if (!$isDirectorAdmin && in_array($roleId, [20, 1, 3], true)) {
                 $conds[] = "opo.status = 'pending_op_head'";
             }
-            if (in_array($roleId, [30, 1, 3], true)) {
+            if (!$isDirectorAdmin && in_array($roleId, [30, 1, 3], true)) {
                 $conds[] = "(opo.status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') AND pea.payment_status = 'unpaid')";
             }
-            if (in_array($roleId, [1, 3, 38], true)) {
-                $conds[] = "(opo.status = 'approved' AND opo.total_amount > 10000.01 AND ar.accounts_head_status = 'approved' AND pea.mgmt_status = 'pending')";
+            if ($isDirectorAdmin) {
+                $conds[] = "(opo.status = 'approved' AND opo.total_amount > 10000.01 AND ar.accounts_head_status = 'approved' AND (ar.director_admin_status IS NULL OR ar.director_admin_status != 'approved') AND pea.mgmt_status = 'pending')";
             }
-            if (in_array($roleId, [6, 30, 1, 3], true)) {
+            if (!$isDirectorAdmin && in_array($roleId, [1, 3, 38], true)) {
+                $conds[] = "(opo.status = 'approved' AND opo.total_amount > 10000.01 AND ar.accounts_head_status = 'approved' AND ar.director_admin_status = 'approved' AND pea.mgmt_status = 'pending')";
+            }
+            if (!$isDirectorAdmin && in_array($roleId, [6, 30, 1, 3], true)) {
                 $conds[] = "(opo.status = 'approved' AND ar.accounts_head_status = 'approved' AND (opo.total_amount <= 10000.01 OR pea.mgmt_status = 'approved') AND pea.payment_status = 'unpaid')";
             }
             // CST Assignee actions: Revision needed, Receive payment, Mark purchased

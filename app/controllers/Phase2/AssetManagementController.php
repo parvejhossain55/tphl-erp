@@ -390,15 +390,16 @@ class AssetManagementController extends Controller
 
         $roleNameLower  = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
         $isChiefOfficer = (in_array($roleId, [33, 34, 35], true) || in_array($roleNameLower, ['chief officer', 'management viewer', 'seal ceo'], true));
-        $isSuperAdmin   = (in_array($roleId, [1, 3, 38], true) || in_array($roleNameLower, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($roleNameLower, 'director') !== false || strpos($roleNameLower, 'dceo') !== false) && !$isChiefOfficer; // Admin (1), Super Admin (3), Board/DCEO (38)
+        $isDirectorAdminRole = (function_exists('isDirectorAdmin') && isDirectorAdmin()) || $roleNameLower === 'director_admin';
+        $isSuperAdmin   = !$isDirectorAdminRole && (in_array($roleId, [1, 3, 38], true) || in_array($roleNameLower, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($roleNameLower, 'director') !== false || strpos($roleNameLower, 'dceo') !== false) && !$isChiefOfficer; // Admin (1), Super Admin (3), Board/DCEO (38)
         $isOperations   = ($isSuperAdmin || in_array((int)$roleId, [20, 32], true) || strpos($roleNameLower, 'operation head') !== false || strpos($roleNameLower, 'admin & operation') !== false) && !$isChiefOfficer;
         $isOpHead       = (in_array((int)$roleId, [20, 32], true) || strpos($roleNameLower, 'operation head') !== false || strpos($roleNameLower, 'admin & operation') !== false) && !$isChiefOfficer;
         $isPurchaseHead = ($isSuperAdmin || in_array($roleId, [17, 31])) && !$isChiefOfficer;
         $isQcAudit      = ($isSuperAdmin || in_array($roleId, [24, 25])) && !$isChiefOfficer;
         $isManagement   = $isSuperAdmin && !$isChiefOfficer;
         $isAccounts     = ($isSuperAdmin || in_array($roleId, [6, 30]) || strpos($roleNameLower, 'account') !== false) && !$isChiefOfficer;
-        $isGlobalViewer = in_array($roleId, [1, 3, 38, 33, 34, 35, 6, 17, 20, 24, 25, 30, 31, 32]);
-        $isApprover     = ($isGlobalViewer || $userId === 242) && !$isChiefOfficer;
+        $isGlobalViewer = in_array($roleId, [1, 3, 38, 33, 34, 35, 6, 17, 20, 24, 25, 30, 31, 32, 42]) || $isDirectorAdminRole;
+        $isApprover     = ($isGlobalViewer || $userId === 242) && !$isChiefOfficer && !$isDirectorAdminRole;
 
         $activeTab  = $_GET['tab'] ?? ($isApprover ? 'pending_approval' : 'all_requests');
 
@@ -418,6 +419,7 @@ class AssetManagementController extends Controller
             'is_purchase_head' => $isPurchaseHead,
             'is_qc_audit'      => $isQcAudit,
             'is_management'    => $isManagement,
+            'is_director_admin'=> $isDirectorAdminRole,
             'is_accounts'      => $isAccounts,
         ];
 
@@ -652,7 +654,8 @@ class AssetManagementController extends Controller
         $userId = (int)($_SESSION['user']['id'] ?? 0);
         $roleNameLower  = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
         $isChiefOfficer = (in_array($roleId, [33, 34, 35], true) || in_array($roleNameLower, ['chief officer', 'management viewer', 'seal ceo'], true));
-        $isAdminOrMgmt  = (in_array($roleId, [1, 3, 38], true) || in_array($roleNameLower, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($roleNameLower, 'director') !== false || strpos($roleNameLower, 'dceo') !== false) && !$isChiefOfficer;
+        $isDirectorAdminRole = (function_exists('isDirectorAdmin') && isDirectorAdmin()) || $roleNameLower === 'director_admin';
+        $isAdminOrMgmt  = !$isDirectorAdminRole && (in_array($roleId, [1, 3, 38], true) || in_array($roleNameLower, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($roleNameLower, 'director') !== false || strpos($roleNameLower, 'dceo') !== false) && !$isChiefOfficer;
         $isSuperAdmin   = $isAdminOrMgmt;
         $isOperations   = ($isAdminOrMgmt || in_array((int)$roleId, [20, 32], true) || strpos($roleNameLower, 'operation head') !== false || strpos($roleNameLower, 'admin & operation') !== false) && !$isChiefOfficer;
         $isOpHeadUser   = (in_array((int)$roleId, [20, 32], true) || strpos($roleNameLower, 'operation head') !== false || strpos($roleNameLower, 'admin & operation') !== false) && !$isChiefOfficer;
@@ -885,8 +888,9 @@ class AssetManagementController extends Controller
             $reqTotal = (float)($req['total_price'] ?? 0);
             $isOver1Lac = ($reqTotal > 10000);
             $roleNameLc = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+            $isDirectorAdminRole = (function_exists('isDirectorAdmin') && isDirectorAdmin()) || $roleNameLc === 'director_admin';
             $isOpHeadUser = (in_array((int)$roleId, [20, 32], true) || strpos($roleNameLc, 'operation head') !== false || strpos($roleNameLc, 'admin & operation') !== false);
-            $isMgmtUser = in_array((int)$roleId, [1, 3, 38], true) || in_array($roleNameLc, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($roleNameLc, 'director') !== false || strpos($roleNameLc, 'dceo') !== false;
+            $isMgmtUser = !$isDirectorAdminRole && (in_array((int)$roleId, [1, 3, 38], true) || in_array($roleNameLc, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($roleNameLc, 'director') !== false || strpos($roleNameLc, 'dceo') !== false);
             $isRole20Eligible = ($isOpHeadUser && ($reqTotal <= 10000 || $step === 'mgmt'));
 
             // Guard: If non-Management user is trying to approve while earlier steps are still pending

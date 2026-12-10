@@ -90,6 +90,7 @@ $canSubmitSettlement   = $billIsPaid && $totalPaid > 0;
 </div>
 
 <div class="container-fluid">
+<?php $daSourceTable = 'contractor_bill_requests'; $daSourceId = (int)$bill['id']; include __DIR__ . '/../../layouts/director_admin_approval_card.php'; ?>
     <?php
     $cbCanSendBack = false;
     $cbReturnStage = 'approver';
@@ -891,7 +892,7 @@ $canSubmitSettlement   = $billIsPaid && $totalPaid > 0;
                 $isOver1Lac = ($billAmt > 10000);
                 $cbRoleNameLower = strtolower($_SESSION['user']['role_name'] ?? '');
                 $isOpHeadUser = (in_array((int)$userRole, [20, 32], true) || str_contains($cbRoleNameLower, 'operation head'));
-                $isMgmtUser = (in_array((int)$userRole, [1, 3, 38], true) || str_contains($cbRoleNameLower, 'director') || str_contains($cbRoleNameLower, 'dceo') || str_contains($cbRoleNameLower, 'management')) && !in_array((int)$userRole, [33, 34, 35], true);
+                $isMgmtUser = (in_array((int)$userRole, [1, 3, 38], true) || str_contains($cbRoleNameLower, 'director') || str_contains($cbRoleNameLower, 'dceo') || str_contains($cbRoleNameLower, 'management')) && !in_array((int)$userRole, [33, 34, 35], true) && $cbRoleNameLower !== 'director_admin' && !(function_exists('isDirectorAdmin') && isDirectorAdmin());
                 $isOpHeadApproved = !empty($ahInfo['is_op_head_approved']);
                 $isAhApproved = !empty($ahInfo['is_accounts_head_approved']);
 

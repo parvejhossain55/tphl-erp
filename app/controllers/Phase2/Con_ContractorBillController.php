@@ -67,8 +67,8 @@ class Con_ContractorBillController extends Controller
     /** Final Management Approval: Roles 20 (Admin & Operation Head), 32 (Admin Operation), 1 (Admin), 3 (Super Admin), 38 (Board of Director / DCEO) */
     private function canApproveManagement()
     {
-        $roleName = strtolower($_SESSION['user']['role_name'] ?? '');
-        if (in_array($this->userRole, [15, 22, 33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo'], true)) {
+        $roleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+        if (in_array($this->userRole, [15, 22, 33, 34, 35], true) || in_array($roleName, ['chief officer', 'management viewer', 'seal ceo', 'director_admin'], true)) {
             return false;
         }
         return (
@@ -1171,7 +1171,7 @@ class Con_ContractorBillController extends Controller
 
             $roleNameLc = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
             $isOpHeadUser = (in_array((int)$this->userRole, [20, 32], true) || str_contains($roleNameLc, 'operation head') || str_contains($roleNameLc, 'admin & operation'));
-            $isMgmtUser = in_array((int)$this->userRole, [1, 3, 38], true) || in_array($roleNameLc, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || str_contains($roleNameLc, 'director') || str_contains($roleNameLc, 'dceo');
+            $isMgmtUser = ($roleNameLc !== 'director_admin') && (in_array((int)$this->userRole, [1, 3, 38], true) || in_array($roleNameLc, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || str_contains($roleNameLc, 'director') || str_contains($roleNameLc, 'dceo'));
 
             // Fetch approval request record
             $arCheck = $this->db->query("SELECT id, op_head_status, accounts_head_status FROM approval_requests WHERE source_table IN ('contractor_bill_requests', 'con_contractor_bills') AND source_id = {$id} ORDER BY id DESC LIMIT 1");

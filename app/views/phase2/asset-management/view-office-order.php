@@ -4,6 +4,7 @@ $opoId = (int)$opo['id'];
 $totalAmt = (float)($opo['total_amount'] ?? 0);
 $isPaid   = (($opo['payment_status'] ?? '') === 'paid');
 $isAhDone = (strtolower($opo['accounts_head_status'] ?? '') === 'approved') || $isPaid;
+$isDaDone = (strtolower($opo['director_admin_status'] ?? 'pending') === 'approved') || ($isOver10K && $isPaid);
 $isMgmtDone = (($opo['mgmt_status'] ?? '') === 'approved') || ($isOver10K && $isPaid);
 $isPayRcv = !empty($opo['assignee_payment_received_at']) || in_array($opo['status'], ['process_on_purchase', 'purchased', 'received'], true);
 $isPurchased = !empty($opo['purchase_confirmed_at']) || in_array($opo['status'], ['purchased', 'received'], true);
@@ -27,7 +28,8 @@ $progressSteps = [
     ['label' => 'Accounts Head', 'done' => $isAhDone, 'active' => ($opo['status'] === 'approved' && !$isAhDone), 'by' => $opo['accounts_head_by_name'] ?? '', 'at' => $opo['accounts_head_at'] ?? ''],
 ];
 if ($isOver10K) {
-    $progressSteps[] = ['label' => 'Mgmt (>10K)', 'done' => $isMgmtDone, 'active' => ($opo['status'] === 'approved' && $isAhDone && !$isMgmtDone), 'by' => $opo['mgmt_by_name'] ?? '', 'at' => $opo['mgmt_at'] ?? ''];
+    $progressSteps[] = ['label' => 'Dir. Admin (>10K)', 'done' => $isDaDone, 'active' => ($opo['status'] === 'approved' && $isAhDone && !$isDaDone), 'by' => $opo['director_admin_name'] ?? '', 'at' => $opo['director_admin_at'] ?? ''];
+    $progressSteps[] = ['label' => 'Mgmt (>10K)', 'done' => $isMgmtDone, 'active' => ($opo['status'] === 'approved' && $isAhDone && $isDaDone && !$isMgmtDone), 'by' => $opo['mgmt_by_name'] ?? '', 'at' => $opo['mgmt_at'] ?? ''];
 }
 $progressSteps[] = ['label' => 'Disbursed', 'done' => $isPaid, 'active' => ($opo['status'] === 'approved' && $isAhDone && (!$isOver10K || $isMgmtDone) && !$isPaid), 'by' => $opo['paid_by_name'] ?? '', 'at' => $opo['paid_at'] ?? ''];
 $progressSteps[] = ['label' => 'Process on Purchase', 'done' => $isPayRcv, 'active' => ($isPaid && !$isPayRcv), 'by' => $opo['payment_received_by_name'] ?? '', 'at' => $opo['assignee_payment_received_at'] ?? ''];
@@ -37,6 +39,7 @@ $hasRightActionCard = (
     !empty($canActOpoStage)
     || !empty($canReviseCst)
     || !empty($canApproveAh)
+    || !empty($canApproveDa)
     || !empty($canApproveMgmt)
     || !empty($canDisburse)
     || !empty($canReceivePayment)
@@ -49,7 +52,7 @@ $waitingLabels = [
     'pending_qc'            => 'Awaiting QC & Internal Audit Head approval',
     'pending_op_head'       => 'Awaiting Admin & Operation Head approval',
     'revision_requested'    => 'Sent back to CST Assignee for rate revision',
-    'approved'              => !$isAhDone ? 'Awaiting Accounts Head approval' : (($isOver10K && !$isMgmtDone) ? 'Awaiting Management final approval (> TK10,000)' : 'Awaiting Accounts Department payment disbursement'),
+    'approved'              => !$isAhDone ? 'Awaiting Accounts Head approval' : (($isOver10K && !$isDaDone) ? 'Awaiting Director Admin approval (> TK10,000)' : (($isOver10K && !$isMgmtDone) ? 'Awaiting Management final approval (> TK10,000)' : 'Awaiting Accounts Department payment disbursement')),
     'paid'                  => 'Payment disbursed — Awaiting CST Assignee to confirm Received Payment',
     'process_on_purchase'   => 'Process on Purchase — Awaiting CST Assignee to mark Purchased',
     'purchased'             => 'Item Purchased — Awaiting Original Requester to confirm Received Asset',
@@ -554,6 +557,27 @@ $currentWaitText = $waitingLabels[$opo['status'] ?? ''] ?? 'In Progress';
             </div>
             <?php endif; ?>
 
+            <!-- 3b. Director Admin Pre-Management Approval Card (> 10,000) -->
+            <?php if (!empty($canApproveDa)): ?>
+            <div class="card custom-card border-0 shadow-sm mb-3" style="border-left:4px solid #0284c7 !important; background:#f0f9ff;">
+                <div class="card-body p-3">
+                    <h6 class="fw-bold fs-13 text-info mb-1"><i class="fa-solid fa-user-shield me-1"></i> Director Admin Approval (&gt; TK10,000)</h6>
+                    <p class="fs-12 text-secondary mb-3">
+                        Accounts Head has verified this OPO. Director Admin approval is required before forwarding to Super Admin / Management.
+                    </p>
+                    <textarea id="opoDaNote" class="form-control form-control-sm mb-2" rows="2" placeholder="Director Admin remarks (optional)..."></textarea>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-info text-dark btn-sm flex-grow-1 fw-bold shadow-sm" onclick="submitOpoDirectorAdmin(<?= (int)$opo['approval_request_id'] ?>, 'approve')">
+                            <i class="fa-solid fa-check me-1"></i> Approve &amp; Forward
+                        </button>
+                        <button type="button" class="btn btn-outline-danger btn-sm fw-bold shadow-sm" onclick="submitOpoDirectorAdmin(<?= (int)$opo['approval_request_id'] ?>, 'reject')">
+                            <i class="fa-solid fa-xmark me-1"></i> Reject
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <?php endif; ?>
+
             <!-- 4. Management Final Approval Card (> 10,000) -->
             <?php if ($canApproveMgmt): ?>
             <div class="card custom-card border-0 shadow-sm mb-3" style="border-left:4px solid #16a34a !important; background:#f0fdf4;">
@@ -715,3 +739,34 @@ $currentWaitText = $waitingLabels[$opo['status'] ?? ''] ?? 'In Progress';
 </div>
 
 <?php include __DIR__ . '/../../layouts/accounts_head_approval_card.php'; ?>
+<script>
+function submitOpoDirectorAdmin(reqId, action) {
+    const noteEl = document.getElementById('opoDaNote');
+    const note = noteEl ? noteEl.value.trim() : '';
+    if (action === 'reject' && !note) {
+        alert('Please enter remarks before rejecting.');
+        if (noteEl) noteEl.focus();
+        return;
+    }
+    const url = action === 'reject'
+        ? '<?= $GLOBALS['base_url'] ?>/approval-requests/reject-director-admin'
+        : '<?= $GLOBALS['base_url'] ?>/approval-requests/approve-director-admin';
+    fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            approval_request_id: reqId,
+            note: note || (action === 'reject' ? 'Rejected by Director Admin' : 'Approved by Director Admin')
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data && data.success) {
+            window.location.reload();
+        } else {
+            alert((data && data.message) || 'Failed to process Director Admin action.');
+        }
+    })
+    .catch(() => alert('Network error while processing Director Admin action.'));
+}
+</script>

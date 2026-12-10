@@ -11,7 +11,7 @@
  *   Set 'enforce' => false to switch to audit-only mode (logs 403s without blocking).
  */
 
-$MGMT_ROLES         = [1, 3, 33, 34, 35, 38];
+$MGMT_ROLES         = [1, 3, 33, 34, 35, 38, 42];
 $SUPER_ADMIN_ROLES  = [1, 3];
 $ACCOUNTS_ROLES     = [6, 30, 36];
 $SALES_ROLES        = [5, 8, 9];
@@ -107,20 +107,31 @@ return [
         ],
         'HomeController@show' => ['authenticated' => true],
         'HomeController@approveFull' => [
-            'roles'       => array_merge($MGMT_ROLES, [4, 6, 9, 15, 17, 20, 22, 24, 25, 30, 39]),
+            'roles'       => array_merge($MGMT_ROLES, [4, 6, 9, 15, 17, 20, 22, 24, 25, 30, 39, 42]),
             'permissions' => ['role & permission', 'Hr Manage', 'accounts manage', 'Construction Management', 'Operation manage'],
+            'helpers'     => ['isDirectorAdmin'],
         ],
         'HomeController@approvePartial' => [
-            'roles'       => array_merge($MGMT_ROLES, [4, 6, 9, 15, 17, 20, 22, 24, 25, 30, 39]),
+            'roles'       => array_merge($MGMT_ROLES, [4, 6, 9, 15, 17, 20, 22, 24, 25, 30, 39, 42]),
             'permissions' => ['role & permission', 'Hr Manage', 'accounts manage', 'Construction Management', 'Operation manage'],
+            'helpers'     => ['isDirectorAdmin'],
         ],
         'HomeController@reject' => [
-            'roles'       => array_merge($MGMT_ROLES, [4, 6, 9, 15, 17, 20, 22, 24, 25, 30, 39]),
+            'roles'       => array_merge($MGMT_ROLES, [4, 6, 9, 15, 17, 20, 22, 24, 25, 30, 39, 42]),
             'permissions' => ['role & permission', 'Hr Manage', 'accounts manage', 'Construction Management', 'Operation manage'],
+            'helpers'     => ['isDirectorAdmin'],
         ],
 
         // Approval Alerts (loaded globally in layout modal for all logged-in users)
         'ApprovalRequestController@getActionableAlerts' => ['authenticated' => true],
+        'ApprovalRequestController@approveDirectorAdmin' => [
+            'roles'   => array_merge($MGMT_ROLES, [42]),
+            'helpers' => ['isDirectorAdmin'],
+        ],
+        'ApprovalRequestController@rejectDirectorAdmin' => [
+            'roles'   => array_merge($MGMT_ROLES, [42]),
+            'helpers' => ['isDirectorAdmin'],
+        ],
 
         // Lead History Timeline AJAX (controller enforces per-lead visibility scope for every role)
         'LeadController@getLeadHistoryAjax' => [
@@ -352,9 +363,9 @@ return [
             'helpers'     => ['isCedUser', 'isAccountsExecutive'],
         ],
         'ApprovalRequestController' => [
-            'roles'       => array_merge($MGMT_ROLES, $QC_ROLES, [6, 9, 17, 20, 22, 30, 31, 32, 39]),
+            'roles'       => array_merge($MGMT_ROLES, $QC_ROLES, [6, 9, 17, 20, 22, 30, 31, 32, 39, 42]),
             'permissions' => ['accounts manage', 'Operation manage', 'role & permission', 'QC & Internal Audit', 'QC Dashboard'],
-            'helpers'     => ['isOperationRole', 'isAccountsHead', 'isSalesManager'],
+            'helpers'     => ['isOperationRole', 'isAccountsHead', 'isSalesManager', 'isDirectorAdmin'],
         ],
         'EnrollmentApprovalController' => [
             'roles'       => array_merge($MGMT_ROLES, $QC_ROLES, $ACCOUNTS_ROLES, [17, 20, 31, 32]),

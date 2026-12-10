@@ -132,6 +132,20 @@ $steps = [
     ],
 ];
 if ($showLrMgmtStep) {
+    $daLrInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('con_labor_requisitions', (int)($req['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null];
+    $daLrApproved = ($daLrInfo['status'] ?? 'pending') === 'approved';
+    $steps[] = [
+        'icon'       => 'fa-user-shield',
+        'title'      => $daLrApproved ? 'Director Admin Approved (Pre-Mgmt)' : 'Director Admin Approval (Pre-Mgmt)',
+        'done'       => $daLrApproved,
+        'color'      => 'info',
+        'user'       => $daLrApproved ? ($daLrInfo['by_name'] ?? 'Director Admin') : null,
+        'role'       => $daLrApproved ? 'Director Admin' : null,
+        'department' => null,
+        'at'         => $daLrInfo['at'] ?? null,
+        'amount'     => null,
+        'note'       => $daLrInfo['note'] ?? null
+    ];
     $steps[] = [
         'icon'       => 'fa-building-circle-check',
         'title'      => in_array($st, ['management_approved','partially_paid','paid','labor_disbursed']) ? 'Management Approved (> ৳10,000)' : 'Management Approval (> ৳10,000)',
@@ -171,6 +185,7 @@ $steps[] = [
 </style>
 
 <div class="container-fluid">
+    <?php $daSourceTable = 'con_labor_requisitions'; $daSourceId = (int)($req['id'] ?? 0); include __DIR__ . '/../../layouts/director_admin_approval_card.php'; ?>
     <div class="d-flex align-items-center justify-content-between my-4 page-header-breadcrumb">
         <div>
             <h3 class="page-title fw-semibold fs-18 mb-0">
@@ -624,8 +639,9 @@ $steps[] = [
             $isOpHeadApprovedLabor = (!empty($ahInfo['is_op_head_approved']) || ($ahInfo['op_head_status'] ?? '') === 'approved');
             $isAhApprovedLabor = (!empty($ahInfo['is_accounts_head_approved']) || ($ahInfo['accounts_head_status'] ?? '') === 'approved');
             $roleNameLaborLc = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+            $isDirectorAdminLabor = (function_exists('isDirectorAdmin') && isDirectorAdmin()) || $roleNameLaborLc === 'director_admin';
             $isOpHeadUserLabor = (in_array((int)$userRole, [20, 32], true) || str_contains($roleNameLaborLc, 'operation head') || str_contains($roleNameLaborLc, 'admin & operation'));
-            $isMgmtUserLabor = in_array((int)$userRole, [1, 3, 38], true) || in_array($roleNameLaborLc, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || str_contains($roleNameLaborLc, 'director') || str_contains($roleNameLaborLc, 'dceo');
+            $isMgmtUserLabor = !$isDirectorAdminLabor && (in_array((int)$userRole, [1, 3, 38], true) || in_array($roleNameLaborLc, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || str_contains($roleNameLaborLc, 'director') || str_contains($roleNameLaborLc, 'dceo'));
             $isMgmtLockedLabor = false;
             $showMgmtCardLabor = ($isMgmtUserLabor && in_array($st, ['pending', 'pm_approved', 'work_completed', 'payment_requested', 'qc_approved', 'pm_payment_approved'], true))
                 || (in_array($st, ['qc_approved', 'pm_payment_approved'], true) && $canApproveMgmt && (!$isOpHeadUserLabor || !$isOpHeadApprovedLabor));

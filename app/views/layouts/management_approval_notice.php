@@ -14,10 +14,11 @@
 
 $currRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
 $currRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
-$isMgmtUserNotice = in_array($currRoleId, [1, 3, 38], true) 
+$isDirectorAdminNotice = (function_exists('isDirectorAdmin') && isDirectorAdmin()) || $currRoleName === 'director_admin';
+$isMgmtUserNotice = !$isDirectorAdminNotice && (in_array($currRoleId, [1, 3, 38], true) 
     || str_contains($currRoleName, 'management') 
     || str_contains($currRoleName, 'ceo') 
-    || str_contains($currRoleName, 'director');
+    || str_contains($currRoleName, 'director'));
 
 // Bangladesh Time (Asia/Dhaka) calculation
 $tzDhaka = new DateTimeZone('Asia/Dhaka');
