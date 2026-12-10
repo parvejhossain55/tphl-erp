@@ -54,8 +54,8 @@ $steps = [
     ],
     [
         'icon'       => 'fa-user-tie',
-        'title'      => 'PM Approved',
-        'done'       => !in_array($st, ['pending']),
+        'title'      => (!in_array($st, ['pending', 'rejected']) || !empty($req['pm_approved_by'])) ? 'PM Approved' : 'PM Approval',
+        'done'       => !in_array($st, ['pending', 'rejected']) || !empty($req['pm_approved_by']),
         'color'      => 'info',
         'user'       => $req['pm_approved_by_name'] ?? null,
         'role'       => $req['pm_approved_by_role'] ?? null,
@@ -66,13 +66,13 @@ $steps = [
     ],
     [
         'icon'       => 'fa-hammer',
-        'title'      => 'Work Completed',
+        'title'      => in_array($st, ['work_completed','payment_requested','qc_approved','pm_payment_approved','management_approved','partially_paid','paid','labor_disbursed']) ? 'Work Completed' : 'Work Completion',
         'done'       => in_array($st, ['work_completed','payment_requested','qc_approved','pm_payment_approved','management_approved','partially_paid','paid','labor_disbursed']),
         'color'      => 'warning'
     ],
     [
         'icon'       => 'fa-hand-holding-dollar',
-        'title'      => 'Payment Requested',
+        'title'      => in_array($st, ['payment_requested','qc_approved','pm_payment_approved','management_approved','partially_paid','paid','labor_disbursed']) ? 'Payment Requested' : 'Payment Request',
         'done'       => in_array($st, ['payment_requested','qc_approved','pm_payment_approved','management_approved','partially_paid','paid','labor_disbursed']),
         'color'      => 'orange',
         'at'         => $req['payment_requested_at'] ?? null,
@@ -96,7 +96,7 @@ $steps = [
     ],
     [
         'icon'       => 'fa-magnifying-glass-check',
-        'title'      => 'QC & Internal Audit Approved',
+        'title'      => in_array($st, ['qc_approved','pm_payment_approved','management_approved','partially_paid','paid','labor_disbursed']) ? 'QC & Internal Audit Approved' : 'QC & Internal Audit Approval',
         'done'       => in_array($st, ['qc_approved','pm_payment_approved','management_approved','partially_paid','paid','labor_disbursed']),
         'color'      => 'teal',
         'user'       => $req['qc_approved_by_name'] ?? null,
@@ -108,7 +108,7 @@ $steps = [
     ],
     [
         'icon'       => 'fa-user-shield',
-        'title'      => 'Admin & Operation Head Approved',
+        'title'      => $isOpHeadApprovedTimeline ? 'Admin & Operation Head Approved' : 'Admin & Operation Head Approval',
         'done'       => $isOpHeadApprovedTimeline,
         'color'      => 'indigo',
         'user'       => $isOpHeadApprovedTimeline ? ($ahInfo['op_head_name'] ?? 'Admin & Operation Head') : null,
@@ -120,7 +120,7 @@ $steps = [
     ],
     [
         'icon'       => 'fa-stamp',
-        'title'      => 'Accounts Head Approved',
+        'title'      => $isAhApprovedTimeline ? 'Accounts Head Approved' : 'Accounts Head Approval',
         'done'       => $isAhApprovedTimeline,
         'color'      => 'primary',
         'user'       => $isAhApprovedTimeline ? ($ahInfo['approved_by_name'] ?? $ahInfo['designated_name'] ?? 'Accounts Head') : null,
@@ -134,7 +134,7 @@ $steps = [
 if ($showLrMgmtStep) {
     $steps[] = [
         'icon'       => 'fa-building-circle-check',
-        'title'      => 'Management Approved (> ৳10,000)',
+        'title'      => in_array($st, ['management_approved','partially_paid','paid','labor_disbursed']) ? 'Management Approved (> ৳10,000)' : 'Management Approval (> ৳10,000)',
         'done'       => in_array($st, ['management_approved','partially_paid','paid','labor_disbursed']),
         'color'      => 'success',
         'user'       => $req['management_approved_by_name'] ?? null,
