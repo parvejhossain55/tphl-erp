@@ -474,7 +474,10 @@ class CedCollectionStatementController extends Controller
         }
 
         $paymentType = trim($_GET['payment_type'] ?? '');
-        $allowedTypes = ['development_charge', 'emi', 'advance_emi', 'emi_settlement', 'booking_money', 'registration', 'land_share', 'shop_service_charge', 'others'];
+        if ($paymentType === 'emi_due_settlement') {
+            $paymentType = 'emi_settlement';
+        }
+        $allowedTypes = ['development_charge', 'emi', 'advance_emi', 'emi_settlement', 'booking_money', 'registration', 'land_share', 'penalty_settlement', 'shop_service_charge', 'others'];
         if (!in_array($paymentType, $allowedTypes, true)) {
             $paymentType = '';
         }
@@ -703,9 +706,11 @@ class CedCollectionStatementController extends Controller
         if (!empty($filters['payment_type'])) {
             $pt = $filters['payment_type'];
             if ($pt === 'emi_settlement') {
-                $conds[] = "(lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement')";
-            } elseif ($pt === 'advance_emi' || $pt === 'emi') {
-                $conds[] = "(lp.payment_type IN ('emi', 'emi_due_settlement') OR lp.settlement_type = 'emi_due_settlement')";
+                $conds[] = $this->getEmiSettlementCondSql();
+            } elseif ($pt === 'advance_emi') {
+                $conds[] = $this->getAdvanceEmiCondSql();
+            } elseif ($pt === 'emi') {
+                $conds[] = $this->getRegularMonthlyEmiCondSql();
             } elseif ($pt === 'others') {
                 $conds[] = "(lp.payment_type = 'others' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement'))";
             } else {
@@ -775,6 +780,31 @@ class CedCollectionStatementController extends Controller
     }
 
     /**
+     * SQL predicate for Advance EMI — matches Detailed Register (formatPaymentPurpose):
+     * non-settlement EMI whose installment slot is explicitly inactive (pesi.is_active = 0).
+     */
+    protected function getAdvanceEmiCondSql(): string
+    {
+        return "(lp.payment_type = 'emi' AND (lp.settlement_type IS NULL OR lp.settlement_type = '') AND pesi.is_active = 0)";
+    }
+
+    /**
+     * SQL predicate for EMI Due Settlement — matches Detailed Register (formatPaymentPurpose).
+     */
+    protected function getEmiSettlementCondSql(): string
+    {
+        return "(lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement' OR (lp.payment_type = 'emi' AND lp.settlement_type IS NOT NULL AND lp.settlement_type != ''))";
+    }
+
+    /**
+     * SQL predicate for Regular Monthly EMI (non-advance, non-settlement) — matches Detailed Register.
+     */
+    protected function getRegularMonthlyEmiCondSql(): string
+    {
+        return "(lp.payment_type = 'emi' AND (lp.settlement_type IS NULL OR lp.settlement_type = '') AND (pesi.is_active IS NULL OR pesi.is_active != 0))";
+    }
+
+    /**
      * Common JOINs for queries
      */
     protected function getBaseJoins()
@@ -785,6 +815,8 @@ class CedCollectionStatementController extends Controller
             INNER JOIN leads l ON lb.lead_id = l.id
             LEFT JOIN projects p ON lb.project_id = p.id
             LEFT JOIN flats f ON lb.flat_id = f.id
+            LEFT JOIN emi_schedules es ON (lp.id = es.lead_payment_id)
+            LEFT JOIN project_emi_schedule_items pesi ON (pesi.project_id = lb.project_id AND pesi.emi_no = COALESCE(es.emi_no, lp.emi_no))
             LEFT JOIN users u_cr ON lp.created_by = u_cr.id
             LEFT JOIN employees e_cr ON (u_cr.employee_id = e_cr.id OR e_cr.user_id = u_cr.id)
             LEFT JOIN roles r_cr ON u_cr.role_id = r_cr.id
@@ -813,8 +845,9 @@ class CedCollectionStatementController extends Controller
     }
 
     /**
-     * Split EMI collections into Regular EMI (up to Asked Amount) and Advance EMI (surplus),
-     * automatically adjusting any prior advance against new asks.
+     * Split EMI collections into Regular EMI (active installments & due settlements)
+     * and Advance EMI (inactive installment slots where pesi.is_active = 0),
+     * matching Detailed Register (formatPaymentPurpose) 1-to-1.
      */
     protected function calculateEmiSplit($startDate, $endDate, $filters)
     {
@@ -828,35 +861,23 @@ class CedCollectionStatementController extends Controller
         $isFilterRejected = (!empty($filters['verification_status']) && $filters['verification_status'] === 'rejected');
         $validCond = $isFilterRejected ? "1=1" : "(lp.verification_status IS NULL OR lp.verification_status != 'rejected')";
         $effAgentPrj = $this->getEffectiveAgentSql('lb.project_id');
+        $advCond = $this->getAdvanceEmiCondSql();
 
         $sql = "
             SELECT
                 lp.id,
-                lp.booking_id,
                 lb.project_id,
                 lp.created_by,
                 lp.amount,
                 lp.payment_method,
-                lp.payment_date,
+                CASE WHEN {$advCond} THEN 1 ELSE 0 END AS is_advance_emi,
                 COALESCE(NULLIF({$effAgentPrj}, 0), CASE WHEN (u_cr.role_id IN (7, 37, 39) OR e_cr.department_id IN (4, 29)) THEN lp.created_by ELSE 0 END, 0) AS ced_officer_id
             FROM lead_payments lp
             {$joins}
             WHERE {$where}
               AND (lp.payment_type IN ('emi', 'emi_due_settlement') OR lp.settlement_type = 'emi_due_settlement')
               AND {$validCond}
-            ORDER BY lp.booking_id ASC, lp.payment_date ASC, lp.id ASC
         ";
-
-        $payments = [];
-        $bookingIds = [];
-        $res = $this->db->query($sql);
-        if ($res) {
-            while ($row = $res->fetch_assoc()) {
-                $bId = (int)$row['booking_id'];
-                $payments[] = $row;
-                $bookingIds[$bId] = true;
-            }
-        }
 
         $result = [
             'total' => [
@@ -871,144 +892,56 @@ class CedCollectionStatementController extends Controller
             'by_project_officer' => [],
         ];
 
-        if (empty($payments)) {
-            $this->emiSplitCache[$cacheKey] = $result;
-            return $result;
-        }
+        $res = $this->db->query($sql);
+        if ($res) {
+            while ($p = $res->fetch_assoc()) {
+                $pId       = (int)$p['project_id'];
+                $creatorId = (int)$p['created_by'];
+                $officerId = (int)$p['ced_officer_id'];
+                $amt       = (float)$p['amount'];
+                $method    = strtolower(trim($p['payment_method'] ?? ''));
+                $isAdv     = ((int)$p['is_advance_emi'] === 1);
 
-        $inIds = implode(',', array_keys($bookingIds));
-        $startDateEsc = $this->db->real_escape_string($startDate);
-        $endDateEsc   = $this->db->real_escape_string($endDate);
+                $reg = $isAdv ? 0.0 : $amt;
+                $adv = $isAdv ? $amt : 0.0;
 
-        $schedulesByBooking = [];
-        $qSched = $this->db->query("
-            SELECT
-                lb_es.id AS lead_booking_id,
-                COALESCE(NULLIF(f_es.price_value, 0), lb_es.agreement_value, 0) AS total_price,
-                COALESCE(f_es.land_share_value, 0) AS land_share,
-                COALESCE(f_es.development_charges, 0) AS dev_charge,
-                COALESCE(
-                    NULLIF(lb_es.total_emi_no, 0),
-                    NULLIF((SELECT MAX(lp_e.total_emi_no) FROM lead_payments lp_e WHERE lp_e.booking_id = lb_es.id AND lp_e.is_trashed = 0), 0),
-                    NULLIF(pes_es.total_emi_no, 0),
-                    36
-                ) AS total_emi_no,
-                COALESCE(act.active_emi_count, 0) AS active_emi_count
-            FROM lead_bookings lb_es
-            LEFT JOIN flats f_es ON f_es.id = lb_es.flat_id
-            LEFT JOIN project_emi_schedules pes_es ON pes_es.project_id = lb_es.project_id
-            LEFT JOIN (
-                SELECT project_id, COUNT(*) AS active_emi_count
-                FROM project_emi_schedule_items
-                WHERE is_active = 1
-                GROUP BY project_id
-            ) act ON act.project_id = lb_es.project_id
-            WHERE lb_es.id IN ({$inIds})
-        ");
-        if ($qSched) {
-            while ($sr = $qSched->fetch_assoc()) {
-                $totalEmiNo = max(1, (int)$sr['total_emi_no']);
-                if ($totalEmiNo > 120) {
-                    $totalEmiNo = 42;
+                $result['total']['regular_emi_amount'] += $reg;
+                $result['total']['advance_emi_amount'] += $adv;
+                if (!$isAdv) $result['total']['regular_emi_count']++;
+                if ($isAdv)  $result['total']['advance_emi_count']++;
+
+                if (isset($result['total']['regular_methods'][$method])) {
+                    $result['total']['regular_methods'][$method] += $reg;
+                    $result['total']['advance_methods'][$method] += $adv;
                 }
-                $constructionFee = max(0.0, round((float)$sr['total_price'] - ((float)$sr['land_share'] + (float)$sr['dev_charge'])));
-                $perEmiAmount    = ($totalEmiNo > 0) ? round($constructionFee / $totalEmiNo) : 0.0;
-                $activeCount     = min($totalEmiNo, (int)$sr['active_emi_count']);
-                $askedAmt        = round($activeCount * $perEmiAmount, 2);
 
-                $schedulesByBooking[(int)$sr['lead_booking_id']] = [
-                    'sched_count'    => $activeCount,
-                    'asked_upto_end' => $askedAmt,
-                ];
-            }
-        }
-
-        $paidBeforeByBooking = [];
-        $qPrior = $this->db->query("
-            SELECT
-                booking_id,
-                COALESCE(SUM(amount), 0) AS paid_before_start
-            FROM lead_payments
-            WHERE booking_id IN ({$inIds})
-              AND (payment_type IN ('emi', 'emi_due_settlement') OR settlement_type = 'emi_due_settlement')
-              AND is_trashed = 0
-              AND COALESCE(is_emi_discount, 0) = 0
-              AND (verification_status IS NULL OR verification_status != 'rejected')
-              AND payment_date < '{$startDateEsc}'
-            GROUP BY booking_id
-        ");
-        if ($qPrior) {
-            while ($pr = $qPrior->fetch_assoc()) {
-                $paidBeforeByBooking[(int)$pr['booking_id']] = (float)$pr['paid_before_start'];
-            }
-        }
-
-        $remainingByBooking = [];
-        foreach ($payments as $p) {
-            $bId       = (int)$p['booking_id'];
-            $pId       = (int)$p['project_id'];
-            $creatorId = (int)$p['created_by'];
-            $officerId = (int)$p['ced_officer_id'];
-            $amt       = (float)$p['amount'];
-            $method    = strtolower(trim($p['payment_method'] ?? ''));
-
-            $schedInfo  = $schedulesByBooking[$bId] ?? ['sched_count' => 0, 'asked_upto_end' => 0.0];
-            $schedCount = $schedInfo['sched_count'];
-
-            if (!array_key_exists($bId, $remainingByBooking)) {
-                $paidBefore = $paidBeforeByBooking[$bId] ?? 0.0;
-                $remainingByBooking[$bId] = max(0.0, round($schedInfo['asked_upto_end'] - $paidBefore, 2));
-            }
-
-            $reg = round(min($amt, $remainingByBooking[$bId]), 2);
-            $adv = round(max(0.0, $amt - $reg), 2);
-            $remainingByBooking[$bId] = max(0.0, round($remainingByBooking[$bId] - $reg, 2));
-
-            // Filter by payment_type if user explicitly filtered for advance_emi
-            $ptFilter = $filters['payment_type'] ?? '';
-            if ($ptFilter === 'advance_emi') {
-                if ($adv <= 0) {
-                    continue;
+                if (!isset($result['by_creator'][$creatorId])) {
+                    $result['by_creator'][$creatorId] = [
+                        'regular_emi_amount' => 0.0,
+                        'regular_emi_count'  => 0,
+                        'advance_emi_amount' => 0.0,
+                        'advance_emi_count'  => 0,
+                    ];
                 }
-                $reg = 0.0;
-            }
+                $result['by_creator'][$creatorId]['regular_emi_amount'] += $reg;
+                $result['by_creator'][$creatorId]['advance_emi_amount'] += $adv;
+                if (!$isAdv) $result['by_creator'][$creatorId]['regular_emi_count']++;
+                if ($isAdv)  $result['by_creator'][$creatorId]['advance_emi_count']++;
 
-            $result['total']['regular_emi_amount'] += $reg;
-            $result['total']['advance_emi_amount'] += $adv;
-            if ($reg > 0) $result['total']['regular_emi_count']++;
-            if ($adv > 0) $result['total']['advance_emi_count']++;
-
-            if (isset($result['total']['regular_methods'][$method])) {
-                $result['total']['regular_methods'][$method] += $reg;
-                $result['total']['advance_methods'][$method] += $adv;
+                $poKey = $pId . '_' . $officerId;
+                if (!isset($result['by_project_officer'][$poKey])) {
+                    $result['by_project_officer'][$poKey] = [
+                        'regular_emi_amount' => 0.0,
+                        'regular_emi_count'  => 0,
+                        'advance_emi_amount' => 0.0,
+                        'advance_emi_count'  => 0,
+                    ];
+                }
+                $result['by_project_officer'][$poKey]['regular_emi_amount'] += $reg;
+                $result['by_project_officer'][$poKey]['advance_emi_amount'] += $adv;
+                if (!$isAdv) $result['by_project_officer'][$poKey]['regular_emi_count']++;
+                if ($isAdv)  $result['by_project_officer'][$poKey]['advance_emi_count']++;
             }
-
-            if (!isset($result['by_creator'][$creatorId])) {
-                $result['by_creator'][$creatorId] = [
-                    'regular_emi_amount' => 0.0,
-                    'regular_emi_count'  => 0,
-                    'advance_emi_amount' => 0.0,
-                    'advance_emi_count'  => 0,
-                ];
-            }
-            $result['by_creator'][$creatorId]['regular_emi_amount'] += $reg;
-            $result['by_creator'][$creatorId]['advance_emi_amount'] += $adv;
-            if ($reg > 0) $result['by_creator'][$creatorId]['regular_emi_count']++;
-            if ($adv > 0) $result['by_creator'][$creatorId]['advance_emi_count']++;
-
-            $poKey = $pId . '_' . $officerId;
-            if (!isset($result['by_project_officer'][$poKey])) {
-                $result['by_project_officer'][$poKey] = [
-                    'regular_emi_amount' => 0.0,
-                    'regular_emi_count'  => 0,
-                    'advance_emi_amount' => 0.0,
-                    'advance_emi_count'  => 0,
-                ];
-            }
-            $result['by_project_officer'][$poKey]['regular_emi_amount'] += $reg;
-            $result['by_project_officer'][$poKey]['advance_emi_amount'] += $adv;
-            if ($reg > 0) $result['by_project_officer'][$poKey]['regular_emi_count']++;
-            if ($adv > 0) $result['by_project_officer'][$poKey]['advance_emi_count']++;
         }
 
         $this->emiSplitCache[$cacheKey] = $result;
@@ -1022,6 +955,8 @@ class CedCollectionStatementController extends Controller
 
         $isFilterRejected = (!empty($filters['verification_status']) && $filters['verification_status'] === 'rejected');
         $validCond = $isFilterRejected ? "1=1" : "(lp.verification_status IS NULL OR lp.verification_status != 'rejected')";
+        $advCond = $this->getAdvanceEmiCondSql();
+        $regEmiMatrixCond = "(" . $this->getRegularMonthlyEmiCondSql() . " OR " . $this->getEmiSettlementCondSql() . ")";
 
         $sql = "
             SELECT 
@@ -1031,10 +966,10 @@ class CedCollectionStatementController extends Controller
                 COUNT(CASE WHEN lp.payment_type = 'land_share' AND {$validCond} THEN 1 ELSE NULL END) as land_share_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'development_charge' AND {$validCond} THEN lp.amount ELSE 0 END), 0) as dev_charge_amount,
                 COUNT(CASE WHEN lp.payment_type = 'development_charge' AND {$validCond} THEN 1 ELSE NULL END) as dev_charge_count,
-                COALESCE(SUM(CASE WHEN lp.payment_type = 'emi' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) as emi_amount,
-                COUNT(CASE WHEN lp.payment_type = 'emi' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) as emi_count,
-                COALESCE(SUM(CASE WHEN (lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) as settlement_amount,
-                COUNT(CASE WHEN (lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) as settlement_count,
+                COALESCE(SUM(CASE WHEN {$regEmiMatrixCond} AND {$validCond} THEN lp.amount ELSE 0 END), 0) as emi_amount,
+                COUNT(CASE WHEN {$regEmiMatrixCond} AND {$validCond} THEN 1 ELSE NULL END) as emi_count,
+                COALESCE(SUM(CASE WHEN {$advCond} AND {$validCond} THEN lp.amount ELSE 0 END), 0) as advance_emi_amount,
+                COUNT(CASE WHEN {$advCond} AND {$validCond} THEN 1 ELSE NULL END) as advance_emi_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'booking_money' AND {$validCond} THEN lp.amount ELSE 0 END), 0) as booking_amount,
                 COUNT(CASE WHEN lp.payment_type = 'booking_money' AND {$validCond} THEN 1 ELSE NULL END) as booking_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'registration' AND {$validCond} THEN lp.amount ELSE 0 END), 0) as registration_amount,
@@ -1058,7 +993,6 @@ class CedCollectionStatementController extends Controller
         ";
 
         $res = $this->db->query($sql);
-        $emiSplit = $this->calculateEmiSplit($startDate, $endDate, $filters);
 
         $summary = [
             'total_count' => 0, 'total_amount' => 0, 'dev_charge_amount' => 0, 'dev_charge_count' => 0,
@@ -1073,15 +1007,14 @@ class CedCollectionStatementController extends Controller
         ];
 
         if ($res && $row = $res->fetch_assoc()) {
-            $regEmiAmt = $emiSplit['total']['regular_emi_amount'];
-            $regEmiCnt = $emiSplit['total']['regular_emi_count'];
-            $advEmiAmt = $emiSplit['total']['advance_emi_amount'];
-            $advEmiCnt = $emiSplit['total']['advance_emi_count'];
+            $regEmiAmt = (float)($row['emi_amount'] ?? 0);
+            $regEmiCnt = (int)($row['emi_count'] ?? 0);
+            $advEmiAmt = (float)($row['advance_emi_amount'] ?? 0);
+            $advEmiCnt = (int)($row['advance_emi_count'] ?? 0);
 
-            $isAdvEmiFilter = (($filters['payment_type'] ?? '') === 'advance_emi');
             $summary = [
-                'total_count'             => $isAdvEmiFilter ? $advEmiCnt : (int)$row['total_count'],
-                'total_amount'            => $isAdvEmiFilter ? $advEmiAmt : (float)$row['total_amount'],
+                'total_count'             => (int)$row['total_count'],
+                'total_amount'            => (float)$row['total_amount'],
                 'land_share_amount'       => (float)($row['land_share_amount'] ?? 0),
                 'land_share_count'        => (int)($row['land_share_count'] ?? 0),
                 'dev_charge_amount'       => (float)$row['dev_charge_amount'],
@@ -1093,18 +1026,18 @@ class CedCollectionStatementController extends Controller
                 'advance_emi_amount'      => $advEmiAmt,
                 'advance_emi_count'       => $advEmiCnt,
                 'total_emi_amount'        => $regEmiAmt + $advEmiAmt,
-                'total_emi_count'         => $isAdvEmiFilter ? $advEmiCnt : ((int)$row['emi_count'] + (int)$row['settlement_count']),
+                'total_emi_count'         => $regEmiCnt + $advEmiCnt,
                 'booking_amount'          => (float)$row['booking_amount'],
                 'booking_count'           => (int)$row['booking_count'],
                 'registration_amount'     => (float)$row['registration_amount'],
                 'registration_count'      => (int)$row['registration_count'],
-                'cash_amount'             => $isAdvEmiFilter ? $emiSplit['total']['advance_methods']['cash'] : (float)$row['cash_amount'],
+                'cash_amount'             => (float)$row['cash_amount'],
                 'cash_count'              => (int)$row['cash_count'],
-                'bank_amount'             => $isAdvEmiFilter ? $emiSplit['total']['advance_methods']['bank'] : (float)$row['bank_amount'],
+                'bank_amount'             => (float)$row['bank_amount'],
                 'bank_count'              => (int)$row['bank_count'],
-                'cheque_amount'           => $isAdvEmiFilter ? $emiSplit['total']['advance_methods']['cheque'] : (float)$row['cheque_amount'],
+                'cheque_amount'           => (float)$row['cheque_amount'],
                 'cheque_count'            => (int)$row['cheque_count'],
-                'online_amount'           => $isAdvEmiFilter ? $emiSplit['total']['advance_methods']['online'] : (float)$row['online_amount'],
+                'online_amount'           => (float)$row['online_amount'],
                 'online_count'            => (int)$row['online_count'],
                 'verified_amount'         => (float)$row['verified_amount'],
                 'pending_amount'          => (float)$row['pending_amount'],
@@ -1165,6 +1098,8 @@ class CedCollectionStatementController extends Controller
 
         $isFilterRejected = (!empty($filters['verification_status']) && $filters['verification_status'] === 'rejected');
         $validCond = $isFilterRejected ? "1=1" : "(lp.verification_status IS NULL OR lp.verification_status != 'rejected')";
+        $advCond = $this->getAdvanceEmiCondSql();
+        $regEmiMatrixCond = "(" . $this->getRegularMonthlyEmiCondSql() . " OR " . $this->getEmiSettlementCondSql() . ")";
 
         $sql = " SELECT 
                 lp.created_by,
@@ -1179,10 +1114,10 @@ class CedCollectionStatementController extends Controller
                 COUNT(CASE WHEN lp.payment_type = 'land_share' AND {$validCond} THEN 1 ELSE NULL END) AS land_share_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'development_charge' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS dev_charge_amount,
                 COUNT(CASE WHEN lp.payment_type = 'development_charge' AND {$validCond} THEN 1 ELSE NULL END) AS dev_charge_count,
-                COALESCE(SUM(CASE WHEN lp.payment_type = 'emi' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS emi_amount,
-                COUNT(CASE WHEN lp.payment_type = 'emi' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS emi_count,
-                COALESCE(SUM(CASE WHEN (lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS settlement_amount,
-                COUNT(CASE WHEN (lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS settlement_count,
+                COALESCE(SUM(CASE WHEN {$regEmiMatrixCond} AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS emi_amount,
+                COUNT(CASE WHEN {$regEmiMatrixCond} AND {$validCond} THEN 1 ELSE NULL END) AS emi_count,
+                COALESCE(SUM(CASE WHEN {$advCond} AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS advance_emi_amount,
+                COUNT(CASE WHEN {$advCond} AND {$validCond} THEN 1 ELSE NULL END) AS advance_emi_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'booking_money' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS booking_amount,
                 COUNT(CASE WHEN lp.payment_type = 'booking_money' AND {$validCond} THEN 1 ELSE NULL END) AS booking_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'registration' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS registration_amount,
@@ -1213,8 +1148,6 @@ class CedCollectionStatementController extends Controller
             ORDER BY total_amount DESC
         ";
 
-        $emiSplit = $this->calculateEmiSplit($startDate, $endDate, $filters);
-
         $rows = [];
         $grand = [
             'total_count'        => 0,
@@ -1241,28 +1174,19 @@ class CedCollectionStatementController extends Controller
             'online_amount'      => 0.0
         ];
 
-        $isAdvEmiFilter = (($filters['payment_type'] ?? '') === 'advance_emi');
         $res = $this->db->query($sql);
         if ($res) {
             while ($r = $res->fetch_assoc()) {
-                $creatorId = (int)$r['created_by'];
-                $creatorSplit = $emiSplit['by_creator'][$creatorId] ?? ['regular_emi_amount' => 0.0, 'regular_emi_count' => 0, 'advance_emi_amount' => 0.0, 'advance_emi_count' => 0];
-
-                $totalAmt = $isAdvEmiFilter ? $creatorSplit['advance_emi_amount'] : (float)$r['total_amount'];
-                $totalCnt = $isAdvEmiFilter ? $creatorSplit['advance_emi_count'] : (int)$r['total_count'];
-                if ($isAdvEmiFilter && $totalAmt <= 0 && $totalCnt <= 0) {
-                    continue;
-                }
-                $r['total_amount']       = $totalAmt;
-                $r['total_count']        = $totalCnt;
+                $r['total_amount']       = (float)$r['total_amount'];
+                $r['total_count']        = (int)$r['total_count'];
                 $r['land_share_amount']  = (float)($r['land_share_amount'] ?? 0);
                 $r['land_share_count']   = (int)($r['land_share_count'] ?? 0);
                 $r['dev_charge_amount']  = (float)$r['dev_charge_amount'];
                 $r['dev_charge_count']   = (int)$r['dev_charge_count'];
-                $r['emi_amount']         = $creatorSplit['regular_emi_amount'];
-                $r['emi_count']          = $creatorSplit['regular_emi_count'];
-                $r['advance_emi_amount'] = $creatorSplit['advance_emi_amount'];
-                $r['advance_emi_count']  = $creatorSplit['advance_emi_count'];
+                $r['emi_amount']         = (float)($r['emi_amount'] ?? 0);
+                $r['emi_count']          = (int)($r['emi_count'] ?? 0);
+                $r['advance_emi_amount'] = (float)($r['advance_emi_amount'] ?? 0);
+                $r['advance_emi_count']  = (int)($r['advance_emi_count'] ?? 0);
                 $r['booking_amount']     = (float)$r['booking_amount'];
                 $r['booking_count']      = (int)$r['booking_count'];
                 $r['registration_amount']= (float)$r['registration_amount'];
@@ -1368,10 +1292,10 @@ class CedCollectionStatementController extends Controller
                 COUNT(CASE WHEN lp.payment_type = 'land_share' AND {$validCond} THEN 1 ELSE NULL END) AS land_share_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'development_charge' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS dev_charge_amount,
                 COUNT(CASE WHEN lp.payment_type = 'development_charge' AND {$validCond} THEN 1 ELSE NULL END) AS dev_charge_count,
-                COALESCE(SUM(CASE WHEN lp.payment_type = 'emi' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS emi_amount,
-                COUNT(CASE WHEN lp.payment_type = 'emi' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS emi_count,
-                COALESCE(SUM(CASE WHEN (lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS settlement_amount,
-                COUNT(CASE WHEN (lp.payment_type = 'emi_due_settlement' OR lp.settlement_type = 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS settlement_count,
+                COALESCE(SUM(CASE WHEN {$regEmiMatrixCond} AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS emi_amount,
+                COUNT(CASE WHEN {$regEmiMatrixCond} AND {$validCond} THEN 1 ELSE NULL END) AS emi_count,
+                COALESCE(SUM(CASE WHEN {$advCond} AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS advance_emi_amount,
+                COUNT(CASE WHEN {$advCond} AND {$validCond} THEN 1 ELSE NULL END) AS advance_emi_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'booking_money' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS booking_amount,
                 COUNT(CASE WHEN lp.payment_type = 'booking_money' AND {$validCond} THEN 1 ELSE NULL END) AS booking_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'registration' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS registration_amount,
@@ -1386,17 +1310,7 @@ class CedCollectionStatementController extends Controller
                 COALESCE(SUM(CASE WHEN lp.payment_method = 'online' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS online_amount,
                 GROUP_CONCAT(DISTINCT COALESCE(e_cr.full_name, u_cr.full_name, u_cr.user_name, CONCAT('User #', lp.created_by)) SEPARATOR ', ') AS creators_list
             FROM lead_payments lp
-            INNER JOIN lead_bookings lb ON lp.booking_id = lb.id
-            INNER JOIN leads l ON lb.lead_id = l.id
-            LEFT JOIN projects p ON lb.project_id = p.id
-            LEFT JOIN flats f ON lb.flat_id = f.id
-            LEFT JOIN users u_cpa ON u_cpa.id = {$effAgentPrj}
-            LEFT JOIN employees e_cpa ON (u_cpa.employee_id = e_cpa.id OR e_cpa.user_id = u_cpa.id)
-            LEFT JOIN roles r_cpa ON u_cpa.role_id = r_cpa.id
-            LEFT JOIN users u_cr ON lp.created_by = u_cr.id
-            LEFT JOIN employees e_cr ON (u_cr.employee_id = e_cr.id OR e_cr.user_id = u_cr.id)
-            LEFT JOIN roles r_cr ON u_cr.role_id = r_cr.id
-            LEFT JOIN departments d_cr ON e_cr.department_id = d_cr.id
+            {$joins}
             WHERE {$where}
             GROUP BY COALESCE(lb.project_id, 0), ced_officer_id
             HAVING total_count > 0 OR total_amount > 0
@@ -1411,8 +1325,6 @@ class CedCollectionStatementController extends Controller
         if ($resPrj) {
             while ($r = $resPrj->fetch_assoc()) {
                 $uId = (int)$r['ced_officer_id'];
-                $poKey = (int)$r['project_id'] . '_' . $uId;
-                $poSplit = $emiSplit['by_project_officer'][$poKey] ?? ['regular_emi_amount' => 0.0, 'regular_emi_count' => 0, 'advance_emi_amount' => 0.0, 'advance_emi_count' => 0];
 
                 if (!empty($filters['collector_id']) && !$isCreatorMode) {
                     $targetCId = (int)$filters['collector_id'];
@@ -1425,19 +1337,16 @@ class CedCollectionStatementController extends Controller
                         }
                     }
                 }
-                $r['total_count']         = $isAdvEmiFilter ? $poSplit['advance_emi_count'] : (int)$r['total_count'];
-                $r['total_amount']        = $isAdvEmiFilter ? $poSplit['advance_emi_amount'] : (float)$r['total_amount'];
-                if ($isAdvEmiFilter && $r['total_amount'] <= 0 && $r['total_count'] <= 0) {
-                    continue;
-                }
+                $r['total_count']         = (int)$r['total_count'];
+                $r['total_amount']        = (float)$r['total_amount'];
                 $r['land_share_amount']   = (float)($r['land_share_amount'] ?? 0);
                 $r['land_share_count']    = (int)($r['land_share_count'] ?? 0);
                 $r['dev_charge_amount']   = (float)$r['dev_charge_amount'];
                 $r['dev_charge_count']    = (int)$r['dev_charge_count'];
-                $r['emi_amount']          = $poSplit['regular_emi_amount'];
-                $r['emi_count']           = $poSplit['regular_emi_count'];
-                $r['advance_emi_amount']  = $poSplit['advance_emi_amount'];
-                $r['advance_emi_count']   = $poSplit['advance_emi_count'];
+                $r['emi_amount']          = (float)($r['emi_amount'] ?? 0);
+                $r['emi_count']           = (int)($r['emi_count'] ?? 0);
+                $r['advance_emi_amount']  = (float)($r['advance_emi_amount'] ?? 0);
+                $r['advance_emi_count']   = (int)($r['advance_emi_count'] ?? 0);
                 $r['booking_amount']      = (float)$r['booking_amount'];
                 $r['booking_count']       = (int)$r['booking_count'];
                 $r['registration_amount'] = (float)$r['registration_amount'];
@@ -1663,11 +1572,15 @@ class CedCollectionStatementController extends Controller
 
         $isFilterRejected = (!empty($filters['verification_status']) && $filters['verification_status'] === 'rejected');
         $validCond = $isFilterRejected ? "1=1" : "(lp.verification_status IS NULL OR lp.verification_status != 'rejected')";
+        $advCond = $this->getAdvanceEmiCondSql();
+        $settleCond = $this->getEmiSettlementCondSql();
 
         $sql = "
             SELECT 
                 CASE
-                    WHEN lp.payment_type IN ('emi', 'emi_due_settlement') OR lp.settlement_type = 'emi_due_settlement' THEN 'emi'
+                    WHEN {$advCond} THEN 'advance_emi'
+                    WHEN {$settleCond} THEN 'emi_due_settlement'
+                    WHEN lp.payment_type = 'emi' THEN 'emi'
                     ELSE lp.payment_type
                 END as ptype,
                 COUNT(CASE WHEN {$validCond} THEN 1 ELSE NULL END) as count,
@@ -1696,63 +1609,21 @@ class CedCollectionStatementController extends Controller
 
         $labels = [
             'development_charge'  => 'Development Charge',
-            'emi'                 => 'Regular EMI',
+            'emi'                 => 'Monthly EMI',
             'advance_emi'         => 'Advance EMI',
+            'emi_due_settlement'  => 'EMI Due Settlement',
             'booking_money'       => 'Booking Money (Rare)',
             'registration'        => 'Registration Money (Rare)',
             'land_share'          => 'Land Share Collection',
+            'penalty_settlement'  => 'Penalty Settlement',
             'shop_service_charge' => 'Shop Service Charge',
             'others'              => 'Other Collections'
         ];
-
-        $emiSplit = $this->calculateEmiSplit($startDate, $endDate, $filters);
 
         $res = $this->db->query($sql);
         if ($res) {
             while ($r = $res->fetch_assoc()) {
                 $pt = $r['ptype'];
-                if ($pt === 'emi') {
-                    $regAmt = $emiSplit['total']['regular_emi_amount'];
-                    $regCnt = $emiSplit['total']['regular_emi_count'];
-                    $advAmt = $emiSplit['total']['advance_emi_amount'];
-                    $advCnt = $emiSplit['total']['advance_emi_count'];
-
-                    if ($regAmt > 0 || $regCnt > 0) {
-                        $regRow = [
-                            'ptype'         => 'emi',
-                            'label'         => $labels['emi'],
-                            'count'         => $regCnt,
-                            'total_amount'  => $regAmt,
-                            'bank_amount'   => $emiSplit['total']['regular_methods']['bank'],
-                            'cash_amount'   => $emiSplit['total']['regular_methods']['cash'],
-                            'cheque_amount' => $emiSplit['total']['regular_methods']['cheque'],
-                            'online_amount' => $emiSplit['total']['regular_methods']['online'],
-                        ];
-                        $rows['emi'] = $regRow;
-                    }
-                    if ($advAmt > 0 || $advCnt > 0) {
-                        $advRow = [
-                            'ptype'         => 'advance_emi',
-                            'label'         => $labels['advance_emi'],
-                            'count'         => $advCnt,
-                            'total_amount'  => $advAmt,
-                            'bank_amount'   => $emiSplit['total']['advance_methods']['bank'],
-                            'cash_amount'   => $emiSplit['total']['advance_methods']['cash'],
-                            'cheque_amount' => $emiSplit['total']['advance_methods']['cheque'],
-                            'online_amount' => $emiSplit['total']['advance_methods']['online'],
-                        ];
-                        $rows['advance_emi'] = $advRow;
-                    }
-
-                    $grand['count']        += (int)$r['count'];
-                    $grand['total_amount'] += $regAmt + $advAmt;
-                    $grand['bank_amount']  += $emiSplit['total']['regular_methods']['bank'] + $emiSplit['total']['advance_methods']['bank'];
-                    $grand['cash_amount']  += $emiSplit['total']['regular_methods']['cash'] + $emiSplit['total']['advance_methods']['cash'];
-                    $grand['cheque_amount']+= $emiSplit['total']['regular_methods']['cheque'] + $emiSplit['total']['advance_methods']['cheque'];
-                    $grand['online_amount']+= $emiSplit['total']['regular_methods']['online'] + $emiSplit['total']['advance_methods']['online'];
-                    continue;
-                }
-
                 $r['label'] = $labels[$pt] ?? ucwords(str_replace('_', ' ', $pt));
                 $r['count'] = (int)$r['count'];
                 $r['total_amount'] = (float)$r['total_amount'];
@@ -1794,6 +1665,7 @@ class CedCollectionStatementController extends Controller
         $sql = "SELECT lp.id, lp.booking_id,
                 lp.payment_date,
                 lp.payment_type,
+                lp.other_purpose,
                 lp.settlement_type,
                 lp.payment_status,
                 lp.amount,
@@ -1832,9 +1704,7 @@ class CedCollectionStatementController extends Controller
             {$joins}
             LEFT JOIN company_bank_accounts cb ON cb.id = lp.bank_id
             LEFT JOIN lead_payments p_parent ON lp.parent_payment_id = p_parent.id
-            LEFT JOIN emi_schedules es ON (lp.id = es.lead_payment_id)
             LEFT JOIN emi_schedules parent_es ON (p_parent.id = parent_es.lead_payment_id)
-            LEFT JOIN project_emi_schedule_items pesi ON (pesi.project_id = lb.project_id AND pesi.emi_no = COALESCE(es.emi_no, lp.emi_no))
             LEFT JOIN users u_v ON lp.verified_by = u_v.id
             LEFT JOIN employees e_v ON (u_v.employee_id = e_v.id OR e_v.user_id = u_v.id)
             LEFT JOIN roles r_v ON u_v.role_id = r_v.id
@@ -1880,7 +1750,7 @@ class CedCollectionStatementController extends Controller
         };
 
         // 1. Due Settlement
-        if ($st === 'emi_due_settlement' || ($pt === 'emi' && !empty($st))) {
+        if ($pt === 'emi_due_settlement' || $st === 'emi_due_settlement' || ($pt === 'emi' && !empty($st))) {
             if ($settledEmiNo) {
                 return [
                     'category'    => 'settlement',
@@ -2007,7 +1877,20 @@ class CedCollectionStatementController extends Controller
             ];
         }
 
-        // 8. Shop Service Charge
+        // 8. Penalty Settlement
+        if ($pt === 'penalty_settlement') {
+            return [
+                'category'    => 'penalty',
+                'label'       => 'Penalty Settlement',
+                'full_label'  => 'Penalty Settlement',
+                'badge_class' => 'bg-danger-subtle text-danger border border-danger-subtle',
+                'icon'        => 'fa-solid fa-gavel',
+                'number'      => null,
+                'type_title'  => 'Penalty Settlement'
+            ];
+        }
+
+        // 9. Shop Service Charge
         if ($pt === 'shop_service_charge') {
             return [
                 'category'    => 'shop_service_charge',
