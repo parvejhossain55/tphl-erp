@@ -298,7 +298,7 @@ class AccountClientController extends Controller
             "totalClients" => $totalClients,
             "totalPages" => $totalPages,
             "currentPage" => $page,
-            "limit" => $limitParam,
+            "limit" => $limit,
             "search" => $search,
             "paymentType" => $paymentType,
             "paymentStats" => $paymentStats,
@@ -1084,24 +1084,15 @@ public function indexTwo($bookingId = null)
         if (empty($endDate)) $endDate = null;
 
         $page = max(1, (int)($_GET['page'] ?? 1));
-        $rawLimit = strtolower(trim((string)($_GET['limit'] ?? '20')));
-        $isAllLimit = ($rawLimit === 'all');
-        $limit = $isAllLimit ? null : min(100, max(5, (int)$rawLimit ?: 20));
-        $limitParam = $isAllLimit ? 'all' : $limit;
-        $offset = $isAllLimit ? 0 : (($page - 1) * $limit);
+        $limit = min(100, max(5, (int)($_GET['limit'] ?? 20)));
+        $offset = ($page - 1) * $limit;
 
         // Get total count & paginated clients
         $totalClients = $this->clientModel->getTotalClientsCount($effectiveProjectId, $verificationStatus, $search, $hasConflict, $dateType, $startDate, $endDate);
-        if ($isAllLimit) {
-            $page = 1;
-            $totalPages = 1;
-            $offset = 0;
-        } else {
-            $totalPages = $totalClients > 0 ? (int)ceil($totalClients / $limit) : 1;
-            if ($page > $totalPages && $totalPages > 0) {
-                $page = $totalPages;
-                $offset = ($page - 1) * $limit;
-            }
+        $totalPages = $totalClients > 0 ? (int)ceil($totalClients / $limit) : 1;
+        if ($page > $totalPages && $totalPages > 0) {
+            $page = $totalPages;
+            $offset = ($page - 1) * $limit;
         }
 
         $clients = $this->clientModel->getAllClients($effectiveProjectId, $verificationStatus, $search, $limit, $offset, $hasConflict, $dateType, $startDate, $endDate);
@@ -1218,19 +1209,10 @@ public function indexTwo($bookingId = null)
 
         if ($isAjax) {
             $tableHtml = $this->renderCedRowsHtml($clients);
-            if ($isAllLimit) {
-                $startEntry = $totalClients > 0 ? 1 : 0;
-                $endEntry = $totalClients;
-                $infoText = "Showing {$startEntry} to {$endEntry} of {$totalClients} entries";
-                $paginationHtml = $totalClients > 0
-                    ? '<div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2 w-100"><div class="text-muted fs-13 font-semibold pagination-info-text">Showing <span class="text-dark fw-bold">1</span> to <span class="text-dark fw-bold">' . $totalClients . '</span> of <span class="text-dark fw-bold">' . $totalClients . '</span> entries (All)</div></div>'
-                    : '';
-            } else {
-                $paginationHtml = $this->generateAjaxPagination($page, $totalPages, $totalClients, $limit, 'loadCedClientsPage');
-                $startEntry = $totalClients > 0 ? (($page - 1) * $limit) + 1 : 0;
-                $endEntry = min($totalClients, $page * $limit);
-                $infoText = "Showing {$startEntry} to {$endEntry} of {$totalClients} entries";
-            }
+            $paginationHtml = $this->generateAjaxPagination($page, $totalPages, $totalClients, $limit, 'loadCedClientsPage');
+            $startEntry = $totalClients > 0 ? (($page - 1) * $limit) + 1 : 0;
+            $endEntry = min($totalClients, $page * $limit);
+            $infoText = "Showing {$startEntry} to {$endEntry} of {$totalClients} entries";
 
             $paymentStats = $this->clientModel->getPaymentStatistics($effectiveProjectId);
 
@@ -1244,7 +1226,7 @@ public function indexTwo($bookingId = null)
                 'full_payment_completed' => (int)($paymentStats['full_payment_completed'] ?? 0),
                 'approved_bookings' => (int)($paymentStats['approved_bookings'] ?? 0),
                 'units_booked' => (int)($paymentStats['units_booked'] ?? $paymentStats['total_units_booked'] ?? $paymentStats['approved_bookings'] ?? 0),
-                'limit' => $limitParam,
+                'limit' => $limit,
                 'table_html' => $tableHtml,
                 'pagination_html' => $paginationHtml,
                 'info_text' => $infoText
@@ -1291,7 +1273,7 @@ public function indexTwo($bookingId = null)
             "totalClients" => $totalClients,
             "totalPages" => $totalPages,
             "currentPage" => $page,
-            "limit" => $limitParam,
+            "limit" => $limit,
             "search" => $search,
             "paymentStats" => $paymentStats,
             "collectionStats" => $collectionStats,

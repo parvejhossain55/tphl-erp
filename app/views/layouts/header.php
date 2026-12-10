@@ -44,642 +44,194 @@
     <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/hr-report.css">
     <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/requisition.css?v=1.0.1">
     <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/responsive-custom.css?v=1.0.4">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Source+Sans+3:wght@400;500;600&display=swap" media="print" onload="this.media='all'" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.14.0-beta3/css/bootstrap-select.min.css" media="print" onload="this.media='all'">
-    <noscript>
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.14.0-beta3/css/bootstrap-select.min.css">
-    </noscript>
-    <?php
-    $chartJsRoute = strtolower(trim((string) ($current_route ?? $GLOBALS['route'] ?? ''), '/'));
-    $needsSyncChartJs = (
-        strpos($chartJsRoute, 'ced-dashboard') === 0
-        || strpos($chartJsRoute, 'digital-marketing') !== false
-        || strpos($chartJsRoute, 'management-task-overview') !== false
-        || strpos($chartJsRoute, 'whatsapp') !== false
-    );
-    ?>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"<?= $needsSyncChartJs ? '' : ' defer' ?>></script>
-    <?php if (!empty($GLOBALS['hrm_v2_glass_page'])):
-        $glassCssVersion = '2.2.1';
-        $glassModule = (string) ($GLOBALS['hrm_v2_glass_module'] ?? 'hrm');
-        if (!in_array($glassModule, ['hrm', 'crm', 'ced', 'shared'], true)) {
-            $glassModule = 'hrm';
-        }
-    ?>
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-        <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/glass/core.css?v=<?= $glassCssVersion ?>">
-        <link rel="stylesheet" href="<?= $GLOBALS['base_url'] ?>/assets/css/glass/<?= $glassModule ?>.css?v=<?= $glassCssVersion ?>">
-        <script>
-            (function() {
-                try {
-                    var m = localStorage.getItem('tphl_hrm_v2_glass_mode') || 'airy';
-                    if (m !== 'airy' && m !== 'deep' && m !== 'dark') m = 'airy';
-                    document.documentElement.setAttribute('data-v2-glass', m);
-                } catch (e) {
-                    document.documentElement.setAttribute('data-v2-glass', 'airy');
-                }
-            })();
-        </script>
-    <?php endif; ?>
-    <script>
-        (function() {
-            function hidePreloaderFast() {
-                var p = document.getElementById('preloader');
-                if (p) p.style.display = 'none';
-            }
-            window.__v2HideSkeleton = function() {
-                hidePreloaderFast();
-                var sk = document.getElementById('v2GlobalSkeleton');
-                var bar = document.getElementById('v2NavProgress');
-                if (bar) bar.classList.remove('is-active');
-                if (sk && !sk.classList.contains('is-hidden')) {
-                    sk.classList.remove('is-nav-only');
-                    sk.classList.add('is-hidden');
-                    setTimeout(function() {
-                        if (sk.classList.contains('is-hidden')) sk.style.display = 'none';
-                    }, 220);
-                }
-            };
-            window.__v2ShowNavSkeleton = function() {
-                var sk = document.getElementById('v2GlobalSkeleton');
-                var bar = document.getElementById('v2NavProgress');
-                if (bar) bar.classList.add('is-active');
-                if (sk) {
-                    sk.style.display = '';
-                    sk.classList.add('is-nav-only');
-                    sk.classList.remove('is-hidden');
-                }
-            };
-            if (document.readyState !== 'loading') {
-                window.__v2HideSkeleton();
-            } else {
-                document.addEventListener('DOMContentLoaded', window.__v2HideSkeleton, { once: true });
-            }
-            window.addEventListener('load', window.__v2HideSkeleton, { once: true });
-            window.addEventListener('pageshow', window.__v2HideSkeleton);
-            setTimeout(window.__v2HideSkeleton, 2200);
-        })();
-    </script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet"/>
 
-    <!-- Critical Inline CSS for Global Spatial Glass Skeleton (0ms first-frame paint, zero empty wallpaper flash!) -->
-    <style>
-        #v2NavProgress {
-            position: fixed;
-            top: 0;
-            left: 0;
-            height: 3px;
-            width: 0%;
-            z-index: 100001;
-            background: linear-gradient(90deg, #0F6B43 0%, #2EC486 55%, #7BB7B3 100%);
-            box-shadow: 0 0 12px rgba(46, 196, 134, 0.72);
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.2s ease, width 0.35s ease;
-        }
-        #v2NavProgress.is-active {
-            opacity: 1;
-            width: 82%;
-            transition: width 2.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.12s ease;
-        }
 
-        #v2GlobalSkeleton {
-            position: fixed;
-            inset: 0;
-            z-index: 9998;
-            display: flex;
-            gap: 14px;
-            padding: 12px 18px 18px 12px;
-            pointer-events: none;
-            opacity: 1;
-            transition: opacity 0.2s ease;
-            box-sizing: border-box;
-            overflow: hidden;
-        }
-        #v2GlobalSkeleton.is-hidden {
-            opacity: 0 !important;
-            pointer-events: none !important;
-        }
-        /* During route-click wait: keep real sidebar & topbar visible, skeletonize ONLY main content area */
-        #v2GlobalSkeleton.is-nav-only {
-            padding: 96px 18px 18px 274px;
-        }
-        #v2GlobalSkeleton.is-nav-only .v2-sk-sidebar,
-        #v2GlobalSkeleton.is-nav-only .v2-sk-topbar {
-            display: none !important;
-        }
-
-        /* Default / Non-Glass Page Palette */
-        #v2GlobalSkeleton {
-            --sk-panel: rgba(248, 250, 252, 0.96);
-            --sk-border: rgba(15, 23, 42, 0.08);
-            --sk-bone: rgba(15, 107, 67, 0.10);
-            --sk-shine: rgba(255, 255, 255, 0.72);
-            --sk-shadow: 0 12px 30px -10px rgba(11, 59, 46, 0.12);
-            background: rgba(241, 245, 249, 0.84);
-        }
-        /* Airy Light & Deep Light Spatial Crystal Glass Palette */
-        html[data-v2-glass="airy"] #v2GlobalSkeleton,
-        html[data-v2-glass="deep"] #v2GlobalSkeleton {
-            --sk-panel: linear-gradient(135deg, rgba(255, 255, 255, 0.56) 0%, rgba(236, 249, 244, 0.36) 55%, rgba(255, 255, 255, 0.48) 100%);
-            --sk-border: rgba(255, 255, 255, 0.86);
-            --sk-bone: rgba(11, 59, 46, 0.11);
-            --sk-shine: rgba(255, 255, 255, 0.78);
-            --sk-shadow: 0 18px 40px -12px rgba(11, 59, 46, 0.18), inset 0 1.5px 1.5px rgba(255, 255, 255, 0.92);
-            background: transparent;
-        }
-        /* Dark Glass Spatial Crystal Palette */
-        html[data-v2-glass="dark"] #v2GlobalSkeleton {
-            --sk-panel: linear-gradient(145deg, rgba(255, 255, 255, 0.08) 0%, rgba(8, 20, 15, 0.54) 52%, rgba(5, 14, 10, 0.66) 100%);
-            --sk-border: rgba(255, 255, 255, 0.20);
-            --sk-bone: rgba(123, 183, 179, 0.16);
-            --sk-shine: rgba(123, 183, 179, 0.30);
-            --sk-shadow: 0 20px 44px -14px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.26);
-            background: transparent;
-        }
-
-        .v2-sk-glass {
-            background: var(--sk-panel);
-            border: 1px solid var(--sk-border);
-            box-shadow: var(--sk-shadow);
-            backdrop-filter: blur(18px) saturate(165%);
-            -webkit-backdrop-filter: blur(18px) saturate(165%);
-        }
-        .v2-sk-bone {
-            position: relative;
-            overflow: hidden;
-            background: var(--sk-bone);
-            border-radius: 10px;
-        }
-        .v2-sk-bone::after {
-            content: '';
-            position: absolute;
-            inset: 0;
-            transform: translateX(-100%);
-            background: linear-gradient(90deg, transparent 0%, var(--sk-shine) 50%, transparent 100%);
-            animation: v2SkShimmer 1.25s ease-in-out infinite;
-        }
-        @keyframes v2SkShimmer {
-            100% { transform: translateX(100%); }
-        }
-
-        .v2-sk-sidebar {
-            width: 248px;
-            flex-shrink: 0;
-            border-radius: 22px;
-            padding: 18px 14px;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-        .v2-sk-main {
-            flex: 1;
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-        }
-        .v2-sk-topbar {
-            height: 68px;
-            border-radius: 18px;
-            padding: 0 18px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 14px;
-            flex-shrink: 0;
-        }
-        .v2-sk-tabs {
-            height: 48px;
-            border-radius: 16px;
-            padding: 0 14px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            flex-shrink: 0;
-        }
-        .v2-sk-kpis {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 14px;
-            flex-shrink: 0;
-        }
-        .v2-sk-kpi {
-            height: 106px;
-            border-radius: 18px;
-            padding: 16px;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-        }
-        .v2-sk-filter {
-            height: 64px;
-            border-radius: 16px;
-            padding: 12px 16px;
-            display: grid;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
-            gap: 10px;
-            align-items: center;
-            flex-shrink: 0;
-        }
-        .v2-sk-table {
-            flex: 1;
-            border-radius: 18px;
-            padding: 16px;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-            min-height: 220px;
-        }
-        .v2-sk-row {
-            display: grid;
-            grid-template-columns: 0.5fr 1.6fr 1.6fr 1.2fr 1.1fr 1fr;
-            gap: 12px;
-            align-items: center;
-            padding: 8px 0;
-            border-bottom: 1px solid var(--sk-bone);
-        }
-
-        @media (max-width: 1199.98px) {
-            #v2GlobalSkeleton { padding: 10px; }
-            #v2GlobalSkeleton.is-nav-only { padding: 84px 10px 16px 10px; }
-            .v2-sk-sidebar { display: none !important; }
-            .v2-sk-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            .v2-sk-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); height: auto; }
-        }
-        @media (max-width: 640px) {
-            .v2-sk-kpis { gap: 10px; }
-            .v2-sk-kpi { height: 86px; padding: 12px; }
-            .v2-sk-row { grid-template-columns: 1fr 1fr; }
-            .v2-sk-row > :nth-child(n+3) { display: none; }
-        }
-        @media print {
-            #v2GlobalSkeleton, #v2NavProgress { display: none !important; }
-        }
-    </style>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.14.0-beta3/css/bootstrap-select.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 </head>
 
-<body class="body-area<?= !empty($GLOBALS['hrm_v2_glass_page']) ? ' hrm-v2-glass' : '' ?>">
-    <?php if (!empty($GLOBALS['hrm_v2_glass_page'])): ?>
-        <div class="v2-glass-wallpaper" aria-hidden="true"></div>
-        <div class="v2-glass-veil" aria-hidden="true"></div>
-    <?php endif; ?>
+<body class="body-area">
 
-    <!-- Global Spatial Glass Skeleton View (shown smoothly while page streams / transitions) -->
-    <div id="v2NavProgress" aria-hidden="true"></div>
-    <div id="v2GlobalSkeleton" aria-hidden="true">
-        <div class="v2-sk-sidebar v2-sk-glass">
-            <div class="v2-sk-bone" style="height: 36px; width: 78%; margin-bottom: 10px;"></div>
-            <div class="v2-sk-bone" style="height: 12px; width: 42%;"></div>
-            <div class="v2-sk-bone" style="height: 36px; width: 100%; border-radius: 12px;"></div>
-            <div class="v2-sk-bone" style="height: 36px; width: 92%; border-radius: 12px;"></div>
-            <div class="v2-sk-bone" style="height: 36px; width: 96%; border-radius: 12px;"></div>
-            <div class="v2-sk-bone" style="height: 36px; width: 88%; border-radius: 12px;"></div>
-            <div class="v2-sk-bone" style="height: 36px; width: 94%; border-radius: 12px;"></div>
-            <div class="v2-sk-bone" style="height: 36px; width: 84%; border-radius: 12px;"></div>
-            <div class="v2-sk-bone" style="height: 12px; width: 46%; margin-top: 8px;"></div>
-            <div class="v2-sk-bone" style="height: 34px; width: 90%; border-radius: 12px;"></div>
-            <div class="v2-sk-bone" style="height: 34px; width: 86%; border-radius: 12px;"></div>
-        </div>
-        <div class="v2-sk-main">
-            <div class="v2-sk-topbar v2-sk-glass">
-                <div class="v2-sk-bone" style="height: 24px; width: 220px;"></div>
-                <div style="display:flex;align-items:center;gap:12px;">
-                    <div class="v2-sk-bone" style="height: 32px; width: 210px; border-radius: 999px;"></div>
-                    <div class="v2-sk-bone" style="height: 36px; width: 36px; border-radius: 50%;"></div>
-                </div>
-            </div>
-            <div class="v2-sk-tabs v2-sk-glass">
-                <div class="v2-sk-bone" style="height: 28px; width: 120px; border-radius: 999px;"></div>
-                <div class="v2-sk-bone" style="height: 28px; width: 110px; border-radius: 999px;"></div>
-                <div class="v2-sk-bone" style="height: 28px; width: 115px; border-radius: 999px;"></div>
-                <div class="v2-sk-bone" style="height: 28px; width: 105px; border-radius: 999px;"></div>
-            </div>
-            <div class="v2-sk-kpis">
-                <div class="v2-sk-kpi v2-sk-glass">
-                    <div class="v2-sk-bone" style="height: 12px; width: 52%;"></div>
-                    <div class="v2-sk-bone" style="height: 28px; width: 38%;"></div>
-                    <div class="v2-sk-bone" style="height: 10px; width: 68%;"></div>
-                </div>
-                <div class="v2-sk-kpi v2-sk-glass">
-                    <div class="v2-sk-bone" style="height: 12px; width: 48%;"></div>
-                    <div class="v2-sk-bone" style="height: 28px; width: 42%;"></div>
-                    <div class="v2-sk-bone" style="height: 10px; width: 62%;"></div>
-                </div>
-                <div class="v2-sk-kpi v2-sk-glass">
-                    <div class="v2-sk-bone" style="height: 12px; width: 56%;"></div>
-                    <div class="v2-sk-bone" style="height: 28px; width: 34%;"></div>
-                    <div class="v2-sk-bone" style="height: 10px; width: 64%;"></div>
-                </div>
-                <div class="v2-sk-kpi v2-sk-glass">
-                    <div class="v2-sk-bone" style="height: 12px; width: 50%;"></div>
-                    <div class="v2-sk-bone" style="height: 28px; width: 40%;"></div>
-                    <div class="v2-sk-bone" style="height: 10px; width: 58%;"></div>
-                </div>
-            </div>
-            <div class="v2-sk-filter v2-sk-glass">
-                <div class="v2-sk-bone" style="height: 34px;"></div>
-                <div class="v2-sk-bone" style="height: 34px;"></div>
-                <div class="v2-sk-bone" style="height: 34px;"></div>
-                <div class="v2-sk-bone" style="height: 34px;"></div>
-                <div class="v2-sk-bone" style="height: 34px;"></div>
-            </div>
-            <div class="v2-sk-table v2-sk-glass">
-                <div class="v2-sk-bone" style="height: 34px; width: 100%; border-radius: 10px;"></div>
-                <div class="v2-sk-row"><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:22px;border-radius:999px;"></div><div class="v2-sk-bone" style="height:24px;"></div></div>
-                <div class="v2-sk-row"><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:22px;border-radius:999px;"></div><div class="v2-sk-bone" style="height:24px;"></div></div>
-                <div class="v2-sk-row"><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:22px;border-radius:999px;"></div><div class="v2-sk-bone" style="height:24px;"></div></div>
-                <div class="v2-sk-row"><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:22px;border-radius:999px;"></div><div class="v2-sk-bone" style="height:24px;"></div></div>
-                <div class="v2-sk-row" style="border-bottom:none;"><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:16px;"></div><div class="v2-sk-bone" style="height:22px;border-radius:999px;"></div><div class="v2-sk-bone" style="height:24px;"></div></div>
-            </div>
-        </div>
+<style>
+  .wrap {
+    display:flex; flex-direction:column; align-items:center;
+    justify-content:center; min-height:280px; gap:2.5rem;
+  }
+  .scene {
+    position:relative; width:120px; height:120px;
+  }
+
+  /* Orbit dots */
+  .orbit {
+    position:absolute; inset:0;
+    animation: spin 4s linear infinite;
+  }
+  .orbit-1 { animation: spin 3s linear infinite; }
+  .orbit-2 { animation: spin 5s linear infinite reverse; }
+  .dot {
+    position:absolute; top:0; left:50%;
+    width:8px; height:8px; border-radius:50%;
+    transform: translateX(-50%);
+    background:#006837;
+  }
+  .orbit-2 .dot { width:5px; height:5px; background:#006837; opacity:0.4; }
+  .orbit-2 .dot:nth-child(2) { top:auto; bottom:0; }
+  .orbit-1 .dot:nth-child(2) { top:auto; bottom:0; }
+  .orbit-1 .dot:nth-child(3) { top:50%; left:0; transform:translateY(-50%); }
+  .orbit-1 .dot:nth-child(4) { top:50%; left:auto; right:0; transform:translateY(-50%); }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* House in center */
+  .house-wrap {
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    animation: floatY 3s ease-in-out infinite;
+  }
+  @keyframes floatY {
+    0%,100% { transform: translateY(0px); }
+    50%      { transform: translateY(-7px); }
+  }
+
+  .house-svg path {
+    fill:none; stroke:#006837; stroke-width:3.5;
+    stroke-linejoin:miter; stroke-linecap:butt;
+  }
+
+  /* Shadow beneath house */
+  #preloader .shadow {
+    width:52px; height:8px; border-radius:50%;
+    background:#006837; opacity:0.15;
+    margin:0 auto;
+    animation: shadowScale 3s ease-in-out infinite;
+  }
+  @keyframes shadowScale {
+    0%,100% { transform:scaleX(1); opacity:0.18; }
+    50%      { transform:scaleX(0.55); opacity:0.07; }
+  }
+
+  /* Typewriter text */
+  .txt-wrap {
+    display:flex; flex-direction:column; align-items:center; gap:6px;
+  }
+  .typewriter {
+    font-size:14px; color:var(--color-text-secondary);
+    letter-spacing:0.05em; overflow:hidden;
+    border-right:2px solid #006837;
+    white-space:nowrap; width:0;
+    animation: type 2s steps(14,end) 0.3s infinite alternate,
+               blink 0.7s step-end infinite;
+  }
+  @keyframes type {
+    from { width:0; }
+    to   { width:7.5em; }
+  }
+  @keyframes blink {
+    50% { border-color:transparent; }
+  }
+
+  /* Global mobile responsive table fix */
+  @media (max-width: 768px) {
+    .table-responsive .table th, 
+    .table-responsive .table td {
+        white-space: nowrap !important;
+    }
+  }
+
+  /* Sidebar horizontal scroll and badge fix */
+  .app-sidebar {
+      overflow: hidden !important;
+      height: 100vh !important;
+  }
+  .main-sidebar, #sidebar-scroll {
+      height: 100% !important;
+      max-height: 100vh !important;
+      position: relative !important;
+      overflow-x: hidden !important;
+      max-width: 100%;
+      margin-top: 0 !important;
+      margin-bottom: 0 !important;
+      padding-bottom: 0 !important;
+  }
+  #sidebar-scroll .simplebar-content, .main-menu-container, ul.main-menu {
+      margin-bottom: 0 !important;
+      padding-bottom: 0 !important;
+      min-height: auto !important;
+  }
+  .sidebar-right {
+      display: none !important;
+  }
+  .app-sidebar .slide {
+      max-width: 100%;
+      box-sizing: border-box;
+  }
+  .app-sidebar .sidebar__menu-item {
+      display: flex !important;
+      align-items: center;
+      padding-right: 15px !important;
+      width: 100%;
+      box-sizing: border-box;
+  }
+  .app-sidebar .sidebar__menu-label {
+      flex: 1;
+      white-space: normal !important;
+      word-break: break-word;
+      padding-right: 5px;
+  }
+  .app-sidebar .badge {
+      flex-shrink: 0;
+      position: static !important;
+      margin-left: auto;
+  }
+  .app-sidebar .slide-right {
+      flex-shrink: 0;
+      position: static !important;
+      margin-left: 5px;
+  }
+</style>
+
+<div class="preloader" id="preloader">
+<div class="wrap">
+
+  <div class="scene">
+    <!-- outer ring of 4 dots -->
+    <div class="orbit orbit-1">
+      <div class="dot"></div>
+      <div class="dot"></div>
+      <div class="dot"></div>
+      <div class="dot"></div>
+    </div>
+    <!-- inner ring of 2 dots -->
+    <div class="orbit orbit-2">
+      <div class="dot"></div>
+      <div class="dot"></div>
     </div>
 
-    <style>
-        .wrap {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            min-height: 280px;
-            gap: 2.5rem;
-        }
-
-        .scene {
-            position: relative;
-            width: 120px;
-            height: 120px;
-        }
-
-        /* Orbit dots */
-        .orbit {
-            position: absolute;
-            inset: 0;
-            animation: spin 4s linear infinite;
-        }
-
-        .orbit-1 {
-            animation: spin 3s linear infinite;
-        }
-
-        .orbit-2 {
-            animation: spin 5s linear infinite reverse;
-        }
-
-        .dot {
-            position: absolute;
-            top: 0;
-            left: 50%;
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            transform: translateX(-50%);
-            background: #006837;
-        }
-
-        .orbit-2 .dot {
-            width: 5px;
-            height: 5px;
-            background: #006837;
-            opacity: 0.4;
-        }
-
-        .orbit-2 .dot:nth-child(2) {
-            top: auto;
-            bottom: 0;
-        }
-
-        .orbit-1 .dot:nth-child(2) {
-            top: auto;
-            bottom: 0;
-        }
-
-        .orbit-1 .dot:nth-child(3) {
-            top: 50%;
-            left: 0;
-            transform: translateY(-50%);
-        }
-
-        .orbit-1 .dot:nth-child(4) {
-            top: 50%;
-            left: auto;
-            right: 0;
-            transform: translateY(-50%);
-        }
-
-        @keyframes spin {
-            to {
-                transform: rotate(360deg);
-            }
-        }
-
-        /* House in center */
-        .house-wrap {
-            position: absolute;
-            inset: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            animation: floatY 3s ease-in-out infinite;
-        }
-
-        @keyframes floatY {
-
-            0%,
-            100% {
-                transform: translateY(0px);
-            }
-
-            50% {
-                transform: translateY(-7px);
-            }
-        }
-
-        .house-svg path {
-            fill: none;
-            stroke: #006837;
-            stroke-width: 3.5;
-            stroke-linejoin: miter;
-            stroke-linecap: butt;
-        }
-
-        /* Shadow beneath house */
-        #preloader .shadow {
-            width: 52px;
-            height: 8px;
-            border-radius: 50%;
-            background: #006837;
-            opacity: 0.15;
-            margin: 0 auto;
-            animation: shadowScale 3s ease-in-out infinite;
-        }
-
-        @keyframes shadowScale {
-
-            0%,
-            100% {
-                transform: scaleX(1);
-                opacity: 0.18;
-            }
-
-            50% {
-                transform: scaleX(0.55);
-                opacity: 0.07;
-            }
-        }
-
-        /* Typewriter text */
-        .txt-wrap {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .typewriter {
-            font-size: 14px;
-            color: var(--color-text-secondary);
-            letter-spacing: 0.05em;
-            overflow: hidden;
-            border-right: 2px solid #006837;
-            white-space: nowrap;
-            width: 0;
-            animation: type 2s steps(14, end) 0.3s infinite alternate,
-                blink 0.7s step-end infinite;
-        }
-
-        @keyframes type {
-            from {
-                width: 0;
-            }
-
-            to {
-                width: 7.5em;
-            }
-        }
-
-        @keyframes blink {
-            50% {
-                border-color: transparent;
-            }
-        }
-
-        /* Global mobile responsive table fix */
-        @media (max-width: 768px) {
-
-            .table-responsive .table th,
-            .table-responsive .table td {
-                white-space: nowrap !important;
-            }
-        }
-
-        /* Sidebar horizontal scroll and badge fix */
-        .app-sidebar {
-            overflow: hidden !important;
-            height: 100vh !important;
-        }
-
-        .main-sidebar,
-        #sidebar-scroll {
-            height: 100% !important;
-            max-height: 100vh !important;
-            position: relative !important;
-            overflow-x: hidden !important;
-            max-width: 100%;
-            margin-top: 0 !important;
-            margin-bottom: 0 !important;
-            padding-bottom: 0 !important;
-        }
-
-        #sidebar-scroll .simplebar-content,
-        .main-menu-container,
-        ul.main-menu {
-            margin-bottom: 0 !important;
-            padding-bottom: 0 !important;
-            min-height: auto !important;
-        }
-
-        .sidebar-right {
-            display: none !important;
-        }
-
-        .app-sidebar .slide {
-            max-width: 100%;
-            box-sizing: border-box;
-        }
-
-        .app-sidebar .sidebar__menu-item {
-            display: flex !important;
-            align-items: center;
-            padding-right: 15px !important;
-            width: 100%;
-            box-sizing: border-box;
-        }
-
-        .app-sidebar .sidebar__menu-label {
-            flex: 1;
-            white-space: normal !important;
-            word-break: break-word;
-            padding-right: 5px;
-        }
-
-        .app-sidebar .badge {
-            flex-shrink: 0;
-            position: static !important;
-            margin-left: auto;
-        }
-
-        .app-sidebar .slide-right {
-            flex-shrink: 0;
-            position: static !important;
-            margin-left: 5px;
-        }
-    </style>
-
-    <div class="preloader" id="preloader" style="display: none !important;">
-        <div class="wrap">
-
-            <div class="scene">
-                <!-- outer ring of 4 dots -->
-                <div class="orbit orbit-1">
-                    <div class="dot"></div>
-                    <div class="dot"></div>
-                    <div class="dot"></div>
-                    <div class="dot"></div>
-                </div>
-                <!-- inner ring of 2 dots -->
-                <div class="orbit orbit-2">
-                    <div class="dot"></div>
-                    <div class="dot"></div>
-                </div>
-
-                <!-- floating house -->
-                <div class="house-wrap">
-                    <svg class="house-svg" width="62" height="56" viewBox="0 0 100 90" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M10,85 L10,50 L50,15 L90,50 L90,85 L10,85 Z" />
-                        <path d="M50,15 L50,85" />
-                        <path d="M31,32 L31,85 M69,32 L69,85" />
-                        <path d="M31,32 L50,51 L69,32" />
-                        <path d="M10,50 L31,31 L50,50 L69,31 L90,50" />
-                        <path d="M10,70 L31,51 L50,70 L69,51 L90,70" />
-                    </svg>
-                </div>
-            </div>
-
-            <div class="shadow"></div>
-
-            <div class="txt-wrap">
-                <div class="typewriter">Loading...</div>
-            </div>
-
-        </div>
+    <!-- floating house -->
+    <div class="house-wrap">
+      <svg class="house-svg" width="62" height="56" viewBox="0 0 100 90" xmlns="http://www.w3.org/2000/svg">
+        <path d="M10,85 L10,50 L50,15 L90,50 L90,85 L10,85 Z"/>
+        <path d="M50,15 L50,85"/>
+        <path d="M31,32 L31,85 M69,32 L69,85"/>
+        <path d="M31,32 L50,51 L69,32"/>
+        <path d="M10,50 L31,31 L50,50 L69,31 L90,50"/>
+        <path d="M10,70 L31,51 L50,70 L69,51 L90,70"/>
+      </svg>
     </div>
+  </div>
+
+  <div class="shadow"></div>
+
+  <div class="txt-wrap">
+    <div class="typewriter">Loading...</div>
+  </div>
+
+</div>
+</div>
 
     <!-- Preloader start -->
     <!-- Dashboard area start -->
@@ -715,37 +267,9 @@
 
                         <div class="app__header-action">
                             <ul>
-                                <?php if (!empty($GLOBALS['hrm_v2_glass_page'])): ?>
-                                    <li class="d-flex align-items-center">
-                                        <div class="v2-glass-switcher" role="group" aria-label="Glass Theme Mode">
-                                            <button type="button" class="v2-glass-mode-btn" data-glass-btn="airy" onclick="window.hrmV2SetGlassMode('airy')" title="Airy Daylight Light Glass (Spatial V2)">
-                                                <i class="fa-solid fa-sun"></i><span>Airy Light</span>
-                                            </button>
-                                            <button type="button" class="v2-glass-mode-btn" data-glass-btn="deep" onclick="window.hrmV2SetGlassMode('deep')" title="Deep Architectural Backdrop Light Glass">
-                                                <i class="fa-solid fa-gem"></i><span>Deep Light</span>
-                                            </button>
-                                            <button type="button" class="v2-glass-mode-btn" data-glass-btn="dark" onclick="window.hrmV2SetGlassMode('dark')" title="Luminous Spatial Dark Glass">
-                                                <i class="fa-solid fa-moon"></i><span>Dark Glass</span>
-                                            </button>
-                                        </div>
-                                        <script>
-                                            window.hrmV2SetGlassMode = function(mode) {
-                                                if (mode !== 'airy' && mode !== 'deep' && mode !== 'dark') mode = 'airy';
-                                                document.documentElement.setAttribute('data-v2-glass', mode);
-                                                try {
-                                                    localStorage.setItem('tphl_hrm_v2_glass_mode', mode);
-                                                } catch (e) {}
-                                                document.querySelectorAll('.v2-glass-mode-btn[data-glass-btn]').forEach(function(b) {
-                                                    b.classList.toggle('active', b.getAttribute('data-glass-btn') === mode);
-                                                });
-                                            };
-                                            window.hrmV2SetGlassMode(document.documentElement.getAttribute('data-v2-glass') || 'airy');
-                                        </script>
-                                    </li>
-                                <?php endif; ?>
                                 <li>
                                     <div class="nav-item p-relative">
-
+                                      
                                         <div class="lang__dropdown">
                                             <ul>
                                                 <li>
@@ -1157,13 +681,13 @@
                                         </a>
                                     </li>
                                     <?php endif; ?>
-                                    <?php if (isset($_SESSION['user']['secondary_role_id']) && !empty($_SESSION['user']['secondary_role_id'])): ?>
-                                        <li>
-                                            <a href="<?= $GLOBALS['base_url'] ?>/switch-role">
-                                                <i class="fa-regular fa-user" style="font-size: 16px; margin-right: 8px; color: #7A7A7A;"></i>
-                                                Switch Role
-                                            </a>
-                                        </li>
+                                    <?php if(isset($_SESSION['user']['secondary_role_id']) && !empty($_SESSION['user']['secondary_role_id'])): ?>
+                                    <li>
+                                        <a href="<?= $GLOBALS['base_url'] ?>/switch-role">
+                                            <i class="fa-regular fa-user" style="font-size: 16px; margin-right: 8px; color: #7A7A7A;"></i>
+                                            Switch Role
+                                        </a>
+                                    </li>
                                     <?php endif; ?>
                                     <li>
 

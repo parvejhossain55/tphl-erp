@@ -8,7 +8,6 @@ class PayrollController extends Controller
     protected $paymentModel;
     protected $bankModel;
     private static $payrollSchemaChecked = false;
-    private bool $hrmV2Mode = false;
 
     public function __construct($db)
     {
@@ -2193,156 +2192,6 @@ class PayrollController extends Controller
         }
     }
 
-    /**
-     * HRM V2 Suite Entry Point: Renders 100% identical Payroll Workplace inside HRM V2 Crystal Glass UI,
-     * reading attendance STRICTLY from local ERP `attendances` table (ZERO Tipsoi API calls).
-     */
-    public function hrmV2Workspace()
-    {
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
-        $v2Helper = __DIR__ . '/../helpers/hrm_v2_helper.php';
-        if (file_exists($v2Helper)) {
-            require_once $v2Helper;
-        }
-        if (function_exists('hrmV2Can') && !hrmV2Can(['HRM V2: Payroll Manage', 'HRM V2: Payroll Approve', 'HRM V2: Payroll Disburse'])) {
-            if (function_exists('setError')) {
-                setError('Access denied: Payroll Workplace permission required.');
-            }
-            header('Location: ' . ($GLOBALS['base_url'] ?? '') . '/hrm-v2/self-service');
-            exit;
-        }
-        $this->hrmV2Mode = true;
-        $GLOBALS['hrm_v2_glass_page'] = true;
-        return $this->workspace();
-    }
-
-    /**
-     * HRM V2 Pure Local-DB Attendance Sync for a Payroll Project (ZERO Tipsoi API calls).
-     * Reads strictly from local `attendances` table and persists into `attendance_monthly_update`.
-     */
-    public function apiSyncProjectAttendanceFromLocalDb()
-    {
-        header('Content-Type: application/json');
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
-        $v2Helper = __DIR__ . '/../helpers/hrm_v2_helper.php';
-        if (file_exists($v2Helper)) {
-            require_once $v2Helper;
-        }
-        $isAuthorized = (function_exists('hrmV2Can') && hrmV2Can(['HRM V2: Payroll Manage', 'HRM V2: Payroll Approve', 'HRM V2: Payroll Disburse']))
-            || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 4, 20, 30, 33, 35], true);
-        if (!$isAuthorized) {
-            echo json_encode(['success' => false, 'message' => 'Unauthorized access.']);
-            exit;
-        }
-
-        $projectId = (int) ($_POST['project_id'] ?? ($_GET['project_id'] ?? 0));
-        if ($projectId <= 0) {
-            echo json_encode(['success' => false, 'message' => 'Valid Payroll Project ID is required.']);
-            exit;
-        }
-
-        $pStmt = $this->db->prepare("SELECT * FROM payroll_projects WHERE id = ? LIMIT 1");
-        $pStmt->bind_param('i', $projectId);
-        $pStmt->execute();
-        $proj = $pStmt->get_result()->fetch_assoc();
-        $pStmt->close();
-        if (!$proj) {
-            echo json_encode(['success' => false, 'message' => 'Payroll project not found.']);
-            exit;
-        }
-
-        $range = $this->resolveProjectCycleRange($proj);
-        $startDate = $range['start'];
-        $endDate   = $range['end'];
-
-        // Aggregate strictly from local `attendances` table
-        $attByEmp = [];
-        $attByOff = [];
-        $q = $this->db->prepare("
-            SELECT employee_id, office_id,
-                   SUM(CASE WHEN is_present = 1 THEN 1 ELSE 0 END) AS p_cnt,
-                   SUM(CASE WHEN is_absent = 1 THEN 1 ELSE 0 END) AS a_cnt,
-                   SUM(CASE WHEN is_leave = 1 THEN 1 ELSE 0 END) AS lv_cnt,
-                   SUM(CASE WHEN is_late = 1 THEN 1 ELSE 0 END) AS lt_cnt
-            FROM attendances
-            WHERE attendance_date BETWEEN ? AND ?
-            GROUP BY employee_id, office_id
-        ");
-        if ($q) {
-            $q->bind_param('ss', $startDate, $endDate);
-            $q->execute();
-            $rs = $q->get_result();
-            while ($r = $rs->fetch_assoc()) {
-                $eid = (int) ($r['employee_id'] ?? 0);
-                $oid = strtolower(trim((string) ($r['office_id'] ?? '')));
-                $bucket = [
-                    'p'  => (float) ($r['p_cnt'] ?? 0),
-                    'a'  => (float) ($r['a_cnt'] ?? 0),
-                    'lv' => (float) ($r['lv_cnt'] ?? 0),
-                    'lt' => (int) ($r['lt_cnt'] ?? 0),
-                ];
-                if ($eid > 0) {
-                    if (!isset($attByEmp[$eid])) $attByEmp[$eid] = ['p' => 0, 'a' => 0, 'lv' => 0, 'lt' => 0];
-                    $attByEmp[$eid]['p']  += $bucket['p'];
-                    $attByEmp[$eid]['a']  += $bucket['a'];
-                    $attByEmp[$eid]['lv'] += $bucket['lv'];
-                    $attByEmp[$eid]['lt'] += $bucket['lt'];
-                }
-                if ($oid !== '') {
-                    if (!isset($attByOff[$oid])) $attByOff[$oid] = ['p' => 0, 'a' => 0, 'lv' => 0, 'lt' => 0];
-                    $attByOff[$oid]['p']  += $bucket['p'];
-                    $attByOff[$oid]['a']  += $bucket['a'];
-                    $attByOff[$oid]['lv'] += $bucket['lv'];
-                    $attByOff[$oid]['lt'] += $bucket['lt'];
-                }
-            }
-            $q->close();
-        }
-
-        $syncedCount = 0;
-        $empsRes = $this->db->query("SELECT id, employee_id FROM employees WHERE deleted_at IS NULL");
-        $updStmt = $this->db->prepare("
-            INSERT INTO attendance_monthly_update
-                (payroll_project_id, employee_id, tipsoi_present, tipsoi_absent, tipsoi_leave, tipsoi_late, final_late, deduction, late_unpaid_absent_days, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
-            ON DUPLICATE KEY UPDATE
-                tipsoi_present = VALUES(tipsoi_present),
-                tipsoi_absent  = VALUES(tipsoi_absent),
-                tipsoi_leave   = VALUES(tipsoi_leave),
-                tipsoi_late    = VALUES(tipsoi_late),
-                final_late     = VALUES(final_late),
-                deduction      = VALUES(deduction),
-                late_unpaid_absent_days = VALUES(late_unpaid_absent_days),
-                updated_at     = NOW()
-        ");
-        if ($empsRes && $updStmt) {
-            while ($e = $empsRes->fetch_assoc()) {
-                $eid = (int) $e['id'];
-                $oid = strtolower(trim((string) ($e['employee_id'] ?? '')));
-                $m = $attByEmp[$eid] ?? ($oid !== '' ? ($attByOff[$oid] ?? null) : null);
-                if (!$m) continue;
-                $ded = (float) floor($m['lt'] / 3);
-                $unpaid = round($m['a'] + $ded, 2);
-                $updStmt->bind_param('iidddiidd', $projectId, $eid, $m['p'], $m['a'], $m['lv'], $m['lt'], $m['lt'], $ded, $unpaid);
-                if ($updStmt->execute()) {
-                    $syncedCount++;
-                }
-            }
-            $updStmt->close();
-        }
-
-        echo json_encode([
-            'success' => true,
-            'message' => "Synced attendance for {$syncedCount} employees strictly from local ERP database ({$startDate} to {$endDate}).",
-            'count'   => $syncedCount,
-        ]);
-        exit;
-    }
-
     public function workspace()
     {
         // Current month/year
@@ -2696,99 +2545,49 @@ class PayrollController extends Controller
             }
 
             // Pre-fetch ERP `attendances` table summary for the active date range ($targetStartDate to $targetEndDate)
-            // In HRM V2 mode, ALWAYS read strictly from local `attendances` DB table (ZERO Tipsoi API calls!)
+            // so new Payroll Projects automatically populate Late/Unpaid/Absent Days from the local `attendances` table
             $erpAttByEmpId = [];
             $erpAttByOfficeId = [];
             if (!empty($targetStartDate) && !empty($targetEndDate)) {
-                if ($this->hrmV2Mode) {
-                    try {
-                        $locStmt = $this->db->prepare("
-                            SELECT employee_id, office_id,
-                                   SUM(CASE WHEN is_present = 1 THEN 1 ELSE 0 END) AS p_cnt,
-                                   SUM(CASE WHEN is_absent = 1 THEN 1 ELSE 0 END) AS a_cnt,
-                                   SUM(CASE WHEN is_leave = 1 THEN 1 ELSE 0 END) AS lv_cnt,
-                                   SUM(CASE WHEN is_late = 1 THEN 1 ELSE 0 END) AS lt_cnt
-                            FROM attendances
-                            WHERE attendance_date BETWEEN ? AND ?
-                            GROUP BY employee_id, office_id
-                        ");
-                        if ($locStmt) {
-                            $locStmt->bind_param('ss', $targetStartDate, $targetEndDate);
-                            $locStmt->execute();
-                            $locRs = $locStmt->get_result();
-                            while ($lr = $locRs->fetch_assoc()) {
-                                $pCnt  = (float) ($lr['p_cnt'] ?? 0);
-                                $aCnt  = (float) ($lr['a_cnt'] ?? 0);
-                                $lvCnt = (float) ($lr['lv_cnt'] ?? 0);
-                                $ltCnt = (int) ($lr['lt_cnt'] ?? 0);
-                                $dedDays = floor($ltCnt / 3);
-                                $totalUnpaidDays = round($aCnt + $dedDays, 2);
-                                $entry = [
-                                    'present' => $pCnt,
-                                    'absent'  => $aCnt,
-                                    'leave'   => $lvCnt,
-                                    'late'    => $ltCnt,
-                                    'deduction' => $dedDays,
-                                    'late_unpaid_absent_days' => $totalUnpaidDays,
-                                ];
-                                $eid = (int) ($lr['employee_id'] ?? 0);
-                                if ($eid > 0) {
-                                    $erpAttByEmpId[$eid] = $entry;
-                                }
-                                $offId = strtolower(trim((string) ($lr['office_id'] ?? '')));
-                                if ($offId !== '') {
-                                    $erpAttByOfficeId[$offId] = $entry;
-                                    if (ctype_digit($offId)) {
-                                        $erpAttByOfficeId[(string) ((int) $offId)] = $entry;
-                                    }
-                                }
-                            }
-                            $locStmt->close();
-                        }
-                    } catch (\Throwable $e) {
-                        // Non-fatal fallback
+                try {
+                    if (!class_exists('ExternalApiService')) {
+                        require_once __DIR__ . '/../services/ExternalApiService.php';
                     }
-                } else {
-                    try {
-                        if (!class_exists('ExternalApiService')) {
-                            require_once __DIR__ . '/../services/ExternalApiService.php';
-                        }
-                        $attApiService = new ExternalApiService($this->db);
-                        $attSyncRes = $attApiService->syncAndGetAttendanceFromDb($targetStartDate, $targetEndDate, false);
-                        if (!empty($attSyncRes['success']) && !empty($attSyncRes['data']) && is_array($attSyncRes['data'])) {
-                            foreach ($attSyncRes['data'] as $attEmp) {
-                                $summ = $attEmp['summary'] ?? [];
-                                $pCnt = (float) ($summ['totalPresent'] ?? 0);
-                                $aCnt = (float) ($summ['totalAbsent'] ?? 0);
-                                $lvCnt = (float) ($summ['totalLeave'] ?? 0);
-                                $ltCnt = (int) ($summ['totalLateEntry'] ?? 0);
-                                $dedDays = floor($ltCnt / 3);
-                                $totalUnpaidDays = round($aCnt + $dedDays, 2);
+                    $attApiService = new ExternalApiService($this->db);
+                    $attSyncRes = $attApiService->syncAndGetAttendanceFromDb($targetStartDate, $targetEndDate, false);
+                    if (!empty($attSyncRes['success']) && !empty($attSyncRes['data']) && is_array($attSyncRes['data'])) {
+                        foreach ($attSyncRes['data'] as $attEmp) {
+                            $summ = $attEmp['summary'] ?? [];
+                            $pCnt = (float) ($summ['totalPresent'] ?? 0);
+                            $aCnt = (float) ($summ['totalAbsent'] ?? 0);
+                            $lvCnt = (float) ($summ['totalLeave'] ?? 0);
+                            $ltCnt = (int) ($summ['totalLateEntry'] ?? 0);
+                            $dedDays = floor($ltCnt / 3);
+                            $totalUnpaidDays = round($aCnt + $dedDays, 2);
 
-                                $entry = [
-                                    'present' => $pCnt,
-                                    'absent' => $aCnt,
-                                    'leave' => $lvCnt,
-                                    'late' => $ltCnt,
-                                    'deduction' => $dedDays,
-                                    'late_unpaid_absent_days' => $totalUnpaidDays
-                                ];
+                            $entry = [
+                                'present' => $pCnt,
+                                'absent' => $aCnt,
+                                'leave' => $lvCnt,
+                                'late' => $ltCnt,
+                                'deduction' => $dedDays,
+                                'late_unpaid_absent_days' => $totalUnpaidDays
+                            ];
 
-                                if (!empty($attEmp['erpEmployeeId'])) {
-                                    $erpAttByEmpId[(int) $attEmp['erpEmployeeId']] = $entry;
-                                }
-                                $offId = strtolower(trim((string) ($attEmp['employeeOfficeId'] ?? '')));
-                                if ($offId !== '') {
-                                    $erpAttByOfficeId[$offId] = $entry;
-                                    if (ctype_digit($offId)) {
-                                        $erpAttByOfficeId[(string) ((int) $offId)] = $entry;
-                                    }
+                            if (!empty($attEmp['erpEmployeeId'])) {
+                                $erpAttByEmpId[(int) $attEmp['erpEmployeeId']] = $entry;
+                            }
+                            $offId = strtolower(trim((string) ($attEmp['employeeOfficeId'] ?? '')));
+                            if ($offId !== '') {
+                                $erpAttByOfficeId[$offId] = $entry;
+                                if (ctype_digit($offId)) {
+                                    $erpAttByOfficeId[(string) ((int) $offId)] = $entry;
                                 }
                             }
                         }
-                    } catch (\Throwable $e) {
-                        // Non-fatal fallback
                     }
+                } catch (\Throwable $e) {
+                    // Non-fatal fallback
                 }
             }
 
@@ -3101,9 +2900,8 @@ class PayrollController extends Controller
         }
 
         $this->view('payrolls/payslips/workspace', [
-            'current_route' => $this->hrmV2Mode ? 'hrm-v2/payroll' : 'payroll-workspace',
-            'page_title' => $this->hrmV2Mode ? 'HRM V2 - Payroll Workplace' : 'Payroll Workplace',
-            'isHrmV2Mode' => $this->hrmV2Mode,
+            'current_route' => 'payroll-workspace',
+            'page_title' => 'Payroll Workplace',
             'payslips' => $payslips,
             'items' => $items,
             'selectedProject' => $selectedProject,

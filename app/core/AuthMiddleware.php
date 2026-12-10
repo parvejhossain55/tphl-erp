@@ -636,6 +636,12 @@ class AuthMiddleware
             return true;
         }
 
+        // Public mobile read-only poll endpoints (keep POST /api/polls create protected)
+        $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+        if ($method === 'GET' && ($route === 'api/polls' || preg_match('#^api/polls/\d+$#', $route))) {
+            return true;
+        }
+
         return false;
     }
 
