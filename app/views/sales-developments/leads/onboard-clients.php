@@ -132,8 +132,8 @@ $show_breadcrumb = true;
                 </div>
             </div>
 
-            <?php if (!empty($canViewAllTeams)): ?>
-                <!-- Team Select (For Management / Head) -->
+            <?php if (!empty($canViewAllTeams) || !empty($canFilterTeams)): ?>
+                <!-- Team Select (For Management / Head / Cluster Head) -->
                 <div class="col-xxl-2 col-xl-4 col-lg-4 col-md-6 col-12">
                     <div class="card__wrapper h-100">
                         <div class="from__input-box">
@@ -142,7 +142,7 @@ $show_breadcrumb = true;
                                 <option value="">All Teams</option>
                                 <?php if (!empty($allTeams)): ?>
                                     <?php foreach ($allTeams as $team): ?>
-                                        <option value="<?= $team['id'] ?>" <?= (!empty($teamIdForQuery) && (int)$teamIdForQuery === (int)$team['id']) ? 'selected' : '' ?>>
+                                        <option value="<?= $team['id'] ?>" <?= (!empty($teamIdForQuery) && !is_array($teamIdForQuery) && (int)$teamIdForQuery === (int)$team['id']) ? 'selected' : '' ?>>
                                             <?= htmlspecialchars($team['name']) ?>
                                         </option>
                                     <?php endforeach; ?>
@@ -418,7 +418,7 @@ $show_breadcrumb = true;
                     </select>
                 </div>
 
-                <?php if (!empty($canViewAllTeams)): ?>
+                <?php if (!empty($canViewAllTeams) || !empty($canFilterTeams)): ?>
                     <!-- Team Select -->
                     <div>
                         <label class="form-label small text-muted mb-1" style="font-size: 11px;">Team</label>
@@ -426,7 +426,7 @@ $show_breadcrumb = true;
                             <option value="">All Teams</option>
                             <?php if (!empty($allTeams)): ?>
                                 <?php foreach ($allTeams as $team): ?>
-                                    <option value="<?= $team['id'] ?>" <?= (!empty($teamIdForQuery) && (int)$teamIdForQuery === (int)$team['id']) ? 'selected' : '' ?>>
+                                    <option value="<?= $team['id'] ?>" <?= (!empty($teamIdForQuery) && !is_array($teamIdForQuery) && (int)$teamIdForQuery === (int)$team['id']) ? 'selected' : '' ?>>
                                         <?= htmlspecialchars($team['name']) ?>
                                     </option>
                                 <?php endforeach; ?>
