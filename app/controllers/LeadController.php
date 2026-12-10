@@ -515,8 +515,8 @@ class LeadController extends Controller
         $isCoLeader = isSalesCoLeader();
         $isManagement = in_array((int)$userRoleId, [1, 3, 33, 34, 35], true) || in_array($userRoleName, ['super admin', 'admin', 'management', 'chief officer', 'management viewer', 'seal ceo'], true);
 
-        // Block Sales Executives (role 8) who are not co-leaders from fetching lead data via AJAX
-        if ($userRoleId === 8 && !$isCoLeader) {
+        // Block Sales Executives (role 8) who are not co-leaders or team leaders from fetching lead data via AJAX
+        if ((int)$userRoleId === 8 && !$isCoLeader && !isTeamLeader()) {
             echo json_encode([
                 "draw"            => $draw,
                 "recordsTotal"    => 0,
@@ -1060,7 +1060,8 @@ class LeadController extends Controller
             $row[] = $assignedByHtml;
 
             $actionHtml = '';
-            if ((isset($_SESSION['user']['role_id']) && (in_array((int)$_SESSION['user']['role_id'], [1, 3, 5, 9, 33, 40], true) || $isManagement)) || $isSalesManagerUser || isSalesCoLeader()) {
+            $leadHistoryBtnHtml = '<button type="button" class="btn btn-outline-info btn-sm viewLeadHistoryBtn" data-lead-id="' . $lead['id'] . '" title="Lead History" style="white-space:nowrap;"><i class="bi bi-clock-history"></i></button>';
+            if ((isset($_SESSION['user']['role_id']) && (in_array((int)$_SESSION['user']['role_id'], [1, 3, 5, 9, 33, 40], true) || in_array($userSecondaryRoleId, [1, 3, 5, 9, 33, 40], true) || $isManagement)) || $isSalesManagerUser || isSalesCoLeader() || isTeamLeader()) {
                 $fu_count = !empty($followUpCounts[$lead['id']]) ? '<span class="action-badge">' . $followUpCounts[$lead['id']] . '</span>' : '';
                 $bk_count = !empty($bookingCount[$lead['id']]) ? '<span class="action-badge">' . $bookingCount[$lead['id']] . '</span>' : '';
                 $bk_text = !empty($bookingCount[$lead['id']]) ? 'Booked' : 'Booking';
@@ -1091,6 +1092,7 @@ class LeadController extends Controller
                             style="white-space:nowrap;">
                         Follow Up ' . $fu_count . '
                     </button>
+                    ' . $leadHistoryBtnHtml . '
                     <a href="' . $base_url . '/booking-leads/' . $lead['id'] . '" class="btn btn-secondary btn-sm position-relative" style="white-space:nowrap;">' . $bk_text . ' ' . $bk_count . '</a>
                     <div class="dropdown">
                         <button class="action-dot-btn btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown"><i class="bi bi-three-dots-vertical"></i></button>
@@ -1110,6 +1112,7 @@ class LeadController extends Controller
                 $actionHtml = '
                 <div class="d-flex align-items-center gap-1 flex-nowrap">
                     <button class="btn btn-success btn-sm position-relative" disabled>Follow Up <span class="action-badge">' . $fu_count . '</span></button>
+                    ' . $leadHistoryBtnHtml . '
                     <button class="btn btn-secondary btn-sm position-relative" disabled>' . $bk_text . ' <span class="action-badge">' . $bk_count . '</span></button>
                 </div>';
             }
@@ -1158,14 +1161,29 @@ class LeadController extends Controller
         $userRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $userSecRoleId = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
         $userTeamId = (int)($_SESSION['user']['team_id'] ?? 0);
-        $isGlobal = in_array($userRoleId, [1, 3, 9, 20, 32, 33, 34, 35, 38], true)
-            || in_array($userSecRoleId, [1, 3, 9, 20, 32, 33, 34, 35, 38], true);
+        $userRoleName = strtolower(trim((string)($_SESSION['user']['role_name'] ?? '')));
+        $isSalesManagerUser = function_exists('isSalesManager') && isSalesManager();
+        $isTeamLeadUser = ($userRoleId === 5 || $userSecRoleId === 5
+            || (function_exists('isTeamLeader') && isTeamLeader())
+            || (function_exists('isSalesCoLeader') && isSalesCoLeader()));
+
+        $globalRoleIds = [1, 3, 9, 10, 11, 20, 32, 33, 34, 35, 38, 40];
+        $isGlobal = in_array($userRoleId, $globalRoleIds, true)
+            || in_array($userSecRoleId, $globalRoleIds, true)
+            || in_array($userRoleName, ['super admin', 'admin', 'management', 'chief officer', 'management viewer', 'seal ceo'], true)
+            || (
+                $userRoleId !== 8 && !$isTeamLeadUser && !$isSalesManagerUser
+                && function_exists('hasPermission')
+                && hasPermission(['view lead', 'sales & business', 'Digital Marketing Panel', 'Upload CSV'])
+            );
 
         if (!$isGlobal) {
             $chkStmt = $this->db->prepare("
-                SELECT l.assigned_id, l.created_by, l.team_id, u.team_id AS owner_team_id
+                SELECT l.assigned_id, l.created_by, l.team_id,
+                       COALESCE(NULLIF(e.team_id, 0), u.team_id, 0) AS owner_team_id
                 FROM leads l
                 LEFT JOIN users u ON l.assigned_id = u.id
+                LEFT JOIN employees e ON e.user_id = u.id
                 WHERE l.id = ? AND l.deleted_at IS NULL
                 LIMIT 1
             ");
@@ -1193,14 +1211,18 @@ class LeadController extends Controller
 
             if ($assignedId === $userId || $createdBy === $userId) {
                 $allowed = true;
-            } elseif (function_exists('isSalesManager') && isSalesManager()) {
+            }
+
+            if (!$allowed && $isSalesManagerUser) {
                 $managedTeamIds = getManagedTeamIds($this->db, $userId);
                 if (($leadTid > 0 && in_array($leadTid, $managedTeamIds, true))
                     || ($ownerTid > 0 && in_array($ownerTid, $managedTeamIds, true))) {
                     $allowed = true;
                 }
-            } elseif ($userRoleId === 5 || $userSecRoleId === 5 || (function_exists('isTeamLeader') && isTeamLeader()) || (function_exists('isSalesCoLeader') && isSalesCoLeader())) {
-                if ($userTeamId > 0 && ($leadTid === $userTeamId || $ownerTid === $userTeamId)) {
+            }
+
+            if (!$allowed && $isTeamLeadUser) {
+                if ($userTeamId <= 0 || $leadTid === $userTeamId || $ownerTid === $userTeamId) {
                     $allowed = true;
                 }
             }
@@ -1213,6 +1235,17 @@ class LeadController extends Controller
                     $bkChk->execute();
                     $allowed = (bool)$bkChk->get_result()->fetch_row();
                     $bkChk->close();
+                }
+            }
+
+            if (!$allowed) {
+                // Also allow if user created a follow-up on this lead
+                $fuChk = $this->db->prepare("SELECT 1 FROM lead_follow_ups WHERE lead_id = ? AND created_by = ? AND deleted_at IS NULL LIMIT 1");
+                if ($fuChk) {
+                    $fuChk->bind_param("ii", $leadId, $userId);
+                    $fuChk->execute();
+                    $allowed = (bool)$fuChk->get_result()->fetch_row();
+                    $fuChk->close();
                 }
             }
 

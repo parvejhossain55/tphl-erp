@@ -39,11 +39,21 @@
                                  <td><?= htmlspecialchars($followUp['next_action'] ?? 'N/A') ?></td>
                                    <td><?= !empty($followUp['next_follow_up_date']) ? date('d M, Y', strtotime($followUp['next_follow_up_date'])) : 'N/A' ?></td>
                                  <td>
-                                     <a href="<?= $GLOBALS['base_url'] ?>/follow-up-leads/<?= $followUp['lead_id'] ?>"
-                                         class="btn btn-primary btn-sm d-flex align-items-center gap-1">
-                                         <i class="bi bi-telephone-forward"></i>
-                                         <span>Follow Up</span>
-                                     </a>
+                                     <div class="d-flex align-items-center gap-1 flex-nowrap">
+                                         <a href="<?= $GLOBALS['base_url'] ?>/follow-up-leads/<?= $followUp['lead_id'] ?>"
+                                             class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1"
+                                             style="white-space:nowrap;">
+                                             <i class="bi bi-telephone-forward"></i>
+                                             <span>Follow Up</span>
+                                         </a>
+                                         <button type="button"
+                                             class="btn btn-outline-info btn-sm viewLeadHistoryBtn"
+                                             data-lead-id="<?= $followUp['lead_id'] ?>"
+                                             title="Lead History"
+                                             style="white-space:nowrap;">
+                                             <i class="bi bi-clock-history"></i>
+                                         </button>
+                                     </div>
                                  </td>
                              </tr>
                          <?php endforeach; ?>
@@ -60,3 +70,4 @@
          </div>
      </div>
  </div>
+ <?php include dirname(__DIR__) . '/components/lead-history-modal.php'; ?>
