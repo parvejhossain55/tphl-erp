@@ -81,6 +81,17 @@ if (strpos($route, $base_folder) === 0) {
 }
 $route = trim($route, '/');
 
+// Global CORS & OPTIONS preflight handling for API routes
+if ($route === 'api' || str_starts_with($route, 'api/')) {
+    header('Access-Control-Allow-Origin: *');
+    header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, X-Api-Key, Accept');
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
+        http_response_code(204);
+        exit;
+    }
+}
+
 if ($route === 'log-client-debug') {
     header('Content-Type: application/json');
     if (empty($_SESSION['user']['id']) && JwtToken::verify(JwtToken::extractFromRequest()) === null) {
