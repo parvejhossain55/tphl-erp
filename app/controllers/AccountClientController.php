@@ -3176,7 +3176,7 @@ public function addTransaction()
 
         // Get EMI schedule if payment type is EMI
         $emiSchedule = null;
-        if ($transaction['payment_type'] === 'emi') {
+        if (in_array($transaction['payment_type'] ?? '', ['emi', 'emi_due_settlement'], true)) {
             $emiSchedule = $this->clientModel->getEMIScheduleByPaymentId($paymentId);
         }
 
@@ -3249,10 +3249,15 @@ public function updateTransaction()
 
         // Get the OLD transaction data to compare due amounts
         $oldTransaction = $this->clientModel->getTransactionById($paymentId);
+        $isExistingEmi = $oldTransaction && (
+            in_array($oldTransaction['payment_type'] ?? '', ['emi', 'emi_due_settlement'], true)
+            || (($oldTransaction['settlement_type'] ?? '') === 'emi_due_settlement')
+            || !empty($oldTransaction['parent_payment_id'])
+        );
         $oldEmiSchedule = null;
         $oldDueAmount = 0;
         
-        if ($oldTransaction && $oldTransaction['payment_type'] === 'emi') {
+        if ($isExistingEmi) {
             $oldEmiSchedule = $this->clientModel->getEMIScheduleByPaymentId($paymentId);
             $oldDueAmount = (float)($oldEmiSchedule['due_emi_amount'] ?? ($oldTransaction['due_emi_amount'] ?? 0));
         }
@@ -3305,8 +3310,10 @@ public function updateTransaction()
             if ($bRow) { $bData = $bRow->fetch_assoc(); $bankName = $bData['label'] ?? ''; }
         }
 
-        $postedPaymentType = $_POST['payment_type'] ?? 'emi';
-        if (in_array($postedPaymentType, ['others', 'mutation_cost'], true)) {
+        $postedPaymentType = $isExistingEmi
+            ? $oldTransaction['payment_type']
+            : ($_POST['payment_type'] ?? 'emi');
+        if (!$isExistingEmi && in_array($postedPaymentType, ['others', 'mutation_cost'], true)) {
             setError("Invalid payment type selected.");
             $redirectFail = !empty($_POST['from_unverified_modal'])
                 ? (!empty($_POST['redirect_to']) ? "{$GLOBALS['base_url']}/" . ltrim($_POST['redirect_to'], '/') : "{$GLOBALS['base_url']}/clients-cash-in-history-view/{$bookingId}")
@@ -3316,14 +3323,15 @@ public function updateTransaction()
         }
 
         // Prepare transaction data
+        // For existing EMI transactions, lock original amount and payment_status to prevent settlement discrepancies
         $transactionData = [
             'payment_id'       => $paymentId,
             'booking_id'       => $bookingId,
             'payment_type'     => $postedPaymentType,
             'other_purpose'    => null,
-            'amount'           => $_POST['amount'] ?? 0,
+            'amount'           => $isExistingEmi ? (float)($oldTransaction['amount'] ?? 0) : ($_POST['amount'] ?? 0),
             'payment_method'   => $_POST['payment_method'] ?? 'cash',
-            'payment_status'   => 'pending', // Always pending until verified
+            'payment_status'   => $isExistingEmi ? ($oldTransaction['payment_status'] ?? 'pending') : 'pending', // Preserve EMI status; non-EMI pending until verified
             'payment_date'     => $_POST['payment_date'] ?? date('Y-m-d'),
             'transaction_ref'  => $_POST['transaction_ref'] ?? null,
             'bank_id'          => $bankId,
@@ -3337,9 +3345,9 @@ public function updateTransaction()
 
         error_log("Transaction Data for update: " . print_r($transactionData, true));
 
-        // EMI schedule data (only if payment type is EMI)
+        // EMI schedule data (only when converting a non-EMI payment into EMI; existing EMI rows preserve their financial schedule)
         $emiScheduleData = null;
-        if ($transactionData['payment_type'] === 'emi') {
+        if (!$isExistingEmi && $transactionData['payment_type'] === 'emi') {
             $newDueAmount = (float)($_POST['due_emi_amount'] ?? 0);
             
             $emiScheduleData = [
