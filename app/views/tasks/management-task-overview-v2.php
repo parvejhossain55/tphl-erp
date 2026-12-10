@@ -250,6 +250,10 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
                 <?php endforeach; ?>
             </select>
 
+            <!-- Custom Date Range Filter -->
+            <input type="date" name="from_date" id="mgmtFilterFromDate" class="mgmt-select-pill" value="<?= htmlspecialchars($fromDateFilter ?? '') ?>" title="From Date" aria-label="From Date" style="padding: 5px 12px;">
+            <input type="date" name="to_date" id="mgmtFilterToDate" class="mgmt-select-pill" value="<?= htmlspecialchars($toDateFilter ?? '') ?>" title="To Date" aria-label="To Date" style="padding: 5px 12px;">
+
             <!-- Department Filter -->
             <select name="department_id" id="mgmtFilterDepartment" class="mgmt-select-pill">
                 <option value="0">All Departments</option>
@@ -1588,6 +1592,16 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
         }
 
         if (filterForm) {
+            const mgmtPeriodEl = document.getElementById('mgmtFilterPeriod');
+            if (mgmtPeriodEl) {
+                mgmtPeriodEl.addEventListener('change', function() {
+                    const fEl = document.getElementById('mgmtFilterFromDate');
+                    const tEl = document.getElementById('mgmtFilterToDate');
+                    if (fEl) fEl.value = '';
+                    if (tEl) tEl.value = '';
+                });
+            }
+
             filterForm.addEventListener('submit', function(e) {
                 e.preventDefault();
                 const params = new URLSearchParams(new FormData(filterForm));
@@ -1599,12 +1613,16 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
         if (resetBtn && filterForm) {
             resetBtn.addEventListener('click', function() {
                 const pEl = document.getElementById('mgmtFilterPeriod');
+                const fEl = document.getElementById('mgmtFilterFromDate');
+                const tEl2 = document.getElementById('mgmtFilterToDate');
                 const dEl = document.getElementById('mgmtFilterDepartment');
                 const eEl = document.getElementById('mgmtFilterEmployee');
                 const tEl = document.getElementById('mgmtFilterType');
                 const tabEl = document.getElementById('mgmtTabInput');
 
                 if (pEl) pEl.value = defaultPeriod;
+                if (fEl) fEl.value = '';
+                if (tEl2) tEl2.value = '';
                 if (dEl) dEl.value = '0';
                 if (eEl) eEl.value = '0';
                 if (tEl) tEl.value = 'all';
@@ -1619,12 +1637,16 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
             const urlObj = new URL(window.location.href);
             const params = urlObj.searchParams;
             const pEl = document.getElementById('mgmtFilterPeriod');
+            const fEl = document.getElementById('mgmtFilterFromDate');
+            const tEl2 = document.getElementById('mgmtFilterToDate');
             const dEl = document.getElementById('mgmtFilterDepartment');
             const eEl = document.getElementById('mgmtFilterEmployee');
             const tEl = document.getElementById('mgmtFilterType');
             const tabEl = document.getElementById('mgmtTabInput');
 
             if (pEl) pEl.value = params.get('period') || defaultPeriod;
+            if (fEl) fEl.value = params.get('from_date') || '';
+            if (tEl2) tEl2.value = params.get('to_date') || '';
             if (dEl) dEl.value = params.get('department_id') || '0';
             if (eEl) eEl.value = params.get('employee_id') || '0';
             if (tEl) tEl.value = params.get('type') || 'all';

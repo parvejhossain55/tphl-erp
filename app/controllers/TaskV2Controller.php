@@ -1760,6 +1760,28 @@ class TaskV2Controller extends Controller
         }
 
         $monthFilter = $_GET['month'] ?? ''; // YYYY-MM
+        $fromDateRaw = trim((string)($_GET['from_date'] ?? ''));
+        $toDateRaw   = trim((string)($_GET['to_date'] ?? ''));
+        $fromDateFilter = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDateRaw) ? $fromDateRaw : '';
+        $toDateFilter   = preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDateRaw) ? $toDateRaw : '';
+        if ($fromDateFilter !== '' && $toDateFilter !== '' && $fromDateFilter > $toDateFilter) {
+            [$fromDateFilter, $toDateFilter] = [$toDateFilter, $fromDateFilter];
+        }
+        $teamDateSql = '';
+        if ($fromDateFilter !== '' && $toDateFilter !== '') {
+            $escFrom = $this->db->real_escape_string($fromDateFilter);
+            $escTo   = $this->db->real_escape_string($toDateFilter);
+            $teamDateSql = " AND DATE(t.created_at) BETWEEN '$escFrom' AND '$escTo'";
+        } elseif ($fromDateFilter !== '') {
+            $escFrom = $this->db->real_escape_string($fromDateFilter);
+            $teamDateSql = " AND DATE(t.created_at) >= '$escFrom'";
+        } elseif ($toDateFilter !== '') {
+            $escTo = $this->db->real_escape_string($toDateFilter);
+            $teamDateSql = " AND DATE(t.created_at) <= '$escTo'";
+        } elseif (!empty($monthFilter) && $monthFilter !== 'all_time') {
+            $mSafe = $this->db->real_escape_string($monthFilter);
+            $teamDateSql = " AND DATE_FORMAT(t.created_at, '%Y-%m') = '$mSafe'";
+        }
         $memberFilter = !empty($_GET['member_id']) ? (int)$_GET['member_id'] : 0;
         $projectFilter = !empty($_GET['project_id']) ? (int)$_GET['project_id'] : 0;
         $statusFilter = $_GET['status'] ?? '';
@@ -1896,9 +1918,8 @@ class TaskV2Controller extends Controller
                     $where = $involvedCond;
                 }
 
-                if (!empty($monthFilter) && $monthFilter !== 'all_time') {
-                    $mSafe = $this->db->real_escape_string($monthFilter);
-                    $where .= " AND DATE_FORMAT(t.created_at, '%Y-%m') = '$mSafe'";
+                if ($teamDateSql !== '') {
+                    $where .= $teamDateSql;
                 }
                 if ($projectFilter > 0) {
                     $where .= " AND t.todo_project_id = $projectFilter";
@@ -2268,9 +2289,8 @@ class TaskV2Controller extends Controller
             if (!empty($exportUserIds)) {
                 $uidIn = implode(',', $exportUserIds);
                 $expWhere = "t.user_id IN ($uidIn)";
-                if (!empty($monthFilter) && $monthFilter !== 'all_time') {
-                    $mSafe = $this->db->real_escape_string($monthFilter);
-                    $expWhere .= " AND DATE_FORMAT(t.created_at, '%Y-%m') = '$mSafe'";
+                if ($teamDateSql !== '') {
+                    $expWhere .= $teamDateSql;
                 }
                 if ($projectFilter > 0) {
                     $expWhere .= " AND t.todo_project_id = $projectFilter";
@@ -2538,6 +2558,8 @@ class TaskV2Controller extends Controller
             "tab"                    => $tab,
             "sort"                   => $sort,
             "monthFilter"            => $monthFilter,
+            "fromDateFilter"         => $fromDateFilter,
+            "toDateFilter"           => $toDateFilter,
             "memberFilter"           => $memberFilter,
             "projectFilter"          => $projectFilter,
             "statusFilter"           => $statusFilter,
@@ -2822,6 +2844,13 @@ class TaskV2Controller extends Controller
 
         // Filter parameters
         $period = $_GET['period'] ?? date('Y-m'); // e.g. 2026-10 or 'all'
+        $fromDateRaw = trim((string)($_GET['from_date'] ?? ''));
+        $toDateRaw   = trim((string)($_GET['to_date'] ?? ''));
+        $fromDateFilter = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDateRaw) ? $fromDateRaw : '';
+        $toDateFilter   = preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDateRaw) ? $toDateRaw : '';
+        if ($fromDateFilter !== '' && $toDateFilter !== '' && $fromDateFilter > $toDateFilter) {
+            [$fromDateFilter, $toDateFilter] = [$toDateFilter, $fromDateFilter];
+        }
         $deptFilter = (int)($_GET['department_id'] ?? 0);
         $hodFilter = (int)($_GET['hod_id'] ?? 0);
         $empFilter = (int)($_GET['employee_id'] ?? 0);
@@ -2937,7 +2966,17 @@ class TaskV2Controller extends Controller
             "(e.id IS NULL OR (e.deleted_at IS NULL AND (e.employee_status IS NULL OR LOWER(TRIM(e.employee_status)) NOT IN ('resigned', 'inactive', 'terminated')) AND (e.employee_type IS NULL OR LOWER(TRIM(e.employee_type)) NOT IN ('resigned', 'inactive', 'terminated'))))"
         ];
 
-        if ($period !== 'all' && !empty($period)) {
+        if ($fromDateFilter !== '' && $toDateFilter !== '') {
+            $escFrom = $this->db->real_escape_string($fromDateFilter);
+            $escTo   = $this->db->real_escape_string($toDateFilter);
+            $whereClauses[] = "((DATE(t.created_at) BETWEEN '$escFrom' AND '$escTo') OR (t.deadline IS NOT NULL AND DATE(t.deadline) BETWEEN '$escFrom' AND '$escTo'))";
+        } elseif ($fromDateFilter !== '') {
+            $escFrom = $this->db->real_escape_string($fromDateFilter);
+            $whereClauses[] = "(DATE(t.created_at) >= '$escFrom' OR (t.deadline IS NOT NULL AND DATE(t.deadline) >= '$escFrom'))";
+        } elseif ($toDateFilter !== '') {
+            $escTo = $this->db->real_escape_string($toDateFilter);
+            $whereClauses[] = "(DATE(t.created_at) <= '$escTo' OR (t.deadline IS NOT NULL AND DATE(t.deadline) <= '$escTo'))";
+        } elseif ($period !== 'all' && !empty($period)) {
             $escPeriod = $this->db->real_escape_string($period);
             $whereClauses[] = "(DATE_FORMAT(t.created_at, '%Y-%m') = '$escPeriod' OR DATE_FORMAT(t.deadline, '%Y-%m') = '$escPeriod')";
         }
@@ -3560,6 +3599,8 @@ class TaskV2Controller extends Controller
             "usersList"              => $usersList,
             "realEstateProjectsList" => $realEstateProjectsList,
             "period"                 => $period,
+            "fromDateFilter"         => $fromDateFilter,
+            "toDateFilter"           => $toDateFilter,
             "deptFilter"             => $deptFilter,
             "hodFilter"              => $hodFilter,
             "empFilter"              => $empFilter,

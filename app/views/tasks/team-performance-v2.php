@@ -668,6 +668,10 @@
                 ?>
             </select>
 
+            <!-- Custom Date Range Filter -->
+            <input type="date" name="from_date" id="filterFromDate" class="team-select-pill" value="<?= htmlspecialchars($fromDateFilter ?? '') ?>" title="From Date" aria-label="From Date" style="padding: 5px 12px;">
+            <input type="date" name="to_date" id="filterToDate" class="team-select-pill" value="<?= htmlspecialchars($toDateFilter ?? '') ?>" title="To Date" aria-label="To Date" style="padding: 5px 12px;">
+
             <?php if (!empty($isManagementRole) && !empty($departmentsList)): ?>
                 <!-- Department Filter (Management Only) -->
                 <select name="department_id" id="filterDepartment" class="team-select-pill">
@@ -2496,6 +2500,16 @@ window.initTeamTableInteractions();
             loadTeamPerformanceAjax(targetUrl, true);
         });
 
+        const monthSel = document.getElementById('filterMonth');
+        if (monthSel) {
+            monthSel.addEventListener('change', function() {
+                const fromEl = document.getElementById('filterFromDate');
+                const toEl = document.getElementById('filterToDate');
+                if (fromEl) fromEl.value = '';
+                if (toEl) toEl.value = '';
+            });
+        }
+
         const deptSel = document.getElementById('filterDepartment');
         if (deptSel) {
             deptSel.addEventListener('change', function() {
@@ -2521,6 +2535,8 @@ window.initTeamTableInteractions();
         resetBtn.addEventListener('click', function(e) {
             e.preventDefault();
             const monthEl = document.getElementById('filterMonth');
+            const fromEl = document.getElementById('filterFromDate');
+            const toEl = document.getElementById('filterToDate');
             const deptEl = document.getElementById('filterDepartment');
             const scopeEl = document.getElementById('filterTeamScope');
             const memberEl = document.getElementById('filterMember');
@@ -2531,6 +2547,8 @@ window.initTeamTableInteractions();
             const sortEl = filterForm ? filterForm.querySelector('input[name="sort"]') : null;
 
             if (monthEl) monthEl.value = defaultMonth;
+            if (fromEl) fromEl.value = '';
+            if (toEl) toEl.value = '';
             if (deptEl) deptEl.value = '';
             if (scopeEl && !scopeEl.disabled) scopeEl.value = '';
             if (memberEl) memberEl.value = '';
