@@ -427,8 +427,9 @@ class LandRequisitionController extends Controller {
         $mgmt_by = (int)$_SESSION['user']['id'];
 
         $roleNameLc = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+        $isDirectorAdminLand = (function_exists('isDirectorAdmin') && isDirectorAdmin()) || $roleNameLc === 'director_admin';
         $isChiefOfficer = in_array($roleId, [33, 34, 35], true) || in_array($roleNameLc, ['chief officer', 'management viewer', 'seal ceo'], true);
-        $isMgmt = !$isChiefOfficer && (in_array($roleId, [1, 3, 38], true) || in_array($roleNameLc, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($roleNameLc, 'director') !== false || strpos($roleNameLc, 'dceo') !== false);
+        $isMgmt = !$isChiefOfficer && !$isDirectorAdminLand && (in_array($roleId, [1, 3, 38], true) || in_array($roleNameLc, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($roleNameLc, 'director') !== false || strpos($roleNameLc, 'dceo') !== false);
         $isOpHead = !$isChiefOfficer && (in_array($roleId, [20, 32], true) || strpos($roleNameLc, 'operation head') !== false || strpos($roleNameLc, 'admin & operation') !== false);
 
         if (!$isMgmt && !$isOpHead) {

@@ -427,8 +427,9 @@ $canRequest = in_array($roleId, [1, 3, 14, 15, 20, 22, 32, 33]);
                                                 <!-- Management & Operation Head (Role 20) Action -->
                                                 <?php 
                                                     $landRoleNameLc = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+                                                    $isDirectorAdminLand = (function_exists('isDirectorAdmin') && isDirectorAdmin()) || $landRoleNameLc === 'director_admin';
                                                     $isChiefLand = in_array((int)$roleId, [33, 34, 35], true) || in_array($landRoleNameLc, ['chief officer', 'management viewer', 'seal ceo'], true);
-                                                    $isMgmt = !$isChiefLand && (in_array((int)$roleId, [1, 3, 38], true) || strpos($landRoleNameLc, 'director') !== false || strpos($landRoleNameLc, 'dceo') !== false || strpos($landRoleNameLc, 'management') !== false);
+                                                    $isMgmt = !$isChiefLand && !$isDirectorAdminLand && (in_array((int)$roleId, [1, 3, 38], true) || strpos($landRoleNameLc, 'director') !== false || strpos($landRoleNameLc, 'dceo') !== false || strpos($landRoleNameLc, 'management') !== false);
                                                     $isOpHead = !$isChiefLand && (in_array((int)$roleId, [20, 32], true) || strpos($landRoleNameLc, 'operation head') !== false || strpos($landRoleNameLc, 'admin & operation') !== false);
                                                     $reqAmt = (float)($row['requested_amount'] ?? 0);
                                                     $isOver1LacRow = !empty($ahInfoRow['is_over_1lac']) || ($reqAmt > 10000);

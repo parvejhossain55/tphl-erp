@@ -81,6 +81,7 @@ if (!empty($ahInfo['has_request'])) {
     $sourceId = (int)$adj['id'];
     include __DIR__ . '/../../layouts/accounts_head_approval_card.php';
 }
+$daSourceTable = 'expense_adjustments'; $daSourceId = (int)$adj['id']; include __DIR__ . '/../../layouts/director_admin_approval_card.php';
 ?>
 
 <div class="row">
@@ -327,6 +328,42 @@ if (!empty($ahInfo['has_request'])) {
                                                 <?php endif; ?>
                                             </div>
                                         </div>
+
+                                        <?php
+                                        $daAdjInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('expense_adjustments', (int)($adj['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null];
+                                        if ((float)($adj['approved_amount'] ?: $adj['amount']) > 10000):
+                                            $daAdjSt = $daAdjInfo['status'] ?? 'pending';
+                                        ?>
+                                        <!-- Step 2b: Director Admin Pre-Management Approval -->
+                                        <div class="d-flex align-items-start mb-3 pb-3 border-bottom">
+                                            <div class="me-3 text-center" style="width: 40px;">
+                                                <?php if ($daAdjSt === 'approved'): ?>
+                                                    <span class="badge rounded-circle bg-success p-2"><i class="fa-light fa-check text-white"></i></span>
+                                                <?php elseif ($daAdjSt === 'rejected'): ?>
+                                                    <span class="badge rounded-circle bg-danger p-2"><i class="fa-light fa-times text-white"></i></span>
+                                                <?php else: ?>
+                                                    <span class="badge rounded-circle bg-info p-2"><i class="fa-light fa-user-shield text-white"></i></span>
+                                                <?php endif; ?>
+                                            </div>
+                                            <div class="flex-grow-1">
+                                                <div class="d-flex justify-content-between align-items-center">
+                                                    <h6 class="mb-0 fw-bold">2b. Director Admin Approval (Pre-Management)</h6>
+                                                    <?php if ($daAdjSt === 'approved' && !empty($daAdjInfo['at'])): ?>
+                                                        <small class="text-muted"><?= date('d M Y, h:i A', strtotime($daAdjInfo['at'])) ?></small>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <?php if ($daAdjSt === 'approved'): ?>
+                                                    <div class="small text-success fw-semibold mt-1">
+                                                        Approved by <?= htmlspecialchars($daAdjInfo['by_name'] ?? 'Director Admin') ?>
+                                                    </div>
+                                                <?php elseif ($daAdjSt === 'rejected'): ?>
+                                                    <div class="small text-danger fw-semibold mt-1">Rejected by Director Admin.</div>
+                                                <?php else: ?>
+                                                    <div class="small text-muted mt-1">Pre-Management review before Management Final Approval.</div>
+                                                <?php endif; ?>
+                                            </div>
+                                        </div>
+                                        <?php endif; ?>
 
                                         <!-- Step 3: Management Final Approval -->
                                         <div class="d-flex align-items-start mb-3 pb-3 border-bottom">
@@ -660,8 +697,9 @@ if (!empty($ahInfo['has_request'])) {
                                             $isAhApprovedAdj = (!empty($ahInfo['is_accounts_head_approved']) || ($ahInfo['accounts_head_status'] ?? '') === 'approved');
                                             $adjRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
                                             $adjRoleNameLc = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+                                            $isDirectorAdminAdj = (function_exists('isDirectorAdmin') && isDirectorAdmin()) || $adjRoleNameLc === 'director_admin';
                                             $isOpHeadUserAdj = (in_array($adjRoleId, [20, 32], true) || str_contains($adjRoleNameLc, 'operation head'));
-                                            $isMgmtUserAdj = (in_array($adjRoleId, [1, 3, 38], true) || str_contains($adjRoleNameLc, 'director') || str_contains($adjRoleNameLc, 'dceo') || str_contains($adjRoleNameLc, 'management')) && !in_array($adjRoleId, [33, 34, 35], true);
+                                            $isMgmtUserAdj = !$isDirectorAdminAdj && (in_array($adjRoleId, [1, 3, 38], true) || str_contains($adjRoleNameLc, 'director') || str_contains($adjRoleNameLc, 'dceo') || str_contains($adjRoleNameLc, 'management')) && !in_array($adjRoleId, [33, 34, 35], true);
                                             $isMgmtLockedAdj = false;
                                             $eaOverrideStage = '';
                                             if ($isMgmtUserAdj) {

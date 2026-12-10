@@ -31,6 +31,9 @@ $materialLogs = $material_logs ?? [];
 $isFullyPaid = in_array($status, ['Fully_Paid', 'Paid']) || ($totalPaid >= $payableAmount && $payableAmount > 0);
 $isPartiallyPaid = ($status === 'Partially_Paid') || ($totalPaid > 0 && $totalPaid < $payableAmount);
 $isAdvanceType = ($request['payment_type'] ?? '') === 'Advance';
+?>
+<?php $daSourceTable = 'vendor_payment_requests'; $daSourceId = (int)$request['id']; include __DIR__ . '/../../layouts/director_admin_approval_card.php'; ?>
+<?php
 
 if ($isFullyPaid) {
     $paidStatusLabel = 'Fully Paid';
@@ -59,7 +62,7 @@ $canPayReq = $canProcessPayment && $isApproved && $dueAmount > 0 && $isAccountsH
 $showPaymentForm = $canPayReq;
 $vprRoleNameLower = strtolower($_SESSION['user']['role_name'] ?? '');
 $isOpHeadUser = (in_array((int)$userRole, [20, 32], true) || strpos($vprRoleNameLower, 'operation head') !== false || strpos($vprRoleNameLower, 'admin & operation') !== false);
-$isMgmtUser = (in_array((int)$userRole, [1, 3, 38], true) || strpos($vprRoleNameLower, 'director') !== false || strpos($vprRoleNameLower, 'dceo') !== false || strpos($vprRoleNameLower, 'management') !== false) && !in_array((int)$userRole, [33, 34, 35], true);
+$isMgmtUser = ($vprRoleNameLower !== 'director_admin') && (in_array((int)$userRole, [1, 3, 38], true) || strpos($vprRoleNameLower, 'director') !== false || strpos($vprRoleNameLower, 'dceo') !== false || strpos($vprRoleNameLower, 'management') !== false) && !in_array((int)$userRole, [33, 34, 35], true);
 $isOpHeadApproved = !empty($ahInfo['is_op_head_approved']);
 $isAhApproved = !empty($ahInfo['is_accounts_head_approved']);
 
@@ -564,6 +567,30 @@ if (!empty($ahInfo['has_request'])) {
                             <strong>Note:</strong> <?= htmlspecialchars($ahInfo['approval_note'] ?? $ahInfo['accounts_head_note']) ?>
                         </div>
                     <?php endif; ?>
+                </div>
+            </div>
+
+            <!-- Step 4b: Director Admin Pre-Management Approval -->
+            <?php
+            $daVprInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('vendor_payment_requests', (int)($request['id'] ?? $payment['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null];
+            $daVprSt = $daVprInfo['status'] ?? 'pending';
+            ?>
+            <div class="col position-relative">
+                <div class="p-3 border rounded h-100 <?= $daVprSt === 'approved' ? 'border-success bg-success-transparent' : ($daVprSt === 'rejected' ? 'border-danger bg-danger-transparent' : 'bg-light') ?>">
+                    <div class="fs-4 mb-2">
+                        <i class="bi bi-shield-check <?= $daVprSt === 'approved' ? 'text-success' : ($daVprSt === 'rejected' ? 'text-danger' : 'text-info') ?> fs-2"></i>
+                    </div>
+                    <h6 class="fw-bold mb-1">4b. Director Admin</h6>
+                    <div class="mt-2">
+                        <?php if ($daVprSt === 'approved'): ?>
+                            <span class="badge bg-success">Approved</span>
+                            <div class="small mt-1 text-muted"><?= htmlspecialchars($daVprInfo['by_name'] ?? 'Director Admin') ?></div>
+                        <?php elseif ($daVprSt === 'rejected'): ?>
+                            <span class="badge bg-danger">Rejected</span>
+                        <?php else: ?>
+                            <span class="badge bg-info text-dark">Pre-Mgmt</span>
+                        <?php endif; ?>
+                    </div>
                 </div>
             </div>
 

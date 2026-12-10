@@ -586,21 +586,24 @@ $currentUserSecRoleId = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
 $currentUserPriRoleId = (int)($_SESSION['user']['primary_role_id'] ?? 0);
 $currentRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
 $isChiefOfficer = in_array($currentUserRoleId, [33, 34, 35], true) || in_array($currentRoleName, ['chief officer', 'management viewer', 'seal ceo'], true);
+$isDirectorAdminRole = (function_exists('isDirectorAdmin') && isDirectorAdmin()) || $currentRoleName === 'director_admin';
 $canMgmtApprovePayslip = (
     in_array($currentUserRoleId, [1, 3, 38], true) ||
     strpos($currentRoleName, 'super admin') !== false ||
     strpos($currentRoleName, 'admin') !== false ||
     strpos($currentRoleName, 'management') !== false ||
     strpos($currentRoleName, 'director') !== false
-) && !$isChiefOfficer;
+) && !$isChiefOfficer && !$isDirectorAdminRole;
 $isAccountsHeadUser = in_array(30, [$currentUserRoleId, $currentUserSecRoleId, $currentUserPriRoleId], true) || strpos($currentRoleName, 'accounts head') !== false;
 $isAhRejected = ($ahInfo['accounts_head_status'] ?? '') === 'rejected';
-$canDisbursePayslip = in_array($currentUserRoleId, [1, 3, 6, 30, 33, 34, 35, 36, 38], true)
+$canDisbursePayslip = !$isDirectorAdminRole && (
+    in_array($currentUserRoleId, [1, 3, 6, 30, 33, 34, 35, 36, 38], true)
     || in_array($currentUserSecRoleId, [1, 3, 6, 30, 33, 34, 35, 36, 38], true)
     || strpos($currentRoleName, 'account') !== false
     || strpos($currentRoleName, 'management') !== false
     || strpos($currentRoleName, 'admin') !== false
-    || (function_exists('hasPermission') && hasPermission('accounts manage'));
+    || (function_exists('hasPermission') && hasPermission('accounts manage'))
+);
 
 $companyBanksForDisburse = [];
 if ($dbConn && $canDisbursePayslip) {
@@ -673,6 +676,7 @@ $displayNetSalary = isset($payslip['net_salary'])
 ?>
 
 <div class="no-print" style="max-width: 900px; margin: 10px auto 14px auto;">
+    <?php $daSourceTable = 'payslips'; $daSourceId = (int)($payslip['id'] ?? 0); include __DIR__ . '/../../layouts/director_admin_approval_card.php'; ?>
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 bg-white border px-3 py-2" style="border-radius: 8px;">
         <!-- Left: Back + Minimal Status Pills -->
         <div class="d-flex flex-wrap align-items-center gap-2">

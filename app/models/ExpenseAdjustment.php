@@ -100,6 +100,8 @@ class ExpenseAdjustment
             $where[] = "(ea.adjustment_type = 'extra' AND ea.status = 'pending')";
         } elseif ($actionableRole === 'management') {
             $where[] = "(ea.adjustment_type = 'extra' AND ea.status = 'qc_approved')";
+        } elseif ($actionableRole === 'director_admin') {
+            $where[] = "(ea.adjustment_type = 'extra' AND ea.status = 'qc_approved' AND EXISTS (SELECT 1 FROM approval_requests ar WHERE ar.source_table = 'expense_adjustments' AND ar.source_id = ea.id AND ar.status IN ('pending', 'partially_approved') AND ar.approve_role = 'director_admin' AND COALESCE(ar.director_admin_status, 'pending') != 'approved'))";
         }
 
         if ($customWhere) {
@@ -140,6 +142,9 @@ class ExpenseAdjustment
             $actionableCount = $actRes ? (int)$actRes->fetch_assoc()['c'] : 0;
         } elseif ($actionableRole === 'management') {
             $actRes = $this->db->query("SELECT COUNT(*) as c FROM expense_adjustments WHERE adjustment_type = 'extra' AND status = 'qc_approved'");
+            $actionableCount = $actRes ? (int)$actRes->fetch_assoc()['c'] : 0;
+        } elseif ($actionableRole === 'director_admin') {
+            $actRes = $this->db->query("SELECT COUNT(*) as c FROM expense_adjustments ea WHERE ea.adjustment_type = 'extra' AND ea.status = 'qc_approved' AND EXISTS (SELECT 1 FROM approval_requests ar WHERE ar.source_table = 'expense_adjustments' AND ar.source_id = ea.id AND ar.status IN ('pending', 'partially_approved') AND ar.approve_role = 'director_admin' AND COALESCE(ar.director_admin_status, 'pending') != 'approved')");
             $actionableCount = $actRes ? (int)$actRes->fetch_assoc()['c'] : 0;
         }
 

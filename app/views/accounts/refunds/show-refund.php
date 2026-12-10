@@ -68,6 +68,7 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
 </div>
 
 <div class="container-fluid">
+    <?php $daSourceTable = 'client_refund_requests'; $daSourceId = (int)($refund['id'] ?? 0); include __DIR__ . '/../../layouts/director_admin_approval_card.php'; ?>
     <?php if (!empty($_GET['ref']) && $_GET['ref'] === 'all_approvals'): ?>
     <div class="alert alert-info py-2 px-3 small mb-3 d-flex align-items-center justify-content-between">
         <div>
@@ -515,6 +516,16 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                     ],
                     [
                         'num'    => 5,
+                        'key'    => 'director_admin',
+                        'title'  => 'Director Admin Approval',
+                        'role'   => 'Pre-Management',
+                        'done'   => $isMgmtDone || (strtolower($arData['director_admin_status'] ?? 'pending') === 'approved'),
+                        'by'     => $arData['director_admin_name'] ?? null,
+                        'at'     => $arData['director_admin_at'] ?? null,
+                        'note'   => $arData['director_admin_note'] ?? null,
+                    ],
+                    [
+                        'num'    => 6,
                         'key'    => 'management',
                         'title'  => 'Management Final Approval',
                         'role'   => 'Super Admin Only',
@@ -524,7 +535,7 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                         'note'   => $arData['approval_note'] ?? null,
                     ],
                     [
-                        'num'    => 6,
+                        'num'    => 7,
                         'key'    => 'accounts',
                         'title'  => 'Accounts Disbursement',
                         'role'   => 'Accounts Department',

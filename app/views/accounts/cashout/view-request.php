@@ -63,6 +63,7 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
 <div class="row">
     <div class="col-xxl-12">
         <div class="card__wrapper">
+            <?php $daSourceTable = 'cashout_requests'; $daSourceId = (int)($request['id'] ?? 0); include __DIR__ . '/../../layouts/director_admin_approval_card.php'; ?>
             <div class="card__header d-flex justify-content-between align-items-center mb-3">
                 <h5 class="card__title">Cashout Request #<?= $request['id'] ?? '' ?></h5>
                 <div class="d-flex align-items-center gap-2">
@@ -465,7 +466,7 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                                     $userRoleId = (int) ($userRole ?? 0);
                                     $sessionRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
                                     $isChiefOfficer = (in_array($userRoleId, [33, 34, 35], true) || in_array($sessionRoleName, ['chief officer', 'management viewer', 'seal ceo'], true));
-                                    $isFullManagement = (in_array($userRoleId, [1, 3, 38], true) || in_array($sessionRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($sessionRoleName, 'director') !== false || strpos($sessionRoleName, 'dceo') !== false) && !$isChiefOfficer;
+                                    $isFullManagement = (in_array($userRoleId, [1, 3, 38], true) || in_array($sessionRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($sessionRoleName, 'director') !== false || strpos($sessionRoleName, 'dceo') !== false) && !$isChiefOfficer && $sessionRoleName !== 'director_admin' && !(function_exists('isDirectorAdmin') && isDirectorAdmin());
                                     $isSiteOperatorUser = (in_array($userRoleId, [20, 32], true) || strpos($sessionRoleName, 'operation head') !== false || strpos($sessionRoleName, 'admin & operation') !== false) && !$isChiefOfficer;
 
                                     $reqAmount = (float)($request['amount'] ?? 0);

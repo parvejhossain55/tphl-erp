@@ -414,6 +414,9 @@ $curStepTitle = $stepTitles[$approvalStep] ?? 'Step Approval';
             </div>
             <?php endif; ?>
 
+            <!-- Director Admin Pre-Management Approval Card -->
+            <?php $daSourceTable = 'project_extra_assets'; $daSourceId = (int)($req['id'] ?? 0); include __DIR__ . '/../../layouts/director_admin_approval_card.php'; ?>
+
             <!-- 1. Approval Action Card (Only for Dept Head step, or legacy non-OPO flow) -->
             <?php if ($canApprove && ($approvalStep === 'dept_head' || (empty($canAssignCst) && empty($opoData) && empty($req['assigned_cst_user_id'])))): ?>
             <div class="card custom-card border-0 shadow-sm mb-3" style="border-left: 4px solid #16a34a !important; background: #f0fdf4;">
@@ -731,6 +734,23 @@ $curStepTitle = $stepTitles[$approvalStep] ?? 'Step Approval';
                 'detail' => $isAhApproved ? ('By <strong>' . htmlspecialchars($ahName ?: 'Accounts Head') . '</strong>' . (!empty($ahAt) ? ' &bull; ' . date('d M Y, h:i A', strtotime($ahAt)) : '')) : 'Auto Payment Request after OPO approval',
             ];
             if ($showMgmtStep) {
+                $daFlowRow = null;
+                $epDbConn = $GLOBALS['db'] ?? ($this->db ?? null);
+                if ($epDbConn instanceof mysqli && !empty($req['id'])) {
+                    $daFlowRes = @$epDbConn->query("SELECT ar.director_admin_status, ar.director_admin_at, u.full_name AS da_by_name FROM approval_requests ar LEFT JOIN users u ON u.id = ar.director_admin_by WHERE ar.source_table = 'project_extra_assets' AND ar.source_id = " . (int)$req['id'] . " ORDER BY ar.id DESC LIMIT 1");
+                    if ($daFlowRes) {
+                        $daFlowRow = $daFlowRes->fetch_assoc();
+                    }
+                }
+                $daSt = strtolower($daFlowRow['director_admin_status'] ?? 'pending');
+                $flowSteps[] = [
+                    'title'  => '8b. Director Admin Approval (Pre-Management)',
+                    'state'  => $daSt === 'approved' ? 'done' : ($daSt === 'rejected' ? 'rejected' : 'pending'),
+                    'badge'  => $daSt === 'approved' ? 'Approved' : ($daSt === 'rejected' ? 'Rejected' : 'Pending'),
+                    'detail' => $daSt === 'approved'
+                        ? ('By <strong>' . htmlspecialchars($daFlowRow['da_by_name'] ?? 'Director Admin') . '</strong>' . (!empty($daFlowRow['director_admin_at']) ? ' &bull; ' . date('d M Y, h:i A', strtotime($daFlowRow['director_admin_at'])) : ''))
+                        : 'Pre-Management review before Super Admin / Management Final Approval',
+                ];
                 $flowSteps[] = [
                     'title'  => '9. Management Final Approval (> TK10,000)',
                     'state'  => $isMgmtApproved ? 'done' : ($isMgmtRejected ? 'rejected' : 'pending'),
