@@ -1001,7 +1001,7 @@ return [
             'helpers'     => ['isOperationRole'],
         ],
         'Phase2\\Con_LaborRequisitionController' => [
-            'roles'       => array_merge($MGMT_ROLES, $CON_CORE_ROLES, $OPS_ROLES, $ACCOUNTS_ROLES, $QC_ROLES),
+            'roles'       => array_merge($MGMT_ROLES, $CON_CORE_ROLES, $OPS_ROLES, $ACCOUNTS_ROLES, $QC_ROLES, [17]),
             'permissions' => ['Construction Management', 'site engineer dashboard', 'Operation manage', 'accounts manage', 'QC & Internal Audit'],
         ],
         'Phase2\\Con_FundRequestController' => [
