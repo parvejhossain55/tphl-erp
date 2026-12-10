@@ -1778,7 +1778,7 @@ class TaskV2Controller extends Controller
         } elseif ($toDateFilter !== '') {
             $escTo = $this->db->real_escape_string($toDateFilter);
             $teamDateSql = " AND DATE(t.created_at) <= '$escTo'";
-        } elseif (!empty($monthFilter) && $monthFilter !== 'all_time') {
+        } elseif (!empty($monthFilter) && $monthFilter !== 'all_time' && $monthFilter !== 'custom') {
             $mSafe = $this->db->real_escape_string($monthFilter);
             $teamDateSql = " AND DATE_FORMAT(t.created_at, '%Y-%m') = '$mSafe'";
         }
@@ -2976,7 +2976,7 @@ class TaskV2Controller extends Controller
         } elseif ($toDateFilter !== '') {
             $escTo = $this->db->real_escape_string($toDateFilter);
             $whereClauses[] = "(DATE(t.created_at) <= '$escTo' OR (t.deadline IS NOT NULL AND DATE(t.deadline) <= '$escTo'))";
-        } elseif ($period !== 'all' && !empty($period)) {
+        } elseif ($period !== 'all' && $period !== 'custom' && !empty($period)) {
             $escPeriod = $this->db->real_escape_string($period);
             $whereClauses[] = "(DATE_FORMAT(t.created_at, '%Y-%m') = '$escPeriod' OR DATE_FORMAT(t.deadline, '%Y-%m') = '$escPeriod')";
         }

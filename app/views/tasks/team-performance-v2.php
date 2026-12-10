@@ -655,22 +655,26 @@
 
             <span class="team-filter-label">FILTER BY</span>
 
+            <?php $isCustomRange = (($fromDateFilter ?? '') !== '' || ($toDateFilter ?? '') !== '' || ($monthFilter ?? '') === 'custom'); ?>
             <!-- Month Filter -->
             <select name="month" id="filterMonth" class="team-select-pill">
-                <option value="all_time" <?= ($monthFilter === 'all_time') ? 'selected' : '' ?>>All Time</option>
+                <option value="all_time" <?= (!$isCustomRange && $monthFilter === 'all_time') ? 'selected' : '' ?>>All Time</option>
                 <?php 
                     for ($m = 0; $m < 6; $m++) {
                         $ym = date('Y-m', strtotime("-$m months"));
                         $label = date('F Y', strtotime("-$m months"));
-                        $sel = ($monthFilter === $ym || (empty($monthFilter) && $m === 0)) ? 'selected' : '';
+                        $sel = (!$isCustomRange && ($monthFilter === $ym || (empty($monthFilter) && $m === 0))) ? 'selected' : '';
                         echo "<option value=\"$ym\" $sel>$label</option>";
                     }
                 ?>
+                <option value="custom" <?= $isCustomRange ? 'selected' : '' ?>>Custom Range</option>
             </select>
 
             <!-- Custom Date Range Filter -->
-            <input type="date" name="from_date" id="filterFromDate" class="team-select-pill" value="<?= htmlspecialchars($fromDateFilter ?? '') ?>" title="From Date" aria-label="From Date" style="padding: 5px 12px;">
-            <input type="date" name="to_date" id="filterToDate" class="team-select-pill" value="<?= htmlspecialchars($toDateFilter ?? '') ?>" title="To Date" aria-label="To Date" style="padding: 5px 12px;">
+            <div id="teamCustomDateWrap" class="d-inline-flex align-items-center gap-2 <?= $isCustomRange ? '' : 'd-none' ?>">
+                <input type="date" name="from_date" id="filterFromDate" class="team-select-pill" value="<?= htmlspecialchars($fromDateFilter ?? '') ?>" title="From Date" aria-label="From Date" style="padding: 5px 12px;">
+                <input type="date" name="to_date" id="filterToDate" class="team-select-pill" value="<?= htmlspecialchars($toDateFilter ?? '') ?>" title="To Date" aria-label="To Date" style="padding: 5px 12px;">
+            </div>
 
             <?php if (!empty($isManagementRole) && !empty($departmentsList)): ?>
                 <!-- Department Filter (Management Only) -->
@@ -2501,12 +2505,19 @@ window.initTeamTableInteractions();
         });
 
         const monthSel = document.getElementById('filterMonth');
+        const customWrap = document.getElementById('teamCustomDateWrap');
         if (monthSel) {
             monthSel.addEventListener('change', function() {
                 const fromEl = document.getElementById('filterFromDate');
                 const toEl = document.getElementById('filterToDate');
-                if (fromEl) fromEl.value = '';
-                if (toEl) toEl.value = '';
+                if (this.value === 'custom') {
+                    if (customWrap) customWrap.classList.remove('d-none');
+                    if (fromEl) fromEl.focus();
+                } else {
+                    if (customWrap) customWrap.classList.add('d-none');
+                    if (fromEl) fromEl.value = '';
+                    if (toEl) toEl.value = '';
+                }
             });
         }
 
@@ -2547,6 +2558,7 @@ window.initTeamTableInteractions();
             const sortEl = filterForm ? filterForm.querySelector('input[name="sort"]') : null;
 
             if (monthEl) monthEl.value = defaultMonth;
+            if (customWrap) customWrap.classList.add('d-none');
             if (fromEl) fromEl.value = '';
             if (toEl) toEl.value = '';
             if (deptEl) deptEl.value = '';
