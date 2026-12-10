@@ -26,13 +26,17 @@ class ExpenseAnalyticsController extends Controller
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $allowedRoles = [1, 3, 6, 30, 20, 32, 17];
 
-        if (in_array($roleId, [33, 34, 35], true)) {
+        $isStrictRbac = class_exists('AuthMiddleware') && AuthMiddleware::isStrictUser();
+        $hasRbacAccess = $isStrictRbac
+            || (class_exists('AuthMiddleware') && AuthMiddleware::hasDynamicControllerAccess('ExpenseAnalyticsController'));
+
+        if (!$isStrictRbac && in_array($roleId, [33, 34, 35], true)) {
             $_SESSION['flash_error'] = "Access denied: You are not authorized for Expense Analytics.";
             header("Location: {$GLOBALS['base_url']}/home");
             exit;
         }
 
-        if (!in_array($roleId, $allowedRoles, true)) {
+        if (!$hasRbacAccess && !in_array($roleId, $allowedRoles, true)) {
             $roleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
             $isAllowedName = (strpos($roleName, 'account') !== false || strpos($roleName, 'purchase team leader') !== false);
             if (!$isAllowedName) {

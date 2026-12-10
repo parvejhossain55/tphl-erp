@@ -305,6 +305,7 @@ class UserController extends Controller
         // ===== UPDATE =====
         try {
             if ($this->userModel->update($data, $id)) {
+                AuthMiddleware::bumpUserVersion((int) $id);
                 setSuccess('User updated successfully');
             } else {
                 setError('Failed to update user');
@@ -342,6 +343,7 @@ class UserController extends Controller
 
         $id = $_POST['id'] ?? 0;
         if ($id && $this->userModel->delete($id)) {
+            AuthMiddleware::bumpUserVersion((int) $id);
             setSuccess("User deleted successfully");
             header("Location: {$GLOBALS['base_url']}/user-lists");
             exit;

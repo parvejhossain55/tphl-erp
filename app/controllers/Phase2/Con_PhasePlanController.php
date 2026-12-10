@@ -25,8 +25,9 @@ class Con_PhasePlanController extends Controller {
             exit;
         }
 
-        // Role gate: only 1 (Admin), 3 (Director), 15 (PM), 22 (PM Head)
-        if (!in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 15, 22])) {
+        // Role gate: only 1 (Admin), 3 (Director), 15 (PM), 22 (PM Head), or RBAC permission
+        $hasRbacAccess = \class_exists('AuthMiddleware') && (\AuthMiddleware::isStrictUser() || \AuthMiddleware::hasDynamicControllerAccess('Phase2\\Con_PhasePlanController'));
+        if (!$hasRbacAccess && !in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 15, 22])) {
             setError("You do not have permission to access Phase Plan.");
             header("Location: " . $GLOBALS['base_url'] . "/con-dashboard");
             exit;

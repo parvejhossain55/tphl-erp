@@ -11,7 +11,7 @@ class RoleController extends Controller
         }
         $userId = (int)($_SESSION['user']['id'] ?? 0);
         if ($userId <= 0) {
-            header("Location: {$GLOBALS['base_url']}/login");
+            header("Location: {$GLOBALS['base_url']}/admin-login");
             exit;
         }
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
@@ -39,7 +39,7 @@ class RoleController extends Controller
         $roles = $this->roleModel->getRolesWithPermissions();
         $permissions = $this->permissionModel->getAll();
 
-        $this->view("permissions/permission-list", [
+        $this->view("permissions/role-permission-list", [
             "roles" => $roles,
             "permissions" => $permissions,
             "page_title" => "Roles Management",
@@ -49,18 +49,40 @@ class RoleController extends Controller
 
     // Handle create role form submission
     public function store($data = [])
-
     {
-        $data = $_POST;
-        if ($this->roleModel->create($data)) {
+        $name = trim((string) ($_POST['name'] ?? ''));
+        if ($name === '') {
+            if (function_exists('setError')) {
+                setError("Role name is required.");
+            }
             header("Location: {$GLOBALS['base_url']}/role-permissions");
-        } else {
-            echo "Error creating role";
+            exit;
         }
+
+        $data = [
+            'name'           => $name,
+            'is_strict_rbac' => array_key_exists('is_strict_rbac', $_POST) ? (!empty($_POST['is_strict_rbac']) ? 1 : 0) : 1,
+            'permissions'    => is_array($_POST['permissions'] ?? null) ? $_POST['permissions'] : [],
+        ];
+
+        $newRoleId = $this->roleModel->create($data);
+        if ($newRoleId) {
+            AuthMiddleware::bumpGlobalVersion();
+            if (function_exists('setSuccess')) {
+                setSuccess("Role created successfully.");
+            }
+        } else {
+            if (function_exists('setError')) {
+                setError("Error creating role.");
+            }
+        }
+        header("Location: {$GLOBALS['base_url']}/role-permissions");
+        exit;
     }
+
     public function edit()
     {
-        $id = $_GET['id'] ?? 0;
+        $id = (int) ($_GET['id'] ?? 0);
         if (!$id) {
             header("Location: {$GLOBALS['base_url']}/role-permissions");
             exit;
@@ -70,7 +92,7 @@ class RoleController extends Controller
         $permissions = $this->permissionModel->getAll(); // all permissions
         $roles = $this->roleModel->getRolesWithPermissions(); // for table listing
 
-        $this->view("permissions/permission-list", [
+        $this->view("permissions/role-permission-list", [
             "roles" => $roles,
             "role_edit" => $role,
             "permissions" => $permissions,
@@ -81,12 +103,34 @@ class RoleController extends Controller
     // Handle update form submission
     public function update()
     {
-        $data = $_POST;
-        if ($this->roleModel->update($data)) {
+        $id = (int) ($_POST['id'] ?? 0);
+        $name = trim((string) ($_POST['name'] ?? ''));
+        if ($id <= 0 || $name === '') {
+            if (function_exists('setError')) {
+                setError("Invalid role data.");
+            }
             header("Location: {$GLOBALS['base_url']}/role-permissions");
             exit;
-        } else {
-            echo "Failed to update role";
         }
+
+        $data = [
+            'id'             => $id,
+            'name'           => $name,
+            'is_strict_rbac' => ($id === 1) ? 0 : (!empty($_POST['is_strict_rbac']) ? 1 : 0),
+            'permissions'    => is_array($_POST['permissions'] ?? null) ? $_POST['permissions'] : [],
+        ];
+
+        if ($this->roleModel->update($data)) {
+            AuthMiddleware::bumpRoleVersion($id);
+            if (function_exists('setSuccess')) {
+                setSuccess("Role updated successfully.");
+            }
+        } else {
+            if (function_exists('setError')) {
+                setError("Failed to update role.");
+            }
+        }
+        header("Location: {$GLOBALS['base_url']}/role-permissions");
+        exit;
     }
 }
