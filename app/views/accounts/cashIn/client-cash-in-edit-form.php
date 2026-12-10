@@ -11,7 +11,10 @@ $bookingId = $transaction['booking_id'] ?? $_GET['booking_id'] ?? null;
 // Get EMI schedule if exists
 $emiSchedule = $emiSchedule ?? null;
 $perEmiAmount = (float)($paymentSummary['per_emi_amount'] ?? 0);
-$isSettlementRow = (($transaction['settlement_type'] ?? '') === 'emi_due_settlement' || !empty($transaction['parent_payment_id']));
+$isSettlementRow = (($transaction['settlement_type'] ?? '') === 'emi_due_settlement'
+    || ($transaction['payment_type'] ?? '') === 'emi_due_settlement'
+    || !empty($transaction['parent_payment_id']));
+$isExistingEmi = in_array($transaction['payment_type'] ?? '', ['emi', 'emi_due_settlement'], true) || $isSettlementRow;
 $currentPaidAmount = (float)($transaction['amount'] ?? 0);
 $initialMaxDue = ($perEmiAmount > 0 && !$isSettlementRow) ? max(0, round($perEmiAmount - $currentPaidAmount)) : 0;
 
@@ -112,17 +115,28 @@ error_log("View - EMI Schedule: " . print_r($emiSchedule, true));
                     <input type="hidden" name="existing_files_present" value="1">
                     <input type="hidden" name="redirect_to" value="<?= htmlspecialchars($redirectTo) ?>">
 
+                    <?php if ($isExistingEmi): ?>
+                        <div class="alert alert-info d-flex align-items-center gap-2 mb-20" style="font-size: 13px;">
+                            <i class="fa-solid fa-lock text-primary"></i>
+                            <div>
+                                <strong>EMI Amount Locked:</strong> To prevent settlement calculation discrepancies, the original amount, due amount, payment type, and status cannot be modified for existing EMI transactions. You can update the <strong>Payment Date, Payment Method, Bank / Cheque / Online details, Transaction Reference, and Attachments</strong>.
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
                     <div class="row gy-20">
                         <!-- Payment Type -->
                         <div class="col-md-6">
                             <div class="from__input-box">
                                 <label class="form__input-title">Payment Type</label>
-                                <?php if (($transaction['payment_type'] ?? '') === 'emi'): ?>
+                                <?php if ($isExistingEmi): ?>
                                     <!-- Read-only for EMI transactions -->
-                                    <input type="text" class="form-control" value="EMI" readonly>
-                                    <input type="hidden" name="payment_type" value="emi">
+                                    <input type="text" class="form-control bg-light" value="<?= $isSettlementRow ? 'EMI Due Settlement' : 'EMI' ?>" readonly>
+                                    <input type="hidden" name="payment_type" value="<?= htmlspecialchars($transaction['payment_type'] ?? 'emi') ?>">
                                     <?php if (!empty($emiSchedule['emi_no'])): ?>
                                         <small class="text-muted">EMI #<?= $emiSchedule['emi_no'] ?> - Cannot be changed</small>
+                                    <?php elseif ($isSettlementRow): ?>
+                                        <small class="text-muted">EMI Due Settlement - Cannot be changed</small>
                                     <?php endif; ?>
                                 <?php else: ?>
                                     <!-- Editable for other payment types -->
@@ -143,25 +157,32 @@ error_log("View - EMI Schedule: " . print_r($emiSchedule, true));
                         <div class="col-md-6">
                             <div class="from__input-box">
                                 <label class="form__input-title">Paid Amount <span>*</span></label>
-                                <input type="number" name="amount" id="amountField" class="form-control" step="1" min="0" value="<?= $transaction['amount'] ?? '' ?>" required>
+                                <?php if ($isExistingEmi): ?>
+                                    <input type="number" name="amount" id="amountField" class="form-control bg-light" step="any" min="0" value="<?= htmlspecialchars($transaction['amount'] ?? '') ?>" readonly required>
+                                    <small class="text-muted"><i class="fa-solid fa-lock me-1"></i>Amount cannot be changed for existing EMI transactions.</small>
+                                <?php else: ?>
+                                    <input type="number" name="amount" id="amountField" class="form-control" step="1" min="0" value="<?= $transaction['amount'] ?? '' ?>" required>
+                                <?php endif; ?>
                             </div>
                         </div>
 
                         <!-- EMI Details (Visible only for EMI type or when changing to EMI) -->
-                        <div class="col-md-12 emi-fields" style="display: <?= (($transaction['payment_type'] ?? '') === 'emi') ? 'block' : 'none' ?>;">
+                        <div class="col-md-12 emi-fields" style="display: <?= $isExistingEmi ? 'block' : 'none' ?>;">
                             <div class="row">
                                 <div class="col-md-6">
                                     <div class="from__input-box">
                                         <label class="form__input-title">Due Amount</label>
-                                        <input type="number" name="due_emi_amount" id="dueEmiAmount" class="form-control"
-                                            step="1" min="0"
-                                            <?= (($transaction['payment_type'] ?? '') === 'emi') ? (($perEmiAmount > 0 && !$isSettlementRow) ? 'max="' . $initialMaxDue . '"' : ($isSettlementRow ? 'max="0" readonly' : '')) : '' ?>
-                                            value="<?= $isSettlementRow ? 0 : ($emiSchedule['due_emi_amount'] ?? ($transaction['schedule_due_emi_amount'] ?? 0)) ?>"
+                                        <input type="number" name="due_emi_amount" id="dueEmiAmount" class="form-control <?= $isExistingEmi ? 'bg-light' : '' ?>"
+                                            step="<?= $isExistingEmi ? 'any' : '1' ?>" min="0"
+                                            <?= $isExistingEmi ? 'readonly' : '' ?>
+                                            value="<?= $isSettlementRow ? 0 : ($emiSchedule['due_emi_amount'] ?? ($transaction['due_emi_amount'] ?? 0)) ?>"
                                             placeholder="Enter due amount for this EMI">
 
                                             <small class="text-muted" id="dueEmiHelpText">
                                                 <?php if ($isSettlementRow): ?>
-                                                    Settlement entries cannot carry a due amount (fixed at 0).
+                                                    Settlement entries cannot carry a due amount (locked at 0).
+                                                <?php elseif ($isExistingEmi): ?>
+                                                    <i class="fa-solid fa-lock me-1"></i>Due amount is locked for existing EMI transactions.
                                                 <?php elseif ($perEmiAmount > 0): ?>
                                                     Max allowed due: <strong>TK. <span id="maxAllowedDueText"><?= number_format($initialMaxDue, 2) ?></span></strong> (Per-EMI: TK. <?= number_format($perEmiAmount, 2) ?> &minus; Paid)
                                                 <?php else: ?>
@@ -171,11 +192,11 @@ error_log("View - EMI Schedule: " . print_r($emiSchedule, true));
                                     </div>
                                 </div>
 
-                                <?php if (($transaction['payment_type'] ?? '') === 'emi' && !empty($emiSchedule['emi_no'])): ?>
+                                <?php if ($isExistingEmi && !empty($emiSchedule['emi_no'])): ?>
                                     <div class="col-md-6">
                                         <div class="from__input-box">
                                             <label class="form__input-title">EMI Number</label>
-                                            <input type="text" class="form-control" value="EMI #<?= $emiSchedule['emi_no'] ?? $transaction['emi_no'] ?? 'N/A' ?>" readonly>
+                                            <input type="text" class="form-control bg-light" value="EMI #<?= $emiSchedule['emi_no'] ?? $transaction['emi_no'] ?? 'N/A' ?>" readonly>
                                         </div>
                                     </div>
                                 <?php endif; ?>
@@ -283,12 +304,23 @@ error_log("View - EMI Schedule: " . print_r($emiSchedule, true));
                         <div class="col-md-6">
                             <div class="from__input-box">
                                 <label class="form__input-title">Payment Status <span>*</span></label>
-                                <select name="payment_status" class="form-select" required>
-                                    <option value="paid" <?= ($transaction['payment_status'] ?? '') === 'paid' ? 'selected' : '' ?>>Paid</option>
-                                    <option value="partially_paid" <?= ($transaction['payment_status'] ?? '') === 'partially_paid' ? 'selected' : '' ?>>Partially Paid</option>
-                                    <option value="pending" <?= ($transaction['payment_status'] ?? '') === 'pending' ? 'selected' : '' ?>>Pending</option>
-                                    <option value="failed" <?= ($transaction['payment_status'] ?? '') === 'failed' ? 'selected' : '' ?>>Failed</option>
-                                </select>
+                                <?php if ($isExistingEmi): ?>
+                                    <select class="form-select bg-light" disabled>
+                                        <option value="paid" <?= ($transaction['payment_status'] ?? '') === 'paid' ? 'selected' : '' ?>>Paid</option>
+                                        <option value="partially_paid" <?= ($transaction['payment_status'] ?? '') === 'partially_paid' ? 'selected' : '' ?>>Partially Paid</option>
+                                        <option value="pending" <?= ($transaction['payment_status'] ?? '') === 'pending' ? 'selected' : '' ?>>Pending</option>
+                                        <option value="failed" <?= ($transaction['payment_status'] ?? '') === 'failed' ? 'selected' : '' ?>>Failed</option>
+                                    </select>
+                                    <input type="hidden" name="payment_status" value="<?= htmlspecialchars($transaction['payment_status'] ?? 'paid') ?>">
+                                    <small class="text-muted"><i class="fa-solid fa-lock me-1"></i>Status is locked for existing EMI transactions.</small>
+                                <?php else: ?>
+                                    <select name="payment_status" class="form-select" required>
+                                        <option value="paid" <?= ($transaction['payment_status'] ?? '') === 'paid' ? 'selected' : '' ?>>Paid</option>
+                                        <option value="partially_paid" <?= ($transaction['payment_status'] ?? '') === 'partially_paid' ? 'selected' : '' ?>>Partially Paid</option>
+                                        <option value="pending" <?= ($transaction['payment_status'] ?? '') === 'pending' ? 'selected' : '' ?>>Pending</option>
+                                        <option value="failed" <?= ($transaction['payment_status'] ?? '') === 'failed' ? 'selected' : '' ?>>Failed</option>
+                                    </select>
+                                <?php endif; ?>
                             </div>
                         </div>
 
@@ -486,9 +518,11 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // Function to control Partially Paid status
     function controlPartiallyPaidStatus() {
+        if (!paymentStatusSelect || paymentStatusSelect.disabled) return;
         const paymentTypeValue = paymentType ? paymentType.value : document.querySelector('input[name="payment_type"]')?.value;
         const dueAmount = parseFloat(dueEmiAmountField?.value) || 0;
         const partiallyPaidOption = paymentStatusSelect.querySelector('option[value="partially_paid"]');
+        if (!partiallyPaidOption) return;
         
         if (paymentTypeValue === 'emi') {
             if (dueAmount > 0) {
@@ -542,9 +576,10 @@ document.addEventListener('DOMContentLoaded', function() {
     
     const perEmiAmount = <?= json_encode($perEmiAmount) ?>;
     const isSettlementRow = <?= json_encode($isSettlementRow) ?>;
+    const isExistingEmi = <?= json_encode($isExistingEmi) ?>;
 
     function updateDueEmiCap() {
-        if (!dueEmiAmountField || isSettlementRow || perEmiAmount <= 0) return;
+        if (!dueEmiAmountField || isExistingEmi || isSettlementRow || perEmiAmount <= 0) return;
         const paid = parseFloat(amountField?.value) || 0;
         const maxDue = Math.max(0, Math.round(perEmiAmount - paid));
         dueEmiAmountField.max = maxDue;
@@ -675,10 +710,10 @@ document.addEventListener('DOMContentLoaded', function() {
             const paymentTypeValue = paymentType ? paymentType.value : document.querySelector('input[name="payment_type"]')?.value;
             const amount = parseFloat(amountField?.value) || 0;
             const dueAmount = parseFloat(dueEmiAmountField?.value) || 0;
-            const paymentStatus = paymentStatusSelect.value;
+            const paymentStatus = paymentStatusSelect ? paymentStatusSelect.value : (document.querySelector('input[name="payment_status"]')?.value || '');
             
-            // Validation for EMI payments
-            if (paymentTypeValue === 'emi') {
+            // Validation for EMI payments (only when converting a non-EMI transaction into EMI; existing EMI amounts/dues are locked)
+            if (!isExistingEmi && paymentTypeValue === 'emi') {
                 if (dueAmount < 0) {
                     e.preventDefault();
                     alert('Due amount cannot be negative.');

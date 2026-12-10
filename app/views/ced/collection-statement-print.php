@@ -245,6 +245,22 @@ $printMode = $print_mode ?? 'collectors';
                 <div class="info-pill"><strong>Period:</strong> <?= htmlspecialchars($activePeriodLabel) ?></div>
                 <div class="info-pill"><strong>Scope:</strong> <?= ($filters['team_scope'] ?? '') === 'all' ? 'All Staff' : (($filters['team_scope'] ?? '') === 'ced_mgmt' ? 'CED &amp; Management' : 'CED Team Only') ?></div>
                 <div class="info-pill"><strong>Project:</strong> <?= htmlspecialchars($project_name ?? 'All Projects') ?></div>
+                <?php if (!empty($filters['payment_type'])):
+                    $purposeLabels = [
+                        'development_charge'  => 'Development Charge',
+                        'emi'                 => 'Monthly EMI',
+                        'advance_emi'         => 'Advance EMI',
+                        'emi_settlement'      => 'EMI Due Settlement',
+                        'booking_money'       => 'Booking Money (Rare)',
+                        'registration'        => 'Registration Money (Rare)',
+                        'land_share'          => 'Land Share',
+                        'penalty_settlement'  => 'Penalty Settlement',
+                        'shop_service_charge' => 'Shop Service Charge',
+                        'others'              => 'Others',
+                    ];
+                ?>
+                    <div class="info-pill"><strong>Purpose:</strong> <?= htmlspecialchars($purposeLabels[$filters['payment_type']] ?? ucwords(str_replace('_', ' ', $filters['payment_type']))) ?></div>
+                <?php endif; ?>
                 <div class="info-pill"><strong>Printed On:</strong> <?= date('d M Y, h:i A') ?></div>
             </td>
         </tr>

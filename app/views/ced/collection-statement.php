@@ -879,6 +879,9 @@ html.dark #section-collectors thead th.col-total {
                                 <option value="booking_money" <?= $curType === 'booking_money' ? 'selected' : '' ?>>Booking Money (Rare)</option>
                                 <option value="registration" <?= $curType === 'registration' ? 'selected' : '' ?>>Registration Money (Rare)</option>
                                 <option value="land_share" <?= $curType === 'land_share' ? 'selected' : '' ?>>Land Share</option>
+                                <option value="penalty_settlement" <?= $curType === 'penalty_settlement' ? 'selected' : '' ?>>Penalty Settlement</option>
+                                <option value="shop_service_charge" <?= $curType === 'shop_service_charge' ? 'selected' : '' ?>>Shop Service Charge</option>
+                                <option value="others" <?= $curType === 'others' ? 'selected' : '' ?>>Others</option>
                             </select>
                         </div>
 
@@ -2101,12 +2104,16 @@ html.dark #section-collectors thead th.col-total {
                                 <td class="text-center">
                                     <?php 
                                     $typeMap = [
-                                        'development_charge' => 'development_charge',
-                                        'emi'                => 'emi',
-                                        'emi_due_settlement' => 'emi_settlement',
-                                        'booking_money'      => 'booking_money',
-                                        'registration'       => 'registration',
-                                        'land_share'         => 'land_share'
+                                        'development_charge'  => 'development_charge',
+                                        'emi'                 => 'emi',
+                                        'advance_emi'         => 'advance_emi',
+                                        'emi_due_settlement'  => 'emi_settlement',
+                                        'booking_money'       => 'booking_money',
+                                        'registration'        => 'registration',
+                                        'land_share'          => 'land_share',
+                                        'penalty_settlement'  => 'penalty_settlement',
+                                        'shop_service_charge' => 'shop_service_charge',
+                                        'others'              => 'others'
                                     ];
                                     $filterTypeKey = $typeMap[$tRow['ptype']] ?? $tRow['ptype'];
                                     $headFilterUrl = '?' . http_build_query(array_merge($queryParams, [
