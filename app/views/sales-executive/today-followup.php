@@ -120,30 +120,40 @@
                                  <td><?= htmlspecialchars($followUp['flat_name'] ?? 'N/A') ?></td>
                                  <td><?= htmlspecialchars($followUp['discussion_note'] ?? 'N/A') ?></td>
                                  <td class="text-center">
-                            <!-- Follow Up Action -->
-                            <button type="button" class="btn btn-success btn-sm position-relative follow-up-btn create-followup-btn" 
-                                    data-bs-toggle="modal" 
-                                    data-bs-target="#createFollowUpModal"
-                                    data-lead-id="<?= $followUp['lead_id'] ?>"
-                                    style="white-space:nowrap; padding: 0.25rem 0.5rem;">
-                                <i class="bi bi-calendar-plus"></i>
-                                Follow Up
-                                <?php if (!empty($followUpCounts[$followUp['lead_id']])): ?>
-                                    <span class="action-badge" style="">
-                                        <?= $followUpCounts[$followUp['lead_id']] ?>
-                                    </span>
-                                <?php endif; ?>
-                            </button>
+                            <div class="d-inline-flex align-items-center gap-1 flex-nowrap">
+                                <!-- Follow Up Action -->
+                                <button type="button" class="btn btn-success btn-sm position-relative follow-up-btn create-followup-btn" 
+                                        data-bs-toggle="modal" 
+                                        data-bs-target="#createFollowUpModal"
+                                        data-lead-id="<?= $followUp['lead_id'] ?>"
+                                        style="white-space:nowrap; padding: 0.25rem 0.5rem;">
+                                    <i class="bi bi-calendar-plus"></i>
+                                    Follow Up
+                                    <?php if (!empty($followUpCounts[$followUp['lead_id']])): ?>
+                                        <span class="action-badge" style="">
+                                            <?= $followUpCounts[$followUp['lead_id']] ?>
+                                        </span>
+                                    <?php endif; ?>
+                                </button>
 
-                            <!-- Follow Up History -->
-                            <button type="button" class="d-none btn btn-info btn-sm position-relative ms-1 view-history-btn" 
-                                    data-bs-toggle="modal" 
-                                    data-bs-target="#followupHistoryModal"
-                                    data-lead-id="<?= $followUp['lead_id'] ?>"
-                                    data-history="<?= htmlspecialchars(json_encode($followUpHistories[$followUp['lead_id']] ?? []), ENT_QUOTES, 'UTF-8') ?>"
-                                    style="white-space:nowrap; padding: 0.25rem 0.5rem; color: #fff;">
-                                <i class="bi bi-clock-history"></i> History
-                            </button>
+                                <!-- Lead History Timeline -->
+                                <button type="button" class="btn btn-outline-info btn-sm position-relative viewLeadHistoryBtn"
+                                        data-lead-id="<?= $followUp['lead_id'] ?>"
+                                        title="Lead History"
+                                        style="white-space:nowrap; padding: 0.25rem 0.5rem;">
+                                    <i class="bi bi-clock-history"></i>
+                                </button>
+
+                                <!-- Follow Up History -->
+                                <button type="button" class="d-none btn btn-info btn-sm position-relative ms-1 view-history-btn" 
+                                        data-bs-toggle="modal" 
+                                        data-bs-target="#followupHistoryModal"
+                                        data-lead-id="<?= $followUp['lead_id'] ?>"
+                                        data-history="<?= htmlspecialchars(json_encode($followUpHistories[$followUp['lead_id']] ?? []), ENT_QUOTES, 'UTF-8') ?>"
+                                        style="white-space:nowrap; padding: 0.25rem 0.5rem; color: #fff;">
+                                    <i class="bi bi-clock-history"></i> History
+                                </button>
+                            </div>
                         </td>
                              </tr>
                          <?php endforeach; ?>
@@ -223,6 +233,7 @@ if (!isset($allLocationsList)) {
 
 <!-- Create Follow Up Modal -->
 <?php include dirname(__DIR__) . '/components/followup-modal.php'; ?>
+<?php include dirname(__DIR__) . '/components/lead-history-modal.php'; ?>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     // History Modal Show handler

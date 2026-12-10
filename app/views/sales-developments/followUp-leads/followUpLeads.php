@@ -288,13 +288,25 @@ $safeBackUrl = !empty($backUrl) ? $backUrl : ($baseUrl . '/my-assigned-leads');
                         </div>
                     </div>
                 </div>
-                <?php if ($leadPhoneClean !== ''): ?>
-                    <a href="tel:<?= htmlspecialchars($leadPhoneClean) ?>" class="fup-call-chip">
-                        <i class="fa-solid fa-phone"></i>
-                        <span class="d-none d-sm-inline"><?= htmlspecialchars($leadPhoneRaw) ?></span>
-                        <span class="d-inline d-sm-none">Call</span>
-                    </a>
-                <?php endif; ?>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <?php if ($leadIdInt > 0): ?>
+                        <button type="button"
+                            class="btn btn-outline-info btn-sm d-inline-flex align-items-center gap-1 viewLeadHistoryBtn"
+                            data-lead-id="<?= $leadIdInt ?>"
+                            title="Lead History"
+                            style="border-radius: 10px; padding: 7px 12px; font-size: 12.5px; font-weight: 600; white-space: nowrap;">
+                            <i class="bi bi-clock-history"></i>
+                            <span class="d-none d-sm-inline">Lead History</span>
+                        </button>
+                    <?php endif; ?>
+                    <?php if ($leadPhoneClean !== ''): ?>
+                        <a href="tel:<?= htmlspecialchars($leadPhoneClean) ?>" class="fup-call-chip">
+                            <i class="fa-solid fa-phone"></i>
+                            <span class="d-none d-sm-inline"><?= htmlspecialchars($leadPhoneRaw) ?></span>
+                            <span class="d-inline d-sm-none">Call</span>
+                        </a>
+                    <?php endif; ?>
+                </div>
             </div>
 
             <!-- Lead Context Banner -->
@@ -1505,3 +1517,4 @@ document.addEventListener('DOMContentLoaded', function () {
     loadHistory();
 });
 </script>
+<?php include dirname(__DIR__, 2) . '/components/lead-history-modal.php'; ?>

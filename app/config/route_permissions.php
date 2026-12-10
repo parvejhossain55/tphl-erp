@@ -122,6 +122,12 @@ return [
         // Approval Alerts (loaded globally in layout modal for all logged-in users)
         'ApprovalRequestController@getActionableAlerts' => ['authenticated' => true],
 
+        // Lead History Timeline AJAX (controller enforces per-lead visibility scope for every role)
+        'LeadController@getLeadHistoryAjax' => [
+            'authenticated' => true,
+            'permissions'   => ['sales & business', 'add Lead', 'view lead', 'Digital Marketing Panel', 'Upload CSV', 'CED Manage'],
+        ],
+
         // UserController: profile view/edit/update enforces self-or-admin inside controller;
         // create/store also allows Role 5 & 'Add User'; list/delete requires User Manage / Admin
         'UserController@show'   => ['authenticated' => true],
