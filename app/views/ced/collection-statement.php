@@ -101,6 +101,12 @@ td.col-total { background-color: #f8fafc; }
     background-color: rgba(99, 102, 241, 0.12) !important;
 }
 
+/* Additional KPI icon accents for Land Share, Penalty, Shop Service & Others */
+.ced-stat-icon.c-land    { background: rgba(6, 182, 212, 0.12);   color: #0891b2; }
+.ced-stat-icon.c-penalty { background: rgba(220, 38, 38, 0.12);   color: #dc2626; }
+.ced-stat-icon.c-shop    { background: rgba(234, 88, 12, 0.12);   color: #ea580c; }
+.ced-stat-icon.c-other   { background: rgba(100, 116, 139, 0.12); color: #475569; }
+
 /* =========================================================
    DARK MODE OVERRIDES (Compatible with bd-theme-dark & BS dark)
    ========================================================= */
@@ -669,6 +675,195 @@ body.dark #section-collectors thead th.col-total,
 html.dark #section-collectors thead th.col-total {
     background-image: linear-gradient(rgba(99, 102, 241, 0.18), rgba(99, 102, 241, 0.18));
 }
+
+/* KPI Card Formula Info Icon & Breakdown Popover */
+.cs-info-btn {
+    width: auto !important;
+    min-width: 0 !important;
+    height: auto !important;
+    padding: 0 2px !important;
+    margin: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: #94a3b8;
+    font-size: 11px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: color 0.15s ease, transform 0.15s ease;
+}
+.cs-info-btn:hover,
+.cs-info-btn:focus-visible,
+.cs-info-btn.is-open {
+    color: #2563eb;
+    outline: none;
+    transform: scale(1.1);
+}
+.cs-breakdown-popover {
+    --bs-popover-max-width: 310px;
+    width: 295px;
+    font-size: 11.5px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+    z-index: 1080;
+}
+.cs-breakdown-popover .popover-header {
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 7px 10px;
+    background-color: #f8fafc;
+    color: #0f172a;
+    border-bottom: 1px solid #e2e8f0;
+    border-top-left-radius: 9px;
+    border-top-right-radius: 9px;
+}
+.cs-breakdown-popover .popover-body {
+    padding: 8px 10px;
+    color: #334155;
+}
+.cs-pop-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    padding: 2px 0;
+    line-height: 1.35;
+}
+.cs-pop-row.cs-pop-zero {
+    opacity: 0.52;
+}
+.cs-pop-lbl {
+    font-weight: 500;
+}
+.cs-pop-val {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-weight: 600;
+    white-space: nowrap;
+    color: #0f172a;
+}
+.cs-pop-cnt {
+    font-size: 10px;
+    color: #64748b;
+    font-weight: 500;
+}
+.cs-pop-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1.5px dashed #cbd5e1;
+    font-weight: 700;
+    color: #0f172a;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.cs-pop-note {
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px solid #f1f5f9;
+    font-size: 10px;
+    color: #64748b;
+    line-height: 1.35;
+}
+
+/* Dark Mode for Info Button & Popover */
+:root[bd-theme="bd-theme-dark"] .cs-info-btn,
+[bd-theme="bd-theme-dark"] .cs-info-btn,
+[data-bs-theme="dark"] .cs-info-btn,
+[data-theme="dark"] .cs-info-btn,
+body.dark-mode .cs-info-btn,
+body.dark .cs-info-btn,
+html.dark .cs-info-btn {
+    color: #64748b;
+}
+:root[bd-theme="bd-theme-dark"] .cs-info-btn:hover,
+[bd-theme="bd-theme-dark"] .cs-info-btn:hover,
+[data-bs-theme="dark"] .cs-info-btn:hover,
+[data-theme="dark"] .cs-info-btn:hover,
+body.dark-mode .cs-info-btn:hover,
+body.dark .cs-info-btn:hover,
+html.dark .cs-info-btn:hover,
+:root[bd-theme="bd-theme-dark"] .cs-info-btn.is-open,
+[bd-theme="bd-theme-dark"] .cs-info-btn.is-open,
+[data-bs-theme="dark"] .cs-info-btn.is-open,
+[data-theme="dark"] .cs-info-btn.is-open,
+body.dark-mode .cs-info-btn.is-open,
+body.dark .cs-info-btn.is-open,
+html.dark .cs-info-btn.is-open {
+    color: #60a5fa;
+}
+:root[bd-theme="bd-theme-dark"] .cs-breakdown-popover,
+[bd-theme="bd-theme-dark"] .cs-breakdown-popover,
+[data-bs-theme="dark"] .cs-breakdown-popover,
+[data-theme="dark"] .cs-breakdown-popover,
+body.dark-mode .cs-breakdown-popover,
+body.dark .cs-breakdown-popover,
+html.dark .cs-breakdown-popover {
+    --bs-popover-bg: #16202e;
+    --bs-popover-border-color: #334155;
+    background-color: #16202e;
+    border-color: #334155;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+:root[bd-theme="bd-theme-dark"] .cs-breakdown-popover .popover-header,
+[bd-theme="bd-theme-dark"] .cs-breakdown-popover .popover-header,
+[data-bs-theme="dark"] .cs-breakdown-popover .popover-header,
+[data-theme="dark"] .cs-breakdown-popover .popover-header,
+body.dark-mode .cs-breakdown-popover .popover-header,
+body.dark .cs-breakdown-popover .popover-header,
+html.dark .cs-breakdown-popover .popover-header {
+    background-color: #121927;
+    color: #f1f5f9;
+    border-bottom-color: #243042;
+}
+:root[bd-theme="bd-theme-dark"] .cs-breakdown-popover .popover-body,
+[bd-theme="bd-theme-dark"] .cs-breakdown-popover .popover-body,
+[data-bs-theme="dark"] .cs-breakdown-popover .popover-body,
+[data-theme="dark"] .cs-breakdown-popover .popover-body,
+body.dark-mode .cs-breakdown-popover .popover-body,
+body.dark .cs-breakdown-popover .popover-body,
+html.dark .cs-breakdown-popover .popover-body {
+    color: #cbd5e1;
+}
+:root[bd-theme="bd-theme-dark"] .cs-breakdown-popover .cs-pop-val,
+[bd-theme="bd-theme-dark"] .cs-breakdown-popover .cs-pop-val,
+[data-bs-theme="dark"] .cs-breakdown-popover .cs-pop-val,
+[data-theme="dark"] .cs-breakdown-popover .cs-pop-val,
+body.dark-mode .cs-breakdown-popover .cs-pop-val,
+body.dark .cs-breakdown-popover .cs-pop-val,
+html.dark .cs-breakdown-popover .cs-pop-val,
+:root[bd-theme="bd-theme-dark"] .cs-breakdown-popover .cs-pop-total,
+[bd-theme="bd-theme-dark"] .cs-breakdown-popover .cs-pop-total,
+[data-bs-theme="dark"] .cs-breakdown-popover .cs-pop-total,
+[data-theme="dark"] .cs-breakdown-popover .cs-pop-total,
+body.dark-mode .cs-breakdown-popover .cs-pop-total,
+body.dark .cs-breakdown-popover .cs-pop-total,
+html.dark .cs-breakdown-popover .cs-pop-total {
+    color: #f8fafc;
+    border-top-color: #334155;
+}
+:root[bd-theme="bd-theme-dark"] .cs-breakdown-popover .cs-pop-cnt,
+[bd-theme="bd-theme-dark"] .cs-breakdown-popover .cs-pop-cnt,
+[data-bs-theme="dark"] .cs-breakdown-popover .cs-pop-cnt,
+[data-theme="dark"] .cs-breakdown-popover .cs-pop-cnt,
+body.dark-mode .cs-breakdown-popover .cs-pop-cnt,
+body.dark .cs-breakdown-popover .cs-pop-cnt,
+html.dark .cs-breakdown-popover .cs-pop-cnt,
+:root[bd-theme="bd-theme-dark"] .cs-breakdown-popover .cs-pop-note,
+[bd-theme="bd-theme-dark"] .cs-breakdown-popover .cs-pop-note,
+[data-bs-theme="dark"] .cs-breakdown-popover .cs-pop-note,
+[data-theme="dark"] .cs-breakdown-popover .cs-pop-note,
+body.dark-mode .cs-breakdown-popover .cs-pop-note,
+body.dark .cs-breakdown-popover .cs-pop-note,
+html.dark .cs-breakdown-popover .cs-pop-note {
+    color: #94a3b8;
+    border-top-color: #243042;
+}
 </style>
 
 <div class="row">
@@ -961,9 +1156,145 @@ html.dark #section-collectors thead th.col-total {
     </div>
     <?php endif; ?>
 
-    <!-- 6 KPI Summary Cards -->
+    <!-- 9 KPI Summary Cards (Row 1: 5 cards, Row 2: 4 cards) -->
+    <?php
+        $landShareMergedAmount = ($summary['land_share_amount'] ?? 0) + ($summary['booking_amount'] ?? 0) + ($summary['registration_amount'] ?? 0);
+        $landShareMergedCount  = ($summary['land_share_count'] ?? 0) + ($summary['booking_count'] ?? 0) + ($summary['registration_count'] ?? 0);
+        $bankDigitalAmount     = ($summary['bank_amount'] ?? 0) + ($summary['cheque_amount'] ?? 0) + ($summary['online_amount'] ?? 0);
+        $bankDigitalCount      = ($summary['bank_count'] ?? 0) + ($summary['cheque_count'] ?? 0) + ($summary['online_count'] ?? 0);
+        $tRows                 = $type_summary['rows'] ?? [];
+
+        $buildCardInfoHtml = function (array $items, string $totalLabel, float $totalAmt, int $totalCnt, string $note = ''): string {
+            $html = '<div class="cs-pop-body">';
+            foreach ($items as $it) {
+                $amt = (float)($it['amount'] ?? 0);
+                $cnt = isset($it['count']) ? (int)$it['count'] : null;
+                $muted = ($amt == 0.0 && ($cnt === null || $cnt === 0)) ? ' cs-pop-zero' : '';
+                $cntBadge = ($cnt !== null) ? ' <span class="cs-pop-cnt">(' . number_format($cnt) . ')</span>' : '';
+                $html .= '<div class="cs-pop-row' . $muted . '">'
+                       . '<span class="cs-pop-lbl">' . htmlspecialchars($it['label']) . $cntBadge . '</span>'
+                       . '<span class="cs-pop-val">৳' . number_format($amt, 2) . '</span>'
+                       . '</div>';
+            }
+            $html .= '<div class="cs-pop-total">'
+                   . '<span>= ' . htmlspecialchars($totalLabel) . ' <span class="cs-pop-cnt">(' . number_format($totalCnt) . ' Trx)</span></span>'
+                   . '<span>৳' . number_format($totalAmt, 2) . '</span>'
+                   . '</div>';
+            if ($note !== '') {
+                $html .= '<div class="cs-pop-note">' . htmlspecialchars($note) . '</div>';
+            }
+            $html .= '</div>';
+            return $html;
+        };
+
+        $renderInfoIcon = function (string $title, string $html): string {
+            return '<button type="button" class="cs-info-btn" data-cs-popover="1" data-bs-placement="bottom" data-bs-html="true" data-bs-custom-class="cs-breakdown-popover" data-bs-title="' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '" data-bs-content="' . htmlspecialchars($html, ENT_QUOTES, 'UTF-8') . '" aria-label="' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '"><i class="fa-solid fa-circle-info"></i></button>';
+        };
+
+        $methodBreakdownForType = function (string $key) use ($tRows): array {
+            $r = $tRows[$key] ?? [];
+            return [
+                ['label' => 'Bank Transfer', 'amount' => $r['bank_amount'] ?? 0],
+                ['label' => 'Cash',          'amount' => $r['cash_amount'] ?? 0],
+                ['label' => 'Cheque',        'amount' => $r['cheque_amount'] ?? 0],
+                ['label' => 'Online / MFS',  'amount' => $r['online_amount'] ?? 0],
+            ];
+        };
+
+        $knownHeadKeys = ['land_share', 'booking_money', 'registration', 'development_charge', 'emi', 'advance_emi', 'emi_due_settlement', 'penalty_settlement', 'shop_service_charge'];
+        $otherPopItems = [];
+        $otherCashAmt  = 0.0;
+        foreach ($tRows as $tk => $tr) {
+            if (!in_array($tk, $knownHeadKeys, true)) {
+                $otherPopItems[] = ['label' => $tr['label'] ?? ucwords(str_replace('_', ' ', $tk)), 'amount' => $tr['total_amount'] ?? 0, 'count' => $tr['count'] ?? 0];
+                $otherCashAmt += (float)($tr['cash_amount'] ?? 0);
+            }
+        }
+        if (empty($otherPopItems)) {
+            $otherPopItems[] = ['label' => 'Other Payment Types', 'amount' => 0, 'count' => 0];
+        }
+
+        $totalNote = 'Method: Cash ৳' . number_format($summary['cash_amount'] ?? 0, 0)
+            . ' + Bank/Digital ৳' . number_format($bankDigitalAmount, 0)
+            . ' | Verified: ৳' . number_format($summary['verified_amount'] ?? 0, 0)
+            . ' • Pending: ৳' . number_format($summary['pending_amount'] ?? 0, 0);
+        if (!empty($summary['total_sold_value'])) {
+            $totalNote .= ' | Net Sold: ' . ($summary['total_sold_value_formatted'] ?? '') . ' (' . number_format($summary['total_sold_units'] ?? 0) . ' active units)';
+        }
+
+        $popTotalHtml = $buildCardInfoHtml([
+            ['label' => 'Land Share (incl. Book & Reg)', 'amount' => $landShareMergedAmount,                     'count' => $landShareMergedCount],
+            ['label' => 'Dev Charge',                    'amount' => $summary['dev_charge_amount'] ?? 0,         'count' => $summary['dev_charge_count'] ?? 0],
+            ['label' => 'Regular EMI (& Settlements)',   'amount' => $summary['emi_amount'] ?? 0,                'count' => $summary['emi_count'] ?? 0],
+            ['label' => 'Advance EMI',                   'amount' => $summary['advance_emi_amount'] ?? 0,        'count' => $summary['advance_emi_count'] ?? 0],
+            ['label' => 'Penalty',                       'amount' => $summary['penalty_amount'] ?? 0,            'count' => $summary['penalty_count'] ?? 0],
+            ['label' => 'Shop Service',                  'amount' => $summary['shop_service_charge_amount'] ?? 0,'count' => $summary['shop_service_charge_count'] ?? 0],
+            ['label' => 'Other Collections',             'amount' => $summary['other_amount'] ?? 0,              'count' => $summary['other_count'] ?? 0],
+        ], 'Total', (float)($summary['total_amount'] ?? 0), (int)($summary['total_count'] ?? 0), $totalNote);
+
+        $popLandHtml = $buildCardInfoHtml([
+            ['label' => 'Land Share',    'amount' => $summary['land_share_amount'] ?? 0,   'count' => $summary['land_share_count'] ?? 0],
+            ['label' => 'Booking Money', 'amount' => $summary['booking_amount'] ?? 0,      'count' => $summary['booking_count'] ?? 0],
+            ['label' => 'Registration',  'amount' => $summary['registration_amount'] ?? 0, 'count' => $summary['registration_count'] ?? 0],
+        ], 'Land Share Total', (float)$landShareMergedAmount, (int)$landShareMergedCount, 'Merges Land Share, Booking Money & Registration heads.');
+
+        $popDevHtml = $buildCardInfoHtml(
+            $methodBreakdownForType('development_charge'),
+            'Dev Charge',
+            (float)($summary['dev_charge_amount'] ?? 0),
+            (int)($summary['dev_charge_count'] ?? 0),
+            'Sum of all valid Development Charge vouchers by payment method.'
+        );
+
+        $popEmiHtml = $buildCardInfoHtml([
+            ['label' => 'Monthly EMI',        'amount' => $tRows['emi']['total_amount'] ?? 0,                'count' => $tRows['emi']['count'] ?? 0],
+            ['label' => 'EMI Due Settlement', 'amount' => $tRows['emi_due_settlement']['total_amount'] ?? 0, 'count' => $tRows['emi_due_settlement']['count'] ?? 0],
+            ['label' => 'Advance EMI',        'amount' => $summary['advance_emi_amount'] ?? 0,               'count' => $summary['advance_emi_count'] ?? 0],
+        ], 'Total EMI', (float)($summary['total_emi_amount'] ?? 0), (int)($summary['total_emi_count'] ?? 0), 'Reg = Monthly EMI + Due Settlement; Adv = inactive schedule installments.');
+
+        $popPenaltyHtml = $buildCardInfoHtml(
+            $methodBreakdownForType('penalty_settlement'),
+            'Penalty',
+            (float)($summary['penalty_amount'] ?? 0),
+            (int)($summary['penalty_count'] ?? 0),
+            'Sum of all valid Penalty Settlement vouchers by payment method.'
+        );
+
+        $popShopHtml = $buildCardInfoHtml(
+            $methodBreakdownForType('shop_service_charge'),
+            'Shop Service',
+            (float)($summary['shop_service_charge_amount'] ?? 0),
+            (int)($summary['shop_service_charge_count'] ?? 0),
+            'Sum of all valid Shop Service Charge vouchers by payment method.'
+        );
+
+        $popOtherHtml = $buildCardInfoHtml(
+            $otherPopItems,
+            'Other Collections',
+            (float)($summary['other_amount'] ?? 0),
+            (int)($summary['other_count'] ?? 0),
+            'Collections outside Land Share, Dev Charge, EMI, Penalty & Shop Service.'
+        );
+
+        $cashLandAmt = (float)($tRows['land_share']['cash_amount'] ?? 0) + (float)($tRows['booking_money']['cash_amount'] ?? 0) + (float)($tRows['registration']['cash_amount'] ?? 0);
+        $cashEmiAmt  = (float)($tRows['emi']['cash_amount'] ?? 0) + (float)($tRows['emi_due_settlement']['cash_amount'] ?? 0) + (float)($tRows['advance_emi']['cash_amount'] ?? 0);
+        $popCashHtml = $buildCardInfoHtml([
+            ['label' => 'Land Share (incl. Book & Reg)', 'amount' => $cashLandAmt],
+            ['label' => 'Dev Charge',                    'amount' => $tRows['development_charge']['cash_amount'] ?? 0],
+            ['label' => 'Regular & Advance EMI',         'amount' => $cashEmiAmt],
+            ['label' => 'Penalty',                       'amount' => $tRows['penalty_settlement']['cash_amount'] ?? 0],
+            ['label' => 'Shop Service',                  'amount' => $tRows['shop_service_charge']['cash_amount'] ?? 0],
+            ['label' => 'Other Collections',             'amount' => $otherCashAmt],
+        ], 'Cash Collected', (float)($summary['cash_amount'] ?? 0), (int)($summary['cash_count'] ?? 0), 'Breakdown of cash-method inflows across payment heads.');
+
+        $popBankDigitalHtml = $buildCardInfoHtml([
+            ['label' => 'Bank Transfer / Deposit', 'amount' => $summary['bank_amount'] ?? 0,   'count' => $summary['bank_count'] ?? 0],
+            ['label' => 'Cheque',                  'amount' => $summary['cheque_amount'] ?? 0, 'count' => $summary['cheque_count'] ?? 0],
+            ['label' => 'Online / MFS',            'amount' => $summary['online_amount'] ?? 0, 'count' => $summary['online_count'] ?? 0],
+        ], 'Bank / Digital', (float)$bankDigitalAmount, (int)$bankDigitalCount, 'Combines Bank, Cheque & Online / MFS inflows (all non-cash methods).');
+    ?>
     <div class="col-12 mb-3">
-        <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-xl-6 g-2">
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-xl-5 g-2 mb-2">
             <!-- 1. Total Collection -->
             <div class="col">
                 <div class="ced-stat-card h-100">
@@ -972,8 +1303,11 @@ html.dark #section-collectors thead th.col-total {
                             <i class="fa-solid fa-vault"></i>
                         </div>
                         <div class="flex-grow-1 overflow-hidden">
-                            <div class="d-flex align-items-center justify-content-between">
-                                <div class="text-muted extra-small text-uppercase fw-bold" style="font-size: 10px;">Total Inflows</div>
+                            <div class="d-flex align-items-center justify-content-between gap-1">
+                                <div class="d-flex align-items-center gap-1 text-muted extra-small text-uppercase fw-bold" style="font-size: 10px;">
+                                    <span>Total</span>
+                                    <?= $renderInfoIcon('Total Collection Breakdown', $popTotalHtml) ?>
+                                </div>
                                 <?php if (!empty($summary['total_sold_value'])): ?>
                                     <span class="badge bg-success-subtle text-success border border-success-subtle py-0 px-1" style="font-size: 9px; font-weight: 700;" title="Realized Collection: <?= $summary['collection_rate'] ?>% of Sold Value"><?= $summary['collection_rate'] ?>%</span>
                                 <?php endif; ?>
@@ -994,7 +1328,30 @@ html.dark #section-collectors thead th.col-total {
                 </div>
             </div>
 
-            <!-- 2. Development Charge -->
+            <!-- 2. Land Share (Includes Booking Money & Registration) -->
+            <div class="col">
+                <div class="ced-stat-card h-100">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="ced-stat-icon c-land">
+                            <i class="fa-solid fa-map-location-dot"></i>
+                        </div>
+                        <div class="flex-grow-1 overflow-hidden">
+                            <div class="d-flex align-items-center justify-content-between gap-1">
+                                <div class="text-muted extra-small text-uppercase fw-bold text-truncate" style="font-size: 10px; color: #0891b2 !important;">Land Share</div>
+                                <?= $renderInfoIcon('Land Share Breakdown', $popLandHtml) ?>
+                            </div>
+                            <div class="fw-bold text-dark fs-14 text-truncate" title="Total: ৳<?= number_format($landShareMergedAmount, 2) ?> | Land Share: ৳<?= number_format($summary['land_share_amount'] ?? 0, 2) ?> | Booking: ৳<?= number_format($summary['booking_amount'] ?? 0, 2) ?> | Reg: ৳<?= number_format($summary['registration_amount'] ?? 0, 2) ?>">
+                                ৳<?= number_format($landShareMergedAmount, 2) ?>
+                            </div>
+                            <small class="text-muted extra-small d-block" style="font-size: 10px;">
+                                <?= number_format($landShareMergedCount) ?> Collections
+                            </small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Development Charge -->
             <div class="col">
                 <div class="ced-stat-card h-100">
                     <div class="d-flex align-items-center gap-2">
@@ -1002,7 +1359,10 @@ html.dark #section-collectors thead th.col-total {
                             <i class="fa-solid fa-trowel-bricks"></i>
                         </div>
                         <div class="flex-grow-1 overflow-hidden">
-                            <div class="text-muted extra-small text-uppercase fw-bold text-warning" style="font-size: 10px;">Dev Charge</div>
+                            <div class="d-flex align-items-center justify-content-between gap-1">
+                                <div class="text-muted extra-small text-uppercase fw-bold text-warning text-truncate" style="font-size: 10px;">Dev Charge</div>
+                                <?= $renderInfoIcon('Dev Charge Breakdown', $popDevHtml) ?>
+                            </div>
                             <div class="fw-bold text-dark fs-14 text-truncate" title="৳<?= number_format($summary['dev_charge_amount'] ?? 0, 2) ?>">
                                 ৳<?= number_format($summary['dev_charge_amount'] ?? 0, 2) ?>
                             </div>
@@ -1014,7 +1374,7 @@ html.dark #section-collectors thead th.col-total {
                 </div>
             </div>
 
-            <!-- 3. Monthly EMI & Settlements -->
+            <!-- 4. Monthly EMI & Settlements -->
             <div class="col">
                 <div class="ced-stat-card h-100">
                     <div class="d-flex align-items-center gap-2">
@@ -1022,7 +1382,10 @@ html.dark #section-collectors thead th.col-total {
                             <i class="fa-solid fa-calendar-check"></i>
                         </div>
                         <div class="flex-grow-1 overflow-hidden">
-                            <div class="text-muted extra-small text-uppercase fw-bold text-success" style="font-size: 10px;">Regular &amp; Advance EMI</div>
+                            <div class="d-flex align-items-center justify-content-between gap-1">
+                                <div class="text-muted extra-small text-uppercase fw-bold text-success text-truncate" style="font-size: 10px;">Regular &amp; Advance EMI</div>
+                                <?= $renderInfoIcon('EMI Collection Breakdown', $popEmiHtml) ?>
+                            </div>
                             <div class="fw-bold text-dark fs-14 text-truncate" title="৳<?= number_format($summary['total_emi_amount'] ?? 0, 2) ?>">
                                 ৳<?= number_format($summary['total_emi_amount'] ?? 0, 2) ?>
                             </div>
@@ -1034,27 +1397,78 @@ html.dark #section-collectors thead th.col-total {
                 </div>
             </div>
 
-            <!-- 4. Booking & Registration (Rare) -->
+            <!-- 5. Penalty Settlement -->
             <div class="col">
                 <div class="ced-stat-card h-100">
                     <div class="d-flex align-items-center gap-2">
-                        <div class="ced-stat-icon c-book">
-                            <i class="fa-solid fa-file-signature"></i>
+                        <div class="ced-stat-icon c-penalty">
+                            <i class="fa-solid fa-gavel"></i>
                         </div>
                         <div class="flex-grow-1 overflow-hidden">
-                            <div class="text-muted extra-small text-uppercase fw-bold text-purple" style="font-size: 10px; color:#9333ea;">Booking &amp; Reg</div>
-                            <div class="fw-bold text-dark fs-14 text-truncate" title="৳<?= number_format(($summary['booking_amount'] ?? 0) + ($summary['registration_amount'] ?? 0), 2) ?>">
-                                ৳<?= number_format(($summary['booking_amount'] ?? 0) + ($summary['registration_amount'] ?? 0), 2) ?>
+                            <div class="d-flex align-items-center justify-content-between gap-1">
+                                <div class="text-muted extra-small text-uppercase fw-bold text-danger text-truncate" style="font-size: 10px;">Penalty</div>
+                                <?= $renderInfoIcon('Penalty Breakdown', $popPenaltyHtml) ?>
+                            </div>
+                            <div class="fw-bold text-dark fs-14 text-truncate" title="৳<?= number_format($summary['penalty_amount'] ?? 0, 2) ?>">
+                                ৳<?= number_format($summary['penalty_amount'] ?? 0, 2) ?>
                             </div>
                             <small class="text-muted extra-small d-block" style="font-size: 10px;">
-                                <?= number_format(($summary['booking_count'] ?? 0) + ($summary['registration_count'] ?? 0)) ?> Trx (Rare)
+                                <?= number_format($summary['penalty_count'] ?? 0) ?> Settlements
+                            </small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-md-4 g-2">
+            <!-- 6. Shop Service Charge -->
+            <div class="col">
+                <div class="ced-stat-card h-100">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="ced-stat-icon c-shop">
+                            <i class="fa-solid fa-store"></i>
+                        </div>
+                        <div class="flex-grow-1 overflow-hidden">
+                            <div class="d-flex align-items-center justify-content-between gap-1">
+                                <div class="text-muted extra-small text-uppercase fw-bold text-truncate" style="font-size: 10px; color: #ea580c !important;">Shop Service</div>
+                                <?= $renderInfoIcon('Shop Service Breakdown', $popShopHtml) ?>
+                            </div>
+                            <div class="fw-bold text-dark fs-14 text-truncate" title="৳<?= number_format($summary['shop_service_charge_amount'] ?? 0, 2) ?>">
+                                ৳<?= number_format($summary['shop_service_charge_amount'] ?? 0, 2) ?>
+                            </div>
+                            <small class="text-muted extra-small d-block" style="font-size: 10px;">
+                                <?= number_format($summary['shop_service_charge_count'] ?? 0) ?> Collections
                             </small>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- 5. Cash In Hand -->
+            <!-- 7. Other Collections -->
+            <div class="col">
+                <div class="ced-stat-card h-100">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="ced-stat-icon c-other">
+                            <i class="fa-solid fa-circle-dollar-to-slot"></i>
+                        </div>
+                        <div class="flex-grow-1 overflow-hidden">
+                            <div class="d-flex align-items-center justify-content-between gap-1">
+                                <div class="text-muted extra-small text-uppercase fw-bold text-truncate" style="font-size: 10px;">Other Collections</div>
+                                <?= $renderInfoIcon('Other Collections Breakdown', $popOtherHtml) ?>
+                            </div>
+                            <div class="fw-bold text-dark fs-14 text-truncate" title="৳<?= number_format($summary['other_amount'] ?? 0, 2) ?>">
+                                ৳<?= number_format($summary['other_amount'] ?? 0, 2) ?>
+                            </div>
+                            <small class="text-muted extra-small d-block" style="font-size: 10px;">
+                                <?= number_format($summary['other_count'] ?? 0) ?> Entries
+                            </small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 8. Cash In Hand -->
             <div class="col">
                 <div class="ced-stat-card h-100">
                     <div class="d-flex align-items-center gap-2">
@@ -1062,7 +1476,10 @@ html.dark #section-collectors thead th.col-total {
                             <i class="fa-solid fa-money-bill-wave"></i>
                         </div>
                         <div class="flex-grow-1 overflow-hidden">
-                            <div class="text-muted extra-small text-uppercase fw-bold" style="font-size: 10px;">Cash Collected</div>
+                            <div class="d-flex align-items-center justify-content-between gap-1">
+                                <div class="text-muted extra-small text-uppercase fw-bold text-truncate" style="font-size: 10px;">Cash Collected</div>
+                                <?= $renderInfoIcon('Cash Collection Breakdown', $popCashHtml) ?>
+                            </div>
                             <div class="fw-bold text-success fs-14 text-truncate" title="৳<?= number_format($summary['cash_amount'] ?? 0, 2) ?>">
                                 ৳<?= number_format($summary['cash_amount'] ?? 0, 2) ?>
                             </div>
@@ -1074,7 +1491,7 @@ html.dark #section-collectors thead th.col-total {
                 </div>
             </div>
 
-            <!-- 6. Bank & Digital Inflow -->
+            <!-- 9. Bank & Digital Inflow -->
             <div class="col">
                 <div class="ced-stat-card h-100">
                     <div class="d-flex align-items-center gap-2">
@@ -1082,12 +1499,15 @@ html.dark #section-collectors thead th.col-total {
                             <i class="fa-solid fa-building-columns"></i>
                         </div>
                         <div class="flex-grow-1 overflow-hidden">
-                            <div class="text-muted extra-small text-uppercase fw-bold" style="font-size: 10px;">Bank / Digital</div>
-                            <div class="fw-bold text-primary fs-14 text-truncate" title="৳<?= number_format(($summary['bank_amount'] ?? 0) + ($summary['cheque_amount'] ?? 0) + ($summary['online_amount'] ?? 0), 2) ?>">
-                                ৳<?= number_format(($summary['bank_amount'] ?? 0) + ($summary['cheque_amount'] ?? 0) + ($summary['online_amount'] ?? 0), 2) ?>
+                            <div class="d-flex align-items-center justify-content-between gap-1">
+                                <div class="text-muted extra-small text-uppercase fw-bold text-truncate" style="font-size: 10px;">Bank / Digital</div>
+                                <?= $renderInfoIcon('Bank / Digital Breakdown', $popBankDigitalHtml) ?>
+                            </div>
+                            <div class="fw-bold text-primary fs-14 text-truncate" title="৳<?= number_format($bankDigitalAmount, 2) ?>">
+                                ৳<?= number_format($bankDigitalAmount, 2) ?>
                             </div>
                             <small class="text-muted extra-small d-block" style="font-size: 10px;">
-                                <?= number_format(($summary['bank_count'] ?? 0) + ($summary['cheque_count'] ?? 0) + ($summary['online_count'] ?? 0)) ?> Transfers / Chq
+                                <?= number_format($bankDigitalCount) ?> Transfers / Chq
                             </small>
                         </div>
                     </div>
@@ -1431,7 +1851,7 @@ html.dark #section-collectors thead th.col-total {
                                     <th class="text-end col-booking" style="min-width: 120px;">Booking/Reg (BDT)</th>
                                     <th class="text-end col-penalty" style="min-width: 120px;">Penalty (BDT)</th>
                                     <th class="text-end col-other" style="min-width: 120px;">Other (BDT)</th>
-                                    <th class="text-end col-total" style="min-width: 140px;">Total Inflow (BDT)</th>
+                                    <th class="text-end col-total" style="min-width: 140px;">Total (BDT)</th>
                                     <th style="min-width: 200px;">Voucher Entered In Software By</th>
                                     <th class="text-center" style="width: 85px;">Action</th>
                                 </tr>
@@ -2517,6 +2937,61 @@ function changeTrxLimit(val) {
             tooltipTriggerList.map(function(el) {
                 return new bootstrap.Tooltip(el);
             });
+
+            var popoverTriggers = [].slice.call(document.querySelectorAll('.cs-info-btn[data-cs-popover="1"]'));
+            var activePopEl = null;
+
+            function hideAllInfoPopovers(exceptEl) {
+                popoverTriggers.forEach(function(el) {
+                    if (el === exceptEl) return;
+                    var inst = bootstrap.Popover.getInstance(el);
+                    if (inst) inst.hide();
+                    el.classList.remove('is-open');
+                });
+                if (!exceptEl) activePopEl = null;
+            }
+
+            popoverTriggers.forEach(function(el) {
+                var pop = new bootstrap.Popover(el, {
+                    container: 'body',
+                    html: true,
+                    sanitize: false,
+                    trigger: 'manual'
+                });
+                el.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (activePopEl === el) {
+                        pop.hide();
+                        el.classList.remove('is-open');
+                        activePopEl = null;
+                    } else {
+                        hideAllInfoPopovers(el);
+                        pop.show();
+                        el.classList.add('is-open');
+                        activePopEl = el;
+                    }
+                });
+                el.addEventListener('hidden.bs.popover', function() {
+                    el.classList.remove('is-open');
+                    if (activePopEl === el) activePopEl = null;
+                });
+            });
+
+            if (popoverTriggers.length) {
+                document.addEventListener('click', function(e) {
+                    if (!activePopEl) return;
+                    if (e.target.closest('.cs-info-btn') || e.target.closest('.cs-breakdown-popover')) {
+                        return;
+                    }
+                    hideAllInfoPopovers(null);
+                }, true);
+                document.addEventListener('keydown', function(e) {
+                    if (e.key === 'Escape' && activePopEl) {
+                        hideAllInfoPopovers(null);
+                    }
+                });
+            }
         });
     }
 
