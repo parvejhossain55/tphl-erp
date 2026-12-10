@@ -3729,7 +3729,7 @@ class ApprovalRequest extends Model
                     }
                 }
             } else if ($sourceTable === 'con_labor_requisitions') {
-                $lrSql = "SELECT lr.status, lr.total_amount, lr.approved_amount, lr.qc_approved_amount, 
+                $lrSql = "SELECT lr.status, lr.purchase_head_status, lr.total_amount, lr.approved_amount, lr.qc_approved_amount, 
                                  lr.requisition_no,
                                  lr.qc_approved_by, lr.qc_approved_at, lr.qc_note,
                                  u_qc.full_name AS qc_approver_name,
@@ -3774,10 +3774,17 @@ class ApprovalRequest extends Model
                             $pendingStageLabel = 'Pending PM Verification';
                             $pendingForText = 'Project Manager';
                         } elseif ($lrStatus === 'payment_requested') {
-                            $row['approve_role'] = 'qc';
-                            $row['status'] = 'pending';
-                            $pendingStageLabel = 'Pending QC & Audit';
-                            $pendingForText = 'QC & Internal Audit Head';
+                            if (($lrRow['purchase_head_status'] ?? 'not_required') === 'pending') {
+                                $row['approve_role'] = 'purchase_head';
+                                $row['status'] = 'pending';
+                                $pendingStageLabel = 'Pending Head of Purchase';
+                                $pendingForText = 'Head of Purchase';
+                            } else {
+                                $row['approve_role'] = 'qc';
+                                $row['status'] = 'pending';
+                                $pendingStageLabel = 'Pending QC & Audit';
+                                $pendingForText = 'QC & Internal Audit Head';
+                            }
                         } elseif (in_array($lrStatus, ['qc_approved', 'pm_payment_approved'])) {
                             $isOver100k = ((float)($row['request_amount'] ?? 0) > 10000.01);
                             $isOpHeadApproved = (!empty($row['op_head_status']) && strtolower($row['op_head_status']) === 'approved');
