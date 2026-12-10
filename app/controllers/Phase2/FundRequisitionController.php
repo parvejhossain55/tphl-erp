@@ -214,8 +214,8 @@ class FundRequisitionController extends Controller {
      * Check if a user is authorized to view a specific fund requisition
      */
     private function canUserViewRequisition(array $req, int $userId, int $roleId, array $deptHeadDeptIds = []): bool {
-        // Management (1, 3, 33, 34, 35, 38), Accounts (6, 30), Operation Head (20, 32), QC & Internal Audit (13, 24, 25)
-        if (in_array($roleId, [1, 3, 33, 34, 35, 38, 6, 30, 20, 32, 13, 24, 25], true)) {
+        // Management (1, 3, 33, 34, 35, 38, 42), Accounts (6, 30), Operation Head (20, 32), QC & Internal Audit (13, 24, 25)
+        if (in_array($roleId, [1, 3, 33, 34, 35, 38, 42, 6, 30, 20, 32, 13, 24, 25], true) || (function_exists('isDirectorAdmin') && isDirectorAdmin())) {
             return true;
         }
 
@@ -294,9 +294,9 @@ class FundRequisitionController extends Controller {
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $isPurchaseHeadUser = $this->isUserPurchaseHead($userId);
 
-        // Management (1, 3, 33, 34, 35, 38), Accounts (6, 30), Operation Head (20, 32), QC & Internal Audit (13, 24, 25), Purchase Head (17) see everything
-        $allAccessRoles = [1, 3, 33, 34, 35, 38, 6, 30, 20, 32, 13, 24, 25, 17];
-        $isAllAccess = in_array($roleId, $allAccessRoles, true) || $isPurchaseHeadUser;
+        // Management (1, 3, 33, 34, 35, 38, 42), Accounts (6, 30), Operation Head (20, 32), QC & Internal Audit (13, 24, 25), Purchase Head (17) see everything
+        $allAccessRoles = [1, 3, 33, 34, 35, 38, 42, 6, 30, 20, 32, 13, 24, 25, 17];
+        $isAllAccess = in_array($roleId, $allAccessRoles, true) || $isPurchaseHeadUser || (function_exists('isDirectorAdmin') && isDirectorAdmin());
         $deptHeadDeptIds = $this->getUserDeptHeadDepartmentIds($userId);
         $deptHeadCond = !empty($deptHeadDeptIds) ? "fr.department_id IN (" . implode(',', $deptHeadDeptIds) . ")" : "0";
 
@@ -348,14 +348,21 @@ class FundRequisitionController extends Controller {
                 // Purchase Head: pending Purchase Head approval OR Dept Head approval for Purchase Dept subordinates
                 $where .= " AND ((fr.status = 'pending_qc' AND fr.purchase_head_status = 'pending' AND fr.dept_head_status <> 'pending') OR (fr.status = 'pending_dept' AND (e_req.reporting_user_id = $userId OR $deptHeadCond)))";
             } elseif (in_array($roleId, [20, 32], true)) {
-                // Operation Head: management-pending items (up to 10 Thousand) OR dept_pending requests under them
-                $where .= " AND ((fr.status IN ('pending', 'partially_approved', 'partially_paid') AND fr.amount <= 10000) OR (fr.status = 'pending_dept' AND (e_req.reporting_user_id = $userId OR $deptHeadCond)))";
+                // Operation Head: management-pending items (up to 10K) OR items awaiting operation_head in approval_requests OR dept_pending requests under them
+                $where .= " AND ((fr.status IN ('pending', 'partially_approved', 'partially_paid') AND (fr.amount <= 10000 OR EXISTS (SELECT 1 FROM approval_requests ar WHERE ar.source_table = 'fund_requisitions' AND ar.source_id = fr.id AND ar.approve_role = 'operation_head' AND COALESCE(ar.op_head_status, 'pending') <> 'approved'))) OR (fr.status = 'pending_dept' AND (e_req.reporting_user_id = $userId OR $deptHeadCond)))";
             } elseif (in_array($roleId, [13, 24, 25], true)) {
                 // QC & Internal Audit: show only QC-pending items (already cleared by Purchase Head)
                 $where .= " AND fr.status = 'pending_qc' AND fr.purchase_head_status <> 'pending'";
             } elseif (in_array($roleId, [6, 30], true)) {
-                // Accounts: show only approved (ready for payment)
-                $where .= " AND fr.status IN ('approved', 'partially_approved', 'partially_paid')";
+                // Accounts: approved (ready for payment) OR (>10K items pending accounts_head verification for Role 30)
+                if ($roleId === 30) {
+                    $where .= " AND (fr.status IN ('approved', 'partially_approved', 'partially_paid') OR (fr.status = 'pending' AND EXISTS (SELECT 1 FROM approval_requests ar WHERE ar.source_table = 'fund_requisitions' AND ar.source_id = fr.id AND ar.approve_role = 'accounts_head' AND COALESCE(ar.accounts_head_status, 'pending') <> 'approved')))";
+                } else {
+                    $where .= " AND fr.status IN ('approved', 'partially_approved', 'partially_paid')";
+                }
+            } elseif ($roleId === 42 || (function_exists('isDirectorAdmin') && isDirectorAdmin())) {
+                // Director Admin: show items awaiting director_admin pre-management stage
+                $where .= " AND fr.status IN ('pending', 'partially_approved') AND EXISTS (SELECT 1 FROM approval_requests ar WHERE ar.source_table = 'fund_requisitions' AND ar.source_id = fr.id AND ar.approve_role = 'director_admin' AND COALESCE(ar.director_admin_status, 'pending') <> 'approved')";
             } elseif (in_array($roleId, [1, 3, 33, 34, 35, 38], true)) {
                 // Management: show pending items across all review stages
                 $where .= " AND fr.status IN ('pending_dept', 'pending_qc', 'pending', 'partially_approved', 'partially_paid')";
@@ -574,7 +581,22 @@ class FundRequisitionController extends Controller {
             if ($resQc) $pendingActionCount = (int)($resQc->fetch_assoc()['total'] ?? 0);
         } elseif (in_array($roleId, [6, 30], true)) {
             $resAccts = $this->db->query("SELECT COUNT(*) AS total FROM fund_requisitions WHERE status IN ('approved', 'partially_approved', 'partially_paid')");
-            if ($resAccts) $pendingActionCount = (int)($resAccts->fetch_assoc()['total'] ?? 0);
+            if ($resAccts) $pendingActionCount = (int)$resAccts->fetch_assoc()['total'] ?? 0;
+        } elseif ($roleId === 42 || (function_exists('isDirectorAdmin') && isDirectorAdmin())) {
+            $resDa = $this->db->query("
+                SELECT COUNT(DISTINCT fr.id) AS total
+                FROM fund_requisitions fr
+                WHERE fr.status IN ('pending', 'partially_approved')
+                  AND EXISTS (
+                      SELECT 1 FROM approval_requests ar
+                      WHERE ar.source_table = 'fund_requisitions'
+                        AND ar.source_id = fr.id
+                        AND ar.status IN ('pending', 'partially_approved')
+                        AND ar.approve_role = 'director_admin'
+                        AND COALESCE(ar.director_admin_status, 'pending') <> 'approved'
+                  )
+            ");
+            if ($resDa) $pendingActionCount = (int)($resDa->fetch_assoc()['total'] ?? 0);
         } else {
             $resDept = $this->db->query("
                 SELECT COUNT(DISTINCT fr.id) AS total 
@@ -1596,7 +1618,7 @@ class FundRequisitionController extends Controller {
         $isOver1Lac = ($amount > 10000.01);
         $roleNameLc = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
         $isSiteOperator = in_array($roleId, [20, 32], true) || strpos($roleNameLc, 'operation head') !== false || strpos($roleNameLc, 'admin & operation') !== false;
-        $isManagement = in_array($roleId, [1, 3, 38], true) || in_array($roleNameLc, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($roleNameLc, 'director') !== false || strpos($roleNameLc, 'dceo') !== false;
+        $isManagement = ($roleNameLc !== 'director_admin') && (in_array($roleId, [1, 3, 38], true) || in_array($roleNameLc, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($roleNameLc, 'director') !== false || strpos($roleNameLc, 'dceo') !== false);
 
         if ($isSiteOperator && !$isManagement) {
             // Operation Head is processing Step 1 after QC (for both <= 10K and > 10K)
@@ -2639,7 +2661,25 @@ class FundRequisitionController extends Controller {
             $approveRole = (($row['purchase_head_status'] ?? 'not_required') === 'pending') ? 'purchase_head' : 'qc';
             $status = 'pending';
         } elseif ($frStatus === 'pending') {
-            $approveRole = 'management';
+            $approveRole = ($amount > 10000) ? 'operation_head' : 'management';
+            if ($check && $check->num_rows > 0) {
+                $arStageRow = $this->db->query("SELECT approve_role, op_head_status, accounts_head_status, director_admin_status FROM approval_requests WHERE source_table = 'fund_requisitions' AND source_id = $fundReqId ORDER BY id DESC LIMIT 1")->fetch_assoc();
+                if ($arStageRow) {
+                    if ($amount > 10000) {
+                        if (strtolower($arStageRow['op_head_status'] ?? 'pending') !== 'approved') {
+                            $approveRole = 'operation_head';
+                        } elseif (strtolower($arStageRow['accounts_head_status'] ?? 'pending') !== 'approved') {
+                            $approveRole = 'accounts_head';
+                        } elseif (strtolower($arStageRow['director_admin_status'] ?? 'pending') !== 'approved') {
+                            $approveRole = 'director_admin';
+                        } else {
+                            $approveRole = 'management';
+                        }
+                    } else {
+                        $approveRole = $arStageRow['approve_role'] ?: 'management';
+                    }
+                }
+            }
             $status = 'pending';
         } elseif ($frStatus === 'approved') {
             $isAhAppr = false;

@@ -242,17 +242,21 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
             <input type="hidden" name="tab" value="<?= htmlspecialchars($tab) ?>" id="mgmtTabInput">
             <span class="mgmt-filter-label">FILTER BY</span>
 
+            <?php $isMgmtCustomRange = (($fromDateFilter ?? '') !== '' || ($toDateFilter ?? '') !== '' || ($period ?? '') === 'custom'); ?>
             <!-- Period Filter -->
             <select name="period" id="mgmtFilterPeriod" class="mgmt-select-pill">
-                <option value="all" <?= ($period === 'all') ? 'selected' : '' ?>>All Time</option>
+                <option value="all" <?= (!$isMgmtCustomRange && $period === 'all') ? 'selected' : '' ?>>All Time</option>
                 <?php foreach ($monthNames as $mKey => $mLabel): ?>
-                    <option value="<?= $mKey ?>" <?= ($period === $mKey) ? 'selected' : '' ?>><?= $mLabel ?></option>
+                    <option value="<?= $mKey ?>" <?= (!$isMgmtCustomRange && $period === $mKey) ? 'selected' : '' ?>><?= $mLabel ?></option>
                 <?php endforeach; ?>
+                <option value="custom" <?= $isMgmtCustomRange ? 'selected' : '' ?>>Custom Range</option>
             </select>
 
             <!-- Custom Date Range Filter -->
-            <input type="date" name="from_date" id="mgmtFilterFromDate" class="mgmt-select-pill" value="<?= htmlspecialchars($fromDateFilter ?? '') ?>" title="From Date" aria-label="From Date" style="padding: 5px 12px;">
-            <input type="date" name="to_date" id="mgmtFilterToDate" class="mgmt-select-pill" value="<?= htmlspecialchars($toDateFilter ?? '') ?>" title="To Date" aria-label="To Date" style="padding: 5px 12px;">
+            <div id="mgmtCustomDateWrap" class="d-inline-flex align-items-center gap-2 <?= $isMgmtCustomRange ? '' : 'd-none' ?>">
+                <input type="date" name="from_date" id="mgmtFilterFromDate" class="mgmt-select-pill" value="<?= htmlspecialchars($fromDateFilter ?? '') ?>" title="From Date" aria-label="From Date" style="padding: 5px 12px;">
+                <input type="date" name="to_date" id="mgmtFilterToDate" class="mgmt-select-pill" value="<?= htmlspecialchars($toDateFilter ?? '') ?>" title="To Date" aria-label="To Date" style="padding: 5px 12px;">
+            </div>
 
             <!-- Department Filter -->
             <select name="department_id" id="mgmtFilterDepartment" class="mgmt-select-pill">
@@ -1593,12 +1597,19 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
 
         if (filterForm) {
             const mgmtPeriodEl = document.getElementById('mgmtFilterPeriod');
+            const mgmtCustomWrap = document.getElementById('mgmtCustomDateWrap');
             if (mgmtPeriodEl) {
                 mgmtPeriodEl.addEventListener('change', function() {
                     const fEl = document.getElementById('mgmtFilterFromDate');
                     const tEl = document.getElementById('mgmtFilterToDate');
-                    if (fEl) fEl.value = '';
-                    if (tEl) tEl.value = '';
+                    if (this.value === 'custom') {
+                        if (mgmtCustomWrap) mgmtCustomWrap.classList.remove('d-none');
+                        if (fEl) fEl.focus();
+                    } else {
+                        if (mgmtCustomWrap) mgmtCustomWrap.classList.add('d-none');
+                        if (fEl) fEl.value = '';
+                        if (tEl) tEl.value = '';
+                    }
                 });
             }
 
@@ -1613,6 +1624,7 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
         if (resetBtn && filterForm) {
             resetBtn.addEventListener('click', function() {
                 const pEl = document.getElementById('mgmtFilterPeriod');
+                const mgmtWrapEl = document.getElementById('mgmtCustomDateWrap');
                 const fEl = document.getElementById('mgmtFilterFromDate');
                 const tEl2 = document.getElementById('mgmtFilterToDate');
                 const dEl = document.getElementById('mgmtFilterDepartment');
@@ -1621,6 +1633,7 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
                 const tabEl = document.getElementById('mgmtTabInput');
 
                 if (pEl) pEl.value = defaultPeriod;
+                if (mgmtWrapEl) mgmtWrapEl.classList.add('d-none');
                 if (fEl) fEl.value = '';
                 if (tEl2) tEl2.value = '';
                 if (dEl) dEl.value = '0';
@@ -1637,6 +1650,7 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
             const urlObj = new URL(window.location.href);
             const params = urlObj.searchParams;
             const pEl = document.getElementById('mgmtFilterPeriod');
+            const mgmtWrapEl = document.getElementById('mgmtCustomDateWrap');
             const fEl = document.getElementById('mgmtFilterFromDate');
             const tEl2 = document.getElementById('mgmtFilterToDate');
             const dEl = document.getElementById('mgmtFilterDepartment');
@@ -1644,9 +1658,15 @@ if (!empty($period) && $period !== 'all' && !isset($monthNames[$period]) && preg
             const tEl = document.getElementById('mgmtFilterType');
             const tabEl = document.getElementById('mgmtTabInput');
 
-            if (pEl) pEl.value = params.get('period') || defaultPeriod;
-            if (fEl) fEl.value = params.get('from_date') || '';
-            if (tEl2) tEl2.value = params.get('to_date') || '';
+            const popFrom = params.get('from_date') || '';
+            const popTo = params.get('to_date') || '';
+            const popPeriod = params.get('period') || defaultPeriod;
+            const isPopCustom = (popFrom !== '' || popTo !== '' || popPeriod === 'custom');
+
+            if (pEl) pEl.value = isPopCustom ? 'custom' : popPeriod;
+            if (mgmtWrapEl) mgmtWrapEl.classList.toggle('d-none', !isPopCustom);
+            if (fEl) fEl.value = popFrom;
+            if (tEl2) tEl2.value = popTo;
             if (dEl) dEl.value = params.get('department_id') || '0';
             if (eEl) eEl.value = params.get('employee_id') || '0';
             if (tEl) tEl.value = params.get('type') || 'all';

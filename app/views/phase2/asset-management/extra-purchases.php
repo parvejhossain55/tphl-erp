@@ -6,9 +6,10 @@ $canCreate = true; // Enable New Request button for all logged in users
 
 $roleNameSession = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
 $isChiefOfficer = (in_array($roleId, [33, 34, 35], true) || in_array($roleNameSession, ['chief officer', 'management viewer', 'seal ceo'], true));
+$isDirectorAdminSession = (function_exists('isDirectorAdmin') && isDirectorAdmin()) || $roleNameSession === 'director_admin';
 
 // Approval Pipeline Role Permissions (Admin=1, Super Admin=3, Board/DCEO=38)
-$isAdminOrMgmt = (in_array($roleId, [1, 3, 38], true) || in_array($roleNameSession, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($roleNameSession, 'director') !== false || strpos($roleNameSession, 'dceo') !== false) && !$isChiefOfficer; 
+$isAdminOrMgmt = !$isDirectorAdminSession && (in_array($roleId, [1, 3, 38], true) || in_array($roleNameSession, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($roleNameSession, 'director') !== false || strpos($roleNameSession, 'dceo') !== false) && !$isChiefOfficer; 
 $isOperations   = ($isAdminOrMgmt || in_array((int)$roleId, [20, 32], true) || strpos($roleNameSession, 'operation head') !== false || strpos($roleNameSession, 'admin & operation') !== false) && !$isChiefOfficer; // Admin & Operation Step: Role 20, 32
 $isPurchaseHead = ($isAdminOrMgmt || in_array($roleId, [17, 31])) && !$isChiefOfficer; // Purchase Head Step: Role 17, 31
 $isQcAudit      = ($isAdminOrMgmt || in_array($roleId, [24, 25])) && !$isChiefOfficer; // QC & Internal Audit Step
@@ -16,8 +17,8 @@ $isManagement   = $isAdminOrMgmt;                               // Management St
 $isAccounts     = ($isAdminOrMgmt || in_array($roleId, [6, 30]) || strpos($roleNameSession, 'account') !== false) && !$isChiefOfficer;  // Accounts Payment
 
 // Global approvers / viewers include Management, Operations, Purchase, QC/Audit, Accounts roles
-$isGlobalViewer = in_array($roleId, [1, 3, 38, 33, 34, 35, 6, 17, 20, 24, 25, 30, 31, 32]);
-$isApprover     = ($isGlobalViewer || $userId === 242) && !$isChiefOfficer;
+$isGlobalViewer = in_array($roleId, [1, 3, 38, 33, 34, 35, 6, 17, 20, 24, 25, 30, 31, 32, 42]) || $isDirectorAdminSession;
+$isApprover     = ($isGlobalViewer || $userId === 242) && !$isChiefOfficer && !$isDirectorAdminSession;
 $activeTab      = $_GET['tab'] ?? ($isApprover ? 'pending_approval' : 'all_requests');
 
 $overallBadges = [

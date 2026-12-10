@@ -100,12 +100,13 @@
                                     <?php
                                     $userRole = (int) ($_SESSION['user']['role_id'] ?? 0);
                                     $roleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+                                    $isDirectorAdminAdv = (function_exists('isDirectorAdmin') && isDirectorAdmin()) || $roleName === 'director_admin';
 
                                     $hasHrPerm = (function_exists('hasPermission') && hasPermission('Hr Manage'));
 
                                     $canHrApprove = ($userRole === 1 || $userRole === 4 || $userRole === 18 || $roleName === 'hr');
-                                    $canMgmtApprove = (in_array($userRole, [1, 3, 20, 32, 38]) || strpos($roleName, 'management') !== false || strpos($roleName, 'director') !== false || strpos($roleName, 'dceo') !== false || $roleName === 'admin' || $roleName === 'super admin');
-                                    $canAccountsDisburse = (in_array($userRole, [1, 3, 6, 30, 38]) || strpos($roleName, 'account') !== false || strpos($roleName, 'management') !== false || strpos($roleName, 'director') !== false || strpos($roleName, 'dceo') !== false || $roleName === 'admin' || $roleName === 'super admin');
+                                    $canMgmtApprove = !$isDirectorAdminAdv && (in_array($userRole, [1, 3, 20, 32, 38]) || strpos($roleName, 'management') !== false || strpos($roleName, 'director') !== false || strpos($roleName, 'dceo') !== false || $roleName === 'admin' || $roleName === 'super admin');
+                                    $canAccountsDisburse = !$isDirectorAdminAdv && (in_array($userRole, [1, 3, 6, 30, 38]) || strpos($roleName, 'account') !== false || strpos($roleName, 'management') !== false || strpos($roleName, 'director') !== false || strpos($roleName, 'dceo') !== false || $roleName === 'admin' || $roleName === 'super admin');
                                     $canAhApproveRow = ($userRole === 30 || in_array($userRole, [1, 3, 38]) || strpos($roleName, 'accounts head') !== false || strpos($roleName, 'super admin') !== false || strpos($roleName, 'admin') !== false);
 
                                     $isOver1LacAdv = ((float)$adv['amount'] > 10000);

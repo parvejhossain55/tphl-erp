@@ -270,7 +270,8 @@ class ApprovalRequestController extends Controller
             exit;
         }
 
-        $isManagement = in_array($userRoleId, [1, 3, 38], true) || in_array($sessionRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true);
+        $isDirectorAdmin = ($sessionRoleName === 'director_admin');
+        $isManagement = !$isDirectorAdmin && (in_array($userRoleId, [1, 3, 38], true) || in_array($sessionRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true));
         $isSiteOperator = in_array($userRoleId, [20, 32], true) || strpos($sessionRoleName, 'operation head') !== false || strpos($sessionRoleName, 'admin & operation') !== false;
         $userId = (int)($_SESSION['user']['id'] ?? 0);
         $userSecRoleId = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
@@ -348,6 +349,26 @@ class ApprovalRequestController extends Controller
                         $failedCount++;
                     }
                     continue;
+                }
+
+                // If Director Admin (Pre-Management) is approving:
+                if ($isDirectorAdmin) {
+                    if ($reqAppRole === 'director_admin') {
+                        if ($action === 'reject') {
+                            $res = $this->approvalModel->rejectDirectorAdmin($id, $userId, $note);
+                        } else {
+                            $res = $this->approvalModel->approveDirectorAdmin($id, $userId, $note);
+                        }
+                        if ($res) {
+                            $processedCount++;
+                        } else {
+                            $failedCount++;
+                        }
+                        continue;
+                    } else {
+                        $failedCount++;
+                        continue;
+                    }
                 }
 
                 // If Management (Role 3 / 1 / 38) is approving:
@@ -910,11 +931,11 @@ class ApprovalRequestController extends Controller
         $userId = (int)($_SESSION['user']['id'] ?? 0);
         $sessionRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
 
-        $isAuthorized = in_array($userRoleId, [1, 3, 38], true) 
+        $isAuthorized = ($sessionRoleName !== 'director_admin') && (in_array($userRoleId, [1, 3, 38], true) 
             || strpos($sessionRoleName, 'super admin') !== false 
             || strpos($sessionRoleName, 'admin') !== false 
             || strpos($sessionRoleName, 'director') !== false 
-            || strpos($sessionRoleName, 'management') !== false;
+            || strpos($sessionRoleName, 'management') !== false);
 
         if (!$isAuthorized) {
             ob_clean();
@@ -977,6 +998,159 @@ class ApprovalRequestController extends Controller
     }
 
     /**
+     * Single Pre-Management (director_admin) Approval API
+     */
+    public function approveDirectorAdmin()
+    {
+        ob_start();
+        header('Content-Type: application/json');
+
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        if (empty($_SESSION['user']['id'])) {
+            ob_clean();
+            echo json_encode(['success' => false, 'message' => 'Unauthenticated']);
+            exit;
+        }
+
+        $userRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
+        $userId = (int)($_SESSION['user']['id'] ?? 0);
+        $sessionRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+
+        $isAuthorized = ($sessionRoleName === 'director_admin')
+            || in_array($userRoleId, [1, 3, 38], true)
+            || in_array($sessionRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true);
+
+        if (!$isAuthorized) {
+            ob_clean();
+            echo json_encode(['success' => false, 'message' => 'Unauthorized: Only Director Admin or Management can perform this approval.']);
+            exit;
+        }
+
+        $input = file_get_contents('php://input');
+        $payload = json_decode($input, true) ?? [];
+        if (empty($payload)) {
+            $payload = $_POST;
+        }
+
+        $reqId = !empty($payload['approval_request_id']) ? (int)$payload['approval_request_id'] : 0;
+        $sourceTable = !empty($payload['source_table']) ? trim($payload['source_table']) : '';
+        $sourceId = !empty($payload['source_id']) ? (int)$payload['source_id'] : 0;
+        $note = !empty($payload['note']) ? trim($payload['note']) : 'Approved by Director Admin';
+        $approvedAmount = !empty($payload['approved_amount']) ? (float)$payload['approved_amount'] : null;
+
+        if (!$reqId && (!empty($sourceTable) && !empty($sourceId))) {
+            $findStmt = $this->db->prepare("SELECT id FROM approval_requests WHERE source_table = ? AND source_id = ? ORDER BY id DESC LIMIT 1");
+            if ($findStmt) {
+                $findStmt->bind_param('si', $sourceTable, $sourceId);
+                $findStmt->execute();
+                $res = $findStmt->get_result()->fetch_assoc();
+                $findStmt->close();
+                if ($res) {
+                    $reqId = (int)$res['id'];
+                }
+            }
+        }
+
+        if (!$reqId) {
+            ob_clean();
+            echo json_encode(['success' => false, 'message' => 'Approval request not found.']);
+            exit;
+        }
+
+        $res = $this->approvalModel->approveDirectorAdmin($reqId, $userId, $note, $approvedAmount);
+        ob_clean();
+        if ($res) {
+            echo json_encode([
+                'success' => true,
+                'message' => 'Approved by Director Admin and forwarded to Super Admin / Management.',
+                'approver_name' => $_SESSION['user']['full_name'] ?? 'Director Admin',
+                'approved_at' => date('d M, Y h:i A')
+            ]);
+        } else {
+            echo json_encode(['success' => false, 'message' => 'Failed to approve request.']);
+        }
+        exit;
+    }
+
+    /**
+     * Single Pre-Management (director_admin) Rejection API
+     */
+    public function rejectDirectorAdmin()
+    {
+        ob_start();
+        header('Content-Type: application/json');
+
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        if (empty($_SESSION['user']['id'])) {
+            ob_clean();
+            echo json_encode(['success' => false, 'message' => 'Unauthenticated']);
+            exit;
+        }
+
+        $userRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
+        $userId = (int)($_SESSION['user']['id'] ?? 0);
+        $sessionRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
+
+        $isAuthorized = ($sessionRoleName === 'director_admin')
+            || in_array($userRoleId, [1, 3, 38], true)
+            || in_array($sessionRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true);
+
+        if (!$isAuthorized) {
+            ob_clean();
+            echo json_encode(['success' => false, 'message' => 'Unauthorized: Only Director Admin or Management can reject this request.']);
+            exit;
+        }
+
+        $input = file_get_contents('php://input');
+        $payload = json_decode($input, true) ?? [];
+        if (empty($payload)) {
+            $payload = $_POST;
+        }
+
+        $reqId = !empty($payload['approval_request_id']) ? (int)$payload['approval_request_id'] : 0;
+        $sourceTable = !empty($payload['source_table']) ? trim($payload['source_table']) : '';
+        $sourceId = !empty($payload['source_id']) ? (int)$payload['source_id'] : 0;
+        $note = !empty($payload['note']) ? trim($payload['note']) : 'Rejected by Director Admin';
+
+        if (!$reqId && (!empty($sourceTable) && !empty($sourceId))) {
+            $findStmt = $this->db->prepare("SELECT id FROM approval_requests WHERE source_table = ? AND source_id = ? ORDER BY id DESC LIMIT 1");
+            if ($findStmt) {
+                $findStmt->bind_param('si', $sourceTable, $sourceId);
+                $findStmt->execute();
+                $res = $findStmt->get_result()->fetch_assoc();
+                $findStmt->close();
+                if ($res) {
+                    $reqId = (int)$res['id'];
+                }
+            }
+        }
+
+        if (!$reqId) {
+            ob_clean();
+            echo json_encode(['success' => false, 'message' => 'Approval request not found.']);
+            exit;
+        }
+
+        $res = $this->approvalModel->rejectDirectorAdmin($reqId, $userId, $note);
+        ob_clean();
+        if ($res) {
+            echo json_encode([
+                'success' => true,
+                'message' => 'Rejected by Director Admin successfully.'
+            ]);
+        } else {
+            echo json_encode(['success' => false, 'message' => 'Failed to reject request.']);
+        }
+        exit;
+    }
+
+    /**
      * Single Management Rejection API
      */
     public function rejectManagement()
@@ -997,11 +1171,11 @@ class ApprovalRequestController extends Controller
         $userRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $sessionRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
 
-        $isAuthorized = in_array($userRoleId, [1, 3, 38], true) 
+        $isAuthorized = ($sessionRoleName !== 'director_admin') && (in_array($userRoleId, [1, 3, 38], true) 
             || strpos($sessionRoleName, 'super admin') !== false 
             || strpos($sessionRoleName, 'admin') !== false 
             || strpos($sessionRoleName, 'director') !== false 
-            || strpos($sessionRoleName, 'management') !== false;
+            || strpos($sessionRoleName, 'management') !== false);
 
         if (!$isAuthorized) {
             ob_clean();
@@ -1105,7 +1279,15 @@ class ApprovalRequestController extends Controller
         $quote = 'Your prompt action keeps TPHL moving with confidence.';
         $roleCategory = 'general';
 
-        if (in_array($userRoleId, [1, 3, 38], true) || in_array($userRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true)) {
+        if ($userRoleName === 'director_admin') {
+            $intervalHours = 3;
+            $intervalMs = 3 * 3600 * 1000;
+            $roleBadge = 'DIRECTOR ADMIN DESK';
+            $headline = 'Pre-management review ensures quality and accountability.';
+            $subHeadline = 'Review and clear requests before forwarding them to Super Admin / Management.';
+            $quote = 'Your timely review keeps executive approvals moving smoothly.';
+            $roleCategory = 'director_admin';
+        } elseif (in_array($userRoleId, [1, 3, 38], true) || in_array($userRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true)) {
             $intervalHours = 6;
             $intervalMs = 6 * 3600 * 1000;
             $roleBadge = 'MANAGEMENT EXECUTIVE DESK';

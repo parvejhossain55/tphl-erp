@@ -348,12 +348,16 @@ class HomeController extends Controller
             }
             $isManagement = in_array($userRoleId, [1, 3, 38], true);
             $isSiteOperator = ($userRoleId === 20);
+            $isDirectorAdmin = (strtolower(trim($_SESSION['user']['role_name'] ?? '')) === 'director_admin');
+            $reqAppRole = strtolower($request['approve_role'] ?? 'management');
 
             if ($isSiteOperator && !$isManagement) {
                 if (($request['request_amount'] ?? 0) > 10000) {
                     throw new Exception("Unauthorized action: Site Operator cannot approve amounts greater than 10,000.");
                 }
-            } elseif (($request['approve_role'] ?? 'management') === 'management' && !$isManagement) {
+            } elseif ($reqAppRole === 'director_admin' && !$isDirectorAdmin && !$isManagement) {
+                throw new Exception("Unauthorized action: Only Director Admin or Management can approve this request.");
+            } elseif ($reqAppRole === 'management' && !$isManagement) {
                 throw new Exception("Unauthorized action: Only Management users can approve this request.");
             }
 
@@ -411,12 +415,16 @@ class HomeController extends Controller
             }
             $isManagement = in_array($userRoleId, [1, 3, 38], true);
             $isSiteOperator = ($userRoleId === 20);
+            $isDirectorAdmin = (strtolower(trim($_SESSION['user']['role_name'] ?? '')) === 'director_admin');
+            $reqAppRole = strtolower($request['approve_role'] ?? 'management');
 
             if ($isSiteOperator && !$isManagement) {
                 if (($request['request_amount'] ?? 0) > 10000) {
                     throw new Exception("Unauthorized action: Site Operator cannot approve amounts greater than 10,000.");
                 }
-            } elseif (($request['approve_role'] ?? 'management') === 'management' && !$isManagement) {
+            } elseif ($reqAppRole === 'director_admin' && !$isDirectorAdmin && !$isManagement) {
+                throw new Exception("Unauthorized action: Only Director Admin or Management can approve this request.");
+            } elseif ($reqAppRole === 'management' && !$isManagement) {
                 throw new Exception("Unauthorized action: Only Management users can approve this request.");
             }
 

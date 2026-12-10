@@ -5,7 +5,7 @@ $base          = $GLOBALS['base_url'];
 
 $sessionRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
 $isOwner    = ($req['requested_by'] == $sessionUserId);
-$isAdmin    = in_array($sessionRoleId, [1, 3, 38], true) || in_array($sessionRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($sessionRoleName, 'director') !== false || strpos($sessionRoleName, 'dceo') !== false;
+$isAdmin    = ($sessionRoleName !== 'director_admin') && (in_array($sessionRoleId, [1, 3, 38], true) || in_array($sessionRoleName, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($sessionRoleName, 'director') !== false || strpos($sessionRoleName, 'dceo') !== false);
 $isAccounts = in_array($sessionRoleId, [1, 3, 6, 30, 38]) || $isAdmin || strpos($sessionRoleName, 'account') !== false;
 require_once __DIR__ . '/../../../models/ApprovalRequest.php';
 $ahInfo = ApprovalRequest::getAccountsHeadApprovalInfo($GLOBALS['db'] ?? ($this->db ?? null), 'fund_requisitions', (int)$req['id']);
@@ -125,6 +125,7 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
 </style>
 
 <div class="container-fluid py-3">
+<?php $daSourceTable = 'fund_requisitions'; $daSourceId = (int)$req['id']; include __DIR__ . '/../../layouts/director_admin_approval_card.php'; ?>
     <!-- PAGE BREADCRUMB & HEADER -->
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 page-header-breadcrumb">
         <div>
@@ -1050,7 +1051,32 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                             <?php endif; ?>
                         </div>
 
-                        <?php if ($showMgmtStep): ?>
+                        <?php if ($showMgmtStep):
+                            $daFrInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('fund_requisitions', (int)($req['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null];
+                            $daFrSt = $daFrInfo['status'] ?? 'pending';
+                        ?>
+                        <!-- Step 2.9: Director Admin Pre-Management Approval -->
+                        <div class="d-flex gap-3 mb-4 position-relative">
+                            <?php if ($daFrSt === 'approved'): ?>
+                                <div class="avatar avatar-sm bg-success text-white rounded-circle flex-shrink-0 z-1 fs-12"><i class="fa-solid fa-check"></i></div>
+                                <div>
+                                    <h6 class="fw-bold fs-13 mb-0 text-dark">Director Admin Approved (Pre-Management)</h6>
+                                    <p class="fs-12 text-muted mb-0 mt-1">
+                                        By <strong><?php echo htmlspecialchars($daFrInfo['by_name'] ?? 'Director Admin'); ?></strong>
+                                        <?php if (!empty($daFrInfo['at'])): ?> &bull; <?php echo date('d M, Y h:i A', strtotime($daFrInfo['at'])); ?><?php endif; ?>
+                                    </p>
+                                </div>
+                            <?php elseif ($daFrSt === 'rejected'): ?>
+                                <div class="avatar avatar-sm bg-danger text-white rounded-circle flex-shrink-0 z-1 fs-12"><i class="fa-solid fa-xmark"></i></div>
+                                <div><h6 class="fw-bold fs-13 mb-0 text-danger">Rejected by Director Admin</h6></div>
+                            <?php else: ?>
+                                <div class="avatar avatar-sm bg-info text-white rounded-circle flex-shrink-0 z-1 fs-12"><i class="fa-solid fa-user-shield"></i></div>
+                                <div>
+                                    <h6 class="fw-bold fs-13 mb-0 text-dark">Director Admin Approval (Pre-Management)</h6>
+                                    <p class="fs-12 text-muted mb-0 mt-1">Pre-Management review before Super Admin / Management Final Approval.</p>
+                                </div>
+                            <?php endif; ?>
+                        </div>
                         <!-- Step 3: Management Approval (Required for > ৳10,000) -->
                         <div class="d-flex gap-3 mb-4 position-relative align-items-start">
                             <?php if (in_array($req['status'], ['approved', 'paid'])): ?>

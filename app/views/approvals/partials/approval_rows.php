@@ -75,7 +75,8 @@
                                 $sessionRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
                                 $isChiefOfficer = (in_array($userRoleId, [33, 34, 35], true) || in_array($sessionRoleName, ['chief officer', 'management viewer', 'seal ceo'], true));
 
-                                $isManagementUser = (in_array($userRoleId, [1, 3], true) || in_array($sessionRoleName, ['super admin', 'admin', 'management'], true)) && !$isChiefOfficer;
+                                $isDirectorAdminUser = ($sessionRoleName === 'director_admin');
+                                $isManagementUser = !$isDirectorAdminUser && (in_array($userRoleId, [1, 3], true) || in_array($sessionRoleName, ['super admin', 'admin', 'management'], true)) && !$isChiefOfficer;
                                 $isSiteOperator = in_array($userRoleId, [20, 32], true) || strpos($sessionRoleName, 'operation head') !== false || strpos($sessionRoleName, 'admin & operation') !== false;
                                 $isAccountsHeadUser = ($userRoleId === 30) || strpos($sessionRoleName, 'accounts head') !== false;
                                 $isAccountsStaffUser = ($userRoleId === 6) || (strpos($sessionRoleName, 'account') !== false && !$isAccountsHeadUser);
@@ -141,6 +142,11 @@
                                             $isActionableByMe = true;
                                             $canUserApprove = true;
                                         }
+                                    } elseif ($reqApproveRole === 'director_admin' && $isPendingStatus) {
+                                        if ($isDirectorAdminUser || $isManagementUser) {
+                                            $isActionableByMe = true;
+                                            $canUserApprove = true;
+                                        }
                                     } elseif ($reqApproveRole === 'management' && $isPendingStatus) {
                                         if ($isManagementUser) {
                                             $isActionableByMe = true;
@@ -174,6 +180,11 @@
                                     }
                                 } elseif ($isSiteOperator) {
                                     if ($isPendingStatus && in_array($reqApproveRole, ['management', 'operations', '']) && (strtolower($req['op_head_status'] ?? '') !== 'approved')) {
+                                        $isActionableByMe = true;
+                                        $canUserApprove = true;
+                                    }
+                                } elseif ($isDirectorAdminUser) {
+                                    if ($isPendingStatus && strpos($reqApproveRole, 'director_admin') !== false && strtolower($req['director_admin_status'] ?? 'pending') !== 'approved') {
                                         $isActionableByMe = true;
                                         $canUserApprove = true;
                                     }
@@ -653,6 +664,21 @@
                                                         </span>
                                                     </div>
                                                 <?php endif; ?>
+                                                <?php if (strtolower($req['director_admin_status'] ?? '') === 'approved' || !empty($req['director_admin_by'])): ?>
+                                                    <div class="p-1 px-2 rounded-2 bg-info-subtle border border-info-subtle text-start d-flex align-items-center justify-content-between"
+                                                         title="<?= htmlspecialchars(($req['director_admin_name'] ?? 'Director Admin') . (!empty($req['director_admin_at']) ? ' • ' . date('d M, Y h:i A', strtotime($req['director_admin_at'])) : '')) ?>">
+                                                        <div class="d-flex align-items-center gap-1 text-truncate me-1">
+                                                            <i class="fa-solid fa-check-double text-info flex-shrink-0" style="font-size: 10px;"></i>
+                                                            <span class="fw-bold text-dark text-truncate" style="font-size: 10.5px; max-width: 110px;">
+                                                                <?= htmlspecialchars(!empty($req['director_admin_name']) ? $req['director_admin_name'] : 'Director Admin') ?>
+                                                            </span>
+                                                            <span class="badge bg-info text-dark p-0 px-1" style="font-size: 8px;">Dir.Admin</span>
+                                                        </div>
+                                                        <span class="text-info fw-semibold flex-shrink-0" style="font-size: 9.5px;">
+                                                            <?= !empty($req['director_admin_at']) ? date('d M, h:i A', strtotime($req['director_admin_at'])) : 'Approved' ?>
+                                                        </span>
+                                                    </div>
+                                                <?php endif; ?>
                                                 <?php include __DIR__ . '/fr_mgmt_approvals_block.php'; ?>
                                             </div>
 
@@ -739,7 +765,22 @@
 
                                                 <!-- Layer 3: Management Final Approval (Only if distinct Management approved, or multiple partial approvals) -->
                                                 <?php if (count($req['mgmt_approvals'] ?? []) > 1 || (($req['fr_status'] ?? '') === 'partially_approved')): ?>
-                                                    <?php include __DIR__ . '/fr_mgmt_approvals_block.php'; ?>
+                                                    <?php if (strtolower($req['director_admin_status'] ?? '') === 'approved' || !empty($req['director_admin_by'])): ?>
+                                                    <div class="p-1 px-2 rounded-2 bg-info-subtle border border-info-subtle text-start d-flex align-items-center justify-content-between"
+                                                         title="<?= htmlspecialchars(($req['director_admin_name'] ?? 'Director Admin') . (!empty($req['director_admin_at']) ? ' • ' . date('d M, Y h:i A', strtotime($req['director_admin_at'])) : '')) ?>">
+                                                        <div class="d-flex align-items-center gap-1 text-truncate me-1">
+                                                            <i class="fa-solid fa-check-double text-info flex-shrink-0" style="font-size: 10px;"></i>
+                                                            <span class="fw-bold text-dark text-truncate" style="font-size: 10.5px; max-width: 110px;">
+                                                                <?= htmlspecialchars(!empty($req['director_admin_name']) ? $req['director_admin_name'] : 'Director Admin') ?>
+                                                            </span>
+                                                            <span class="badge bg-info text-dark p-0 px-1" style="font-size: 8px;">Dir.Admin</span>
+                                                        </div>
+                                                        <span class="text-info fw-semibold flex-shrink-0" style="font-size: 9.5px;">
+                                                            <?= !empty($req['director_admin_at']) ? date('d M, h:i A', strtotime($req['director_admin_at'])) : 'Approved' ?>
+                                                        </span>
+                                                    </div>
+                                                <?php endif; ?>
+                                                <?php include __DIR__ . '/fr_mgmt_approvals_block.php'; ?>
                                                 <?php elseif ($isMgmtDistinct): ?>
                                                     <?php
                                                     $approverTooltip = trim(
@@ -931,6 +972,26 @@
                                                 <a href="<?= $targetUrl ?>" class="btn btn-sm btn-light text-dark rounded-2 px-2 border" title="View Incentive Management">
                                                     <i class="fa-solid fa-eye"></i>
                                                 </a>
+                                            <?php elseif ($reqApproveRole === 'director_admin'): ?>
+                                                <?php if ($canUserApprove): ?>
+                                                    <button type="button" class="btn btn-sm btn-info text-dark rounded-2 px-2.5 shadow-sm fw-semibold me-1"
+                                                        onclick="approveDirectorAdmin(<?= (int)$req['id'] ?>, '<?= htmlspecialchars(addslashes($req['title'] ?? 'Sales Incentive Claim')) ?>', '<?= number_format($req['approved_amount'] > 0 ? $req['approved_amount'] : $req['request_amount'], 2) ?>')"
+                                                        title="Approve as Director Admin">
+                                                        <i class="fa-solid fa-circle-check me-1"></i>Approve (Director Admin)
+                                                    </button>
+                                                    <button type="button" class="btn btn-sm btn-outline-danger rounded-2 px-2 shadow-sm fw-semibold me-1"
+                                                        onclick="rejectDirectorAdmin(<?= (int)$req['id'] ?>)"
+                                                        title="Reject Claim">
+                                                        <i class="fa-solid fa-xmark"></i>
+                                                    </button>
+                                                <?php else: ?>
+                                                    <span class="badge bg-light text-muted border rounded-2 px-2 py-1 extra-small me-1" title="Awaiting Director Admin approval">
+                                                        <i class="fa-solid fa-lock text-warning me-1"></i>Awaiting Director Admin
+                                                    </span>
+                                                <?php endif; ?>
+                                                <a href="<?= $targetUrl ?>" class="btn btn-sm btn-light text-dark rounded-2 px-2 border" title="View Incentive Management">
+                                                    <i class="fa-solid fa-eye"></i>
+                                                </a>
                                             <?php elseif ($reqApproveRole === 'management'): ?>
                                                 <?php if ($canUserApprove): ?>
                                                     <button type="button" class="btn btn-sm btn-success rounded-2 px-2.5 shadow-sm fw-semibold me-1"
@@ -1048,7 +1109,23 @@
                                                     <i class="fa-solid fa-eye me-1"></i>View Details
                                                 </a>
                                             <?php elseif ($canUserApprove): ?>
-                                                <?php if ($sourceTable === 'lead_bookings'): ?>
+                                                <?php if ($isDirectorAdminUser): ?>
+                                                    <button type="button" class="btn btn-sm btn-info text-dark rounded-2 px-2.5 shadow-sm fw-semibold me-1"
+                                                        onclick="approveDirectorAdmin(<?= (int)$req['id'] ?>, '<?= htmlspecialchars(addslashes($req['title'] ?? 'Approval Request')) ?>', '<?= number_format($req['approved_amount'] > 0 ? $req['approved_amount'] : $req['request_amount'], 2) ?>')"
+                                                        title="Approve as Director Admin and forward to Super Admin">
+                                                        <i class="fa-solid fa-circle-check me-1"></i>Approve (Dir. Admin)
+                                                    </button>
+                                                    <button type="button" class="btn btn-sm btn-outline-danger rounded-2 px-2 shadow-sm fw-semibold me-1"
+                                                        onclick="rejectDirectorAdmin(<?= (int)$req['id'] ?>)"
+                                                        title="Reject Request">
+                                                        <i class="fa-solid fa-xmark"></i>
+                                                    </button>
+                                                    <?php if (!empty($targetUrl) && $targetUrl !== 'javascript:void(0)'): ?>
+                                                        <a href="<?= $targetUrl ?>" class="btn btn-sm btn-light text-dark rounded-2 px-2 border" title="View Module Details">
+                                                            <i class="fa-solid fa-eye"></i>
+                                                        </a>
+                                                    <?php endif; ?>
+                                                <?php elseif ($sourceTable === 'lead_bookings'): ?>
                                                     <button type="button" class="btn btn-sm btn-primary rounded-2 px-3 shadow-sm fw-semibold"
                                                         onclick="openDiscountApprovalModal(<?= htmlspecialchars(json_encode([
                                                             'id' => (int)$req['id'],

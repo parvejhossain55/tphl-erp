@@ -68,8 +68,8 @@
     }
     $isSbSalesManager = function_exists('isSalesManager') && isSalesManager();
     $isSbHeadOfSales = ($sbUserRoleId === 9 || $sbUserSecRoleId === 9) && !$isSbSalesManager;
-    $sbIsPureSalesLeadership = ($isSbSalesManager || $isSbHeadOfSales) && !in_array($sbUserRoleId, [1, 3, 20, 32, 33, 34, 35], true);
-    $mgmtRoleIds = $isSbSalesManager ? [1, 3, 33, 34, 35] : [1, 3, 33, 34, 35, 38];
+    $sbIsPureSalesLeadership = ($isSbSalesManager || $isSbHeadOfSales) && !in_array($sbUserRoleId, [1, 3, 20, 32, 33, 34, 35, 42], true);
+    $mgmtRoleIds = $isSbSalesManager ? [1, 3, 33, 34, 35, 42] : [1, 3, 33, 34, 35, 38, 42];
     $isManagement = !$sbIsPureSalesLeadership && (
         in_array($sbUserRoleId, $mgmtRoleIds, true) 
         || in_array($sbUserSecRoleId, $mgmtRoleIds, true) 
@@ -190,7 +190,7 @@
         $ur = (int)($_SESSION['user']['role_id'] ?? 0);
         $roleNameLower = strtolower($_SESSION['user']['role_name'] ?? '');
         $qcRoles = [1, 24, 25];
-        $mgmtRoles = [1, 3, 22, 20, 32, 38];
+        $mgmtRoles = [1, 3, 22, 20, 32, 38, 42];
         $isQc = in_array($ur, $qcRoles) || str_contains($roleNameLower, 'qc') || str_contains($roleNameLower, 'audit') || hasPermission('QC & Internal Audit');
         $isMgmt = in_array($ur, $mgmtRoles) || str_contains($roleNameLower, 'operation') || str_contains($roleNameLower, 'operator') || str_contains($roleNameLower, 'management') || str_contains($roleNameLower, 'admin') || str_contains($roleNameLower, 'pm head') || str_contains($roleNameLower, 'director');
         if (in_array($ur, [33, 34, 35], true) || in_array($roleNameLower, ['chief officer', 'management viewer', 'seal ceo'], true)) {
@@ -287,8 +287,8 @@
         $canAccessTeamPerformance = !empty($isDeptHead)
             || !empty($hasReportees)
             || !empty($hasReportingBoss)
-            || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 2, 3], true)
-            || in_array((int)($_SESSION['user']['secondary_role_id'] ?? 0), [1, 2, 3], true);
+            || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 2, 3, 42], true)
+            || in_array((int)($_SESSION['user']['secondary_role_id'] ?? 0), [1, 2, 3, 42], true);
 
         $canViewMgmtOverviewV2 = hasPermission('Management Task Overview');
 
@@ -307,7 +307,7 @@
         $loggedUserId = (int) $_SESSION['user']['id'];
         $loggedRoleId = (int) ($_SESSION['user']['role_id'] ?? 0);
 
-        if (in_array($loggedRoleId, [1, 3, 33, 34, 35, 38])) {
+        if (in_array($loggedRoleId, [1, 3, 33, 34, 35, 38, 42])) {
             // Admin / Full Management: count ALL types of pending
             // 1. Dept head pending (awaiting their approval)
             $resDept = $db->query("
@@ -316,7 +316,7 @@
                 LEFT JOIN users u ON fr.requested_by = u.id
                 LEFT JOIN employees e ON (e.user_id = u.id OR e.id = u.employee_id)
                 WHERE fr.status = 'pending_dept' 
-                  AND (e.reporting_user_id = $loggedUserId OR $loggedRoleId IN (1, 3))
+                  AND (e.reporting_user_id = $loggedUserId OR $loggedRoleId IN (1, 3, 42))
             ");
             if ($resDept) $pendingFundReqTotalCount += (int)($resDept->fetch_assoc()['total'] ?? 0);
 
@@ -422,14 +422,14 @@
                 $sbAssetModel     = new AssetManagement($db);
                 $sbRoleNameLower  = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
                 $sbIsChiefOfficer = (in_array($sidebarRoleId, [33, 34, 35], true) || in_array($sbRoleNameLower, ['chief officer', 'management viewer', 'seal ceo'], true));
-                $sbIsSuperAdmin   = (in_array($sidebarRoleId, [1, 3, 38], true) || in_array($sbRoleNameLower, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($sbRoleNameLower, 'director') !== false || strpos($sbRoleNameLower, 'dceo') !== false) && !$sbIsChiefOfficer;
+                $sbIsSuperAdmin   = ($sbRoleNameLower !== 'director_admin') && (in_array($sidebarRoleId, [1, 3, 38, 42], true) || in_array($sbRoleNameLower, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || strpos($sbRoleNameLower, 'director') !== false || strpos($sbRoleNameLower, 'dceo') !== false) && !$sbIsChiefOfficer;
                 $sbIsOperations   = ($sbIsSuperAdmin || in_array($sidebarRoleId, [20, 32], true) || strpos($sbRoleNameLower, 'operation head') !== false || strpos($sbRoleNameLower, 'admin & operation') !== false) && !$sbIsChiefOfficer;
                 $sbIsOpHead       = (in_array($sidebarRoleId, [20, 32], true) || strpos($sbRoleNameLower, 'operation head') !== false || strpos($sbRoleNameLower, 'admin & operation') !== false) && !$sbIsChiefOfficer;
                 $sbIsPurchaseHead = ($sbIsSuperAdmin || in_array($sidebarRoleId, [17, 31], true)) && !$sbIsChiefOfficer;
                 $sbIsQcAudit      = ($sbIsSuperAdmin || in_array($sidebarRoleId, [24, 25], true)) && !$sbIsChiefOfficer;
                 $sbIsManagement   = $sbIsSuperAdmin && !$sbIsChiefOfficer;
                 $sbIsAccounts     = ($sbIsSuperAdmin || in_array($sidebarRoleId, [6, 30], true) || strpos($sbRoleNameLower, 'account') !== false) && !$sbIsChiefOfficer;
-                $sbIsGlobalViewer = in_array($sidebarRoleId, [1, 3, 38, 33, 34, 35, 6, 17, 20, 24, 25, 30, 31, 32], true);
+                $sbIsGlobalViewer = in_array($sidebarRoleId, [1, 3, 38, 33, 34, 35, 6, 17, 20, 24, 25, 30, 31, 32, 42], true);
 
                 if (!$sbIsChiefOfficer) {
                     $sbPendingList = $sbAssetModel->getExtraPurchases([
@@ -449,7 +449,7 @@
                 }
             }
             // 1. Pending Purchase Requests awaiting role-specific action
-            if (in_array($sidebarRoleId, [1, 3, 38])) {
+            if (in_array($sidebarRoleId, [1, 3, 38, 42])) {
                 // Admin / Super Admin: Submitted PRs awaiting approval OR Approved PRs awaiting executive assignment
                 $prRes = $db->query("
                     SELECT COUNT(*) AS c 
@@ -565,7 +565,7 @@
             $isExecutiveAdmin = ($sbRoleName === 'executive - admin');
             $sbIsChiefOfficer = (in_array($sidebarRoleId, [33, 34, 35], true) || strpos($sbRoleName, 'chief officer') !== false || strpos($sbRoleName, 'management viewer') !== false || strpos($sbRoleName, 'seal ceo') !== false);
             $isQcRole = !$sbIsChiefOfficer && (in_array($sidebarRoleId, [24, 25]) || strpos($sbRoleName, 'qc') !== false);
-            $isMgmtRole = !$sbIsChiefOfficer && !$sbIsPureSalesLeadership && !$isExecutiveAdmin && (in_array($sidebarRoleId, [1, 3, 20, 32, 38]) || strpos($sbRoleName, 'admin') !== false || strpos($sbRoleName, 'management') !== false || strpos($sbRoleName, 'operation') !== false);
+            $isMgmtRole = !$sbIsChiefOfficer && !$sbIsPureSalesLeadership && !$isExecutiveAdmin && (in_array($sidebarRoleId, [1, 3, 20, 32, 38, 42]) || strpos($sbRoleName, 'admin') !== false || strpos($sbRoleName, 'management') !== false || strpos($sbRoleName, 'operation') !== false);
             $isAccExecutiveRole = ($sidebarRoleId === 36 || strpos($sbRoleName, 'executive') !== false || (function_exists('isAccountsExecutive') && isAccountsExecutive()));
             $isAccountsRole = !$sbIsChiefOfficer && !$isAccExecutiveRole && (in_array($sidebarRoleId, [6, 30]) || strpos($sbRoleName, 'accounts') !== false);
 
@@ -662,7 +662,7 @@
                 <?php
                 $cprRoleId       = (int)($_SESSION['user']['role_id'] ?? 0);
                 $cprSecRoleId    = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
-                $cprAllowedRoles = [1, 3, 17, 20, 24, 30, 33, 34, 35, 38];
+                $cprAllowedRoles = [1, 3, 17, 20, 24, 30, 33, 34, 35, 38, 42];
                 $canSeeCpr       = hasPermission('Central Payment Report')
                     || in_array($cprRoleId, $cprAllowedRoles, true)
                     || ($cprSecRoleId > 0 && in_array($cprSecRoleId, $cprAllowedRoles, true));
@@ -809,9 +809,9 @@
                     <?php 
                     $canViewOfficeTxns = !$sbIsPureSalesLeadership && (
                         !empty($isManagement) 
-                        || in_array((int)($sbUserRoleId ?? 0), [1, 3, 6, 20, 24, 25, 30, 32, 33, 34, 35, 38])
-                        || in_array((int)($sbUserSecRoleId ?? 0), [1, 3, 6, 20, 24, 25, 30, 32, 33, 34, 35, 38])
-                        || in_array((int)($sbUserPriRoleId ?? 0), [1, 3, 6, 20, 24, 25, 30, 32, 33, 34, 35, 38])
+                        || in_array((int)($sbUserRoleId ?? 0), [1, 3, 6, 20, 24, 25, 30, 32, 33, 34, 35, 38, 42])
+                        || in_array((int)($sbUserSecRoleId ?? 0), [1, 3, 6, 20, 24, 25, 30, 32, 33, 34, 35, 38, 42])
+                        || in_array((int)($sbUserPriRoleId ?? 0), [1, 3, 6, 20, 24, 25, 30, 32, 33, 34, 35, 38, 42])
                         || stripos($sbRoleName ?? '', 'account') !== false
                         || stripos($sbRoleName ?? '', 'audit') !== false
                         || stripos($sbRoleName ?? '', 'operation') !== false
@@ -832,9 +832,9 @@
                     <?php
                     $canViewTopPayrollDisburse = !$sbIsPureSalesLeadership && (
                         !empty($isManagement)
-                        || in_array((int)($sbUserRoleId ?? 0), [1, 3, 6, 30, 33, 34, 35, 36, 38])
-                        || in_array((int)($sbUserSecRoleId ?? 0), [1, 3, 6, 30, 33, 34, 35, 36, 38])
-                        || in_array((int)($sbUserPriRoleId ?? 0), [1, 3, 6, 30, 33, 34, 35, 36, 38])
+                        || in_array((int)($sbUserRoleId ?? 0), [1, 3, 6, 30, 33, 34, 35, 36, 38, 42])
+                        || in_array((int)($sbUserSecRoleId ?? 0), [1, 3, 6, 30, 33, 34, 35, 36, 38, 42])
+                        || in_array((int)($sbUserPriRoleId ?? 0), [1, 3, 6, 30, 33, 34, 35, 36, 38, 42])
                         || stripos($sbRoleName ?? '', 'account') !== false
                         || stripos($sbRoleName ?? '', 'management') !== false
                         || stripos($sbRoleName ?? '', 'admin') !== false
@@ -856,7 +856,7 @@
                 $sidebarUserRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
                 // Allowed roles: Admin (1), Super Admin (3), Accounts (6), Accounts Head (30), Role 20, Role 32, Purchase Head (17)
                 // Excludes Chief Officer (Role 33)
-                $canViewExpenseAnalytics = !$sbIsPureSalesLeadership && in_array($sidebarUserRoleId, [1, 3, 6, 30, 20, 32, 17, 38], true);
+                $canViewExpenseAnalytics = !$sbIsPureSalesLeadership && in_array($sidebarUserRoleId, [1, 3, 6, 30, 20, 32, 17, 38, 42], true);
                 if ($canViewExpenseAnalytics): 
                 ?>
                     <!-- Expense Analytics Dashboard -->
@@ -873,7 +873,7 @@
                 // Roles allowed to access Expense Adjustments:
                 // Accounts (6, 30), Purchase (17, 23, 31), Management (1, 3, 33), Admin & Operation Head (20, 32),
                 // QC & Internal Audit (13, 24, 25), Site Engineers & PMs (12, 15, 22), or anyone who made adjustments
-                $canViewExpenseAdjustments = in_array($sidebarUserRoleId, [1, 3, 33, 6, 30, 20, 32, 13, 24, 25, 17, 23, 31, 12, 15, 22, 38], true)
+                $canViewExpenseAdjustments = in_array($sidebarUserRoleId, [1, 3, 33, 6, 30, 20, 32, 13, 24, 25, 17, 23, 31, 12, 15, 22, 38, 42], true)
                     || ($isManagement ?? false)
                     || ($isAccountsRole ?? false)
                     || ($isQcRole ?? false)
@@ -903,7 +903,7 @@
                 // Check if user has ERP Tracker access
                 $sidebar_user_id = $_SESSION['user']['id'] ?? 0;
                 $sidebar_role_id = $_SESSION['user']['role_id'] ?? 0;
-                $hasErpAccess = !$sbIsPureSalesLeadership && in_array($sidebar_role_id, [1, 3, 33, 34, 35, 38]);
+                $hasErpAccess = !$sbIsPureSalesLeadership && in_array($sidebar_role_id, [1, 3, 33, 34, 35, 38, 42]);
 
                 if (!$hasErpAccess && !$sbIsPureSalesLeadership) {
                     global $db;
@@ -928,14 +928,14 @@
                 $upcomingCount = getFollowUpCount($userId, 'upcoming');
                 $isSbSalesManager = function_exists('isSalesManager') && isSalesManager();
                 ?>
-                <?php if (hasPermission("sales & business") || $isSbSalesManager || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 7, 9, 15, 20, 22, 30, 32, 33, 34, 35, 38, 39]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 6, 7, 9, 15, 20, 22, 30, 32, 33, 34, 35, 38, 39])): ?>
+                <?php if (hasPermission("sales & business") || $isSbSalesManager || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 7, 9, 15, 20, 22, 30, 32, 33, 34, 35, 38, 39, 42]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 6, 7, 9, 15, 20, 22, 30, 32, 33, 34, 35, 38, 39, 42])): ?>
 
                     <!--Sales CATEGORY -->
                     <li class="sidebar__menu-category">
                         <span class="category-name">Sales & Business</span>
                     </li>
 
-                    <?php if (hasPermission("sales & business") || $isSbSalesManager || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 9, 20, 32, 33, 34, 35, 38]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 9, 20, 32, 33, 34, 35, 38])): ?>
+                    <?php if (hasPermission("sales & business") || $isSbSalesManager || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 9, 20, 32, 33, 34, 35, 38, 42]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 9, 20, 32, 33, 34, 35, 38, 42])): ?>
                         <!-- sales Dashboard -->
                         <li class="slide ">
                             <a href="<?= $base_url ?>/sales-dashboard"
@@ -954,7 +954,7 @@
                             </a>
                         </li>
 
-                        <?php if ((hasPermission("sales & business") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 2, 3, 5, 9, 15, 33, 34, 35]))): ?>
+                        <?php if ((hasPermission("sales & business") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 2, 3, 5, 9, 15, 33, 34, 35, 42]))): ?>
                             <!-- Sales Activity Report -->
                             <li class="slide">
                                 <a href="<?= $base_url ?>/sales-activity-report"
@@ -1123,7 +1123,7 @@
                         </li>
                     <?php endif; ?>
 
-                    <?php if ((hasPermission("sales & business") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 2, 3, 5, 6, 8, 9, 15, 20, 30, 32, 33, 34, 35, 36, 38]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 2, 3, 5, 6, 8, 9, 15, 20, 30, 32, 33, 34, 35, 36, 38]) || $isManagement)): ?>
+                    <?php if ((hasPermission("sales & business") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 2, 3, 5, 6, 8, 9, 15, 20, 30, 32, 33, 34, 35, 36, 38, 42]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 2, 3, 5, 6, 8, 9, 15, 20, 30, 32, 33, 34, 35, 36, 38, 42]) || $isManagement)): ?>
                         <!-- Sales Incentives: Single Clean Menu Links based on Role -->
                         <?php if (!$isManagement && (in_array($_SESSION['user']['role_id'] ?? 0, [5, 8, 15]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [5, 8, 15]) || (!empty($_SESSION['user']['is_team_leader']) && $_SESSION['user']['is_team_leader'] == 1))): ?>
                             <!-- My Incentive for Sales Executive, Manager, Team Leader -->
@@ -1158,7 +1158,7 @@
                         <?php endif; ?>
 
                         <!-- Sales Incentive for Management, Accounts, Sales Head, and Role 20 -->
-                        <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38]) || $isManagement): ?>
+                        <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38, 42]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38, 42]) || $isManagement): ?>
                             <li class="slide <?= isActive('incentive-management', $current_route) ?>">
                                 <a href="<?= $base_url ?>/incentive-management"
                                     class="sidebar__menu-item <?= isActive('incentive-management', $current_route) ?>">
@@ -1172,7 +1172,7 @@
                         <?php endif; ?>
 
                         <!-- Sales Incentive Target: Accessible to Management, Accounts, Role 20 (to set targets) and Sales Head (to view) -->
-                        <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38]) || $isManagement): ?>
+                        <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38, 42]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 3, 6, 9, 20, 30, 32, 33, 34, 35, 36, 38, 42]) || $isManagement): ?>
                             <li class="slide <?= isActive('sales-executive-teams', $current_route) ?>">
                                 <a href="<?= $base_url ?>/sales-executive-teams"
                                     class="sidebar__menu-item <?= isActive('sales-executive-teams', $current_route) ?>">
@@ -1249,7 +1249,7 @@
                         </ul>
                     </li>
 
-                    <?php if (!$sbIsPureSalesLeadership && (hasPermission("sales & business") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 2, 3, 5, 6, 7, 9, 15, 30, 33, 34, 35, 36, 39]))): ?>
+                    <?php if (!$sbIsPureSalesLeadership && (hasPermission("sales & business") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 2, 3, 5, 6, 7, 9, 15, 30, 33, 34, 35, 36, 39, 42]))): ?>
                         <!-- Flats Manage -->
                         <li class="slide has-sub <?= isActive(['create-flat', 'flat-lists'], $current_route) ? 'active' : '' ?>">
                             <a href="javascript:void(0);"
@@ -1273,11 +1273,11 @@
                         </li>
                     <?php endif; ?>
 
-                    <?php if ((hasPermission("sales & business") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 2, 3, 5, 6, 8, 9, 15, 20, 30, 32, 33, 34, 35, 36, 38]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 2, 3, 5, 6, 8, 9, 15, 20, 30, 32, 33, 34, 35, 36, 38]) || $isManagement)): ?>
+                    <?php if ((hasPermission("sales & business") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 2, 3, 5, 6, 8, 9, 15, 20, 30, 32, 33, 34, 35, 36, 38, 42]) || in_array($_SESSION['user']['secondary_role_id'] ?? 0, [1, 2, 3, 5, 6, 8, 9, 15, 20, 30, 32, 33, 34, 35, 36, 38, 42]) || $isManagement)): ?>
 
 
                         <!-- Teams Manage for Sales -->
-                        <?php if (!$isSbSalesManager && (hasPermission("Sales Team") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 9, 38]) || (int)($_SESSION['user']['secondary_role_id'] ?? 0) === 9)): ?>
+                        <?php if (!$isSbSalesManager && (hasPermission("Sales Team") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 9, 38, 42]) || (int)($_SESSION['user']['secondary_role_id'] ?? 0) === 9)): ?>
                             <li class="slide ">
                                 <a href="<?= $base_url ?>/teams"
                                     class="sidebar__menu-item <?= isActive('teams', $current_route) ?>">
@@ -1516,7 +1516,7 @@
                 <!-- for sales executive  -->
 
                 <?php 
-                $isMgmtUserForDM = !$sbIsPureSalesLeadership && (!empty($isManagement) || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 33, 34, 35, 38], true));
+                $isMgmtUserForDM = !$sbIsPureSalesLeadership && (!empty($isManagement) || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 33, 34, 35, 38, 42], true));
                 if ($isMgmtUserForDM && !hasPermission("Digital Marketing Panel") && ($_SESSION['user']['role_id'] ?? 0) != 10 && ($_SESSION['user']['secondary_role_id'] ?? 0) != 10): 
                 ?>
                     <li class="slide ">
@@ -1935,7 +1935,7 @@
                         </ul>
                     </li>
 
-                    <?php if (hasPermission("HRM Management") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 34, 35, 4, 38])): ?>
+                    <?php if (hasPermission("HRM Management") || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 34, 35, 4, 38, 42])): ?>
                         <!-- Tipsoi Reports -->
                         <li
                             class="slide has-sub <?= isActive(['tipsoi-monthly-report', 'tipsoi-daily-report', 'tipsoi-department-report'], $current_route) ? 'active open' : '' ?>">
@@ -2146,7 +2146,7 @@
                 <?php endif; ?>
 
                 <!-- User Activity Log — Admin / Management only -->
-                <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 34, 35, 38])): ?>
+                <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 34, 35, 38, 42])): ?>
                     <li class="slide <?= isActive('user-activity-log', $current_route) ?>">
                         <a href="<?= $base_url ?>/user-activity-log"
                             class="sidebar__menu-item <?= isActive('user-activity-log', $current_route) ?>">
@@ -2279,7 +2279,7 @@
                 <?php
                 $mealUserRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
                 $mealUserRoleName = strtolower($_SESSION['user']['role_name'] ?? '');
-                $canAccessMealTracker = in_array($mealUserRoleId, [1, 3, 4, 20, 32, 33, 34, 35])
+                $canAccessMealTracker = in_array($mealUserRoleId, [1, 3, 4, 20, 32, 33, 34, 35, 42])
                     || (!($isExecutiveAdmin ?? false) && strpos($mealUserRoleName, 'admin') !== false)
                     || (strpos($mealUserRoleName, 'operation') !== false)
                     || (strpos($mealUserRoleName, 'hr') !== false)
@@ -2526,9 +2526,9 @@
                 <!--Start CED  -->
                 <?php 
                 $isClientCommUser = (function_exists('isCreditRecovery') && isCreditRecovery()) 
-                    && !in_array($sbUserRoleId, [1, 3, 7, 33, 34, 35, 38, 39], true)
+                    && !in_array($sbUserRoleId, [1, 3, 7, 33, 34, 35, 38, 39, 42], true)
                     && (strpos(strtolower($_SESSION['user']['role_name'] ?? ''), 'experience') === false);
-                $canViewCedCategory = (hasPermission("CED Manage") || in_array($sbUserRoleId, [1, 3, 7, 33, 34, 35, 37, 38, 39]) || $isClientCommUser) && ($sbUserRoleId != 9);
+                $canViewCedCategory = (hasPermission("CED Manage") || in_array($sbUserRoleId, [1, 3, 7, 33, 34, 35, 37, 38, 39, 42]) || $isClientCommUser) && ($sbUserRoleId != 9);
 
                 $sbTodayFollowupCount = 0;
                 $sbUpcomingFollowupCount = 0;
@@ -2668,7 +2668,7 @@
                                 <span class="sidebar__menu-label">Manage Project EMI</span>
                             </a>
                         </li>
-                        <?php if (in_array($sbUserRoleId, [1, 3, 33, 38, 39], true) || (function_exists('isHeadOfClientExperience') && isHeadOfClientExperience())): ?>
+                        <?php if (in_array($sbUserRoleId, [1, 3, 33, 38, 39, 42], true) || (function_exists('isHeadOfClientExperience') && isHeadOfClientExperience())): ?>
                             <li class="slide <?= isActive('manage-projects-for-ced', $current_route) ?>">
                                 <a href="<?= $base_url ?>/manage-projects-for-ced"
                                     class="sidebar__menu-item <?= isActive('manage-projects-for-ced', $current_route) ?>">
@@ -3024,7 +3024,7 @@
                         </a>
                     </li>
 
-                    <?php if ((!$isManagement || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 38])) && !$isSbAccExec): ?>
+                    <?php if ((!$isManagement || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 33, 38, 42])) && !$isSbAccExec): ?>
                         <li
                             class="slide has-sub <?= isActive(['create-cashout-request', 'admin-cashout-requests', 'expense-adjustments'], $current_route) ? 'active' : '' ?>">
                             <a href="javascript:void(0);"
@@ -3332,14 +3332,14 @@
                 <!-- ==================== PHASE 2: CONSTRUCTION MANAGEMENT ==================== -->
                 <?php if (($_SESSION['user']['role_id'] ?? 0) != 9 && ($_SESSION['user']['role_id'] ?? 0) != 33): // Hide Construction module for role 9 and 33 ?>
                     <?php
-                    $hasConPerms = hasPermission('Construction Management') || hasPermission('site engineer dashboard') || in_array($_SESSION['user']['role_id'] ?? 0, [20, 32]) || hasPermission('Purchase order') || hasPermission('Purchase to Payment Report') || ($_SESSION['user']['role_id'] ?? 0) == 23 || hasPermission('Project Draft Design') || hasPermission('Land Study') || hasPermission('Architect Design') || hasPermission('Estimator dashboard') || hasPermission('Project structure design') || hasPermission('QC Dashboard') || hasPermission('Project Manage') || hasPermission('Estimate Budget') || hasPermission('Work Order') || hasPermission('Working Plan') || hasPermission('Project Target Set') || hasPermission('Budget Extend') || hasPermission('Material Manage') || hasPermission('Operators & Bills') || hasPermission('Project Report') || hasPermission('Bill & Payments') || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 30, 34, 35]);
+                    $hasConPerms = hasPermission('Construction Management') || hasPermission('site engineer dashboard') || in_array($_SESSION['user']['role_id'] ?? 0, [20, 32]) || hasPermission('Purchase order') || hasPermission('Purchase to Payment Report') || ($_SESSION['user']['role_id'] ?? 0) == 23 || hasPermission('Project Draft Design') || hasPermission('Land Study') || hasPermission('Architect Design') || hasPermission('Estimator dashboard') || hasPermission('Project structure design') || hasPermission('QC Dashboard') || hasPermission('Project Manage') || hasPermission('Estimate Budget') || hasPermission('Work Order') || hasPermission('Working Plan') || hasPermission('Project Target Set') || hasPermission('Budget Extend') || hasPermission('Material Manage') || hasPermission('Operators & Bills') || hasPermission('Project Report') || hasPermission('Bill & Payments') || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 30, 34, 35, 42]);
                     if ($hasConPerms && (int)($_SESSION['user']['role_id'] ?? 0) !== 14):
                         ?>
                         <li class="sidebar__menu-category">
                             <span class="category-name">Construction </span>
                         </li>
                     <?php endif; ?>
-                    <?php if (hasPermission('Construction Management') || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 15, 34, 35, 38], true)): ?>
+                    <?php if (hasPermission('Construction Management') || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 15, 34, 35, 38, 42], true)): ?>
                         <li class="slide ">
                             <a href="<?= $base_url ?>/con-dashboard"
                                 class="sidebar__menu-item <?= isActive('con-dashboard', $current_route) ?>">
@@ -3359,7 +3359,7 @@
                         </li>
                     <?php endif; ?>
 
-                    <?php if (in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 20, 22, 32, 33, 34, 35], true)): ?>
+                    <?php if (in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 20, 22, 32, 33, 34, 35, 42], true)): ?>
                         <li class="slide">
                             <a href="<?= $base_url ?>/con-central-oversight"
                                 class="sidebar__menu-item <?= isActive('con-central-oversight', $current_route) ?>">
@@ -3369,7 +3369,7 @@
                         </li>
                     <?php endif; ?>
 
-                    <?php if (in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 12, 15, 22, 34, 35, 38])): ?>
+                    <?php if (in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 12, 15, 22, 34, 35, 38, 42])): ?>
                         <li class="slide">
                             <a href="<?= $base_url ?>/con-progress-report"
                                 class="sidebar__menu-item <?= isActive('con-progress-report', $current_route) ?>">
@@ -3379,7 +3379,7 @@
                         </li>
                     <?php endif; ?>
 
-                    <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 15, 22, 34, 35, 38])): ?>
+                    <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 15, 22, 34, 35, 38, 42])): ?>
                         <li class="slide">
                             <a href="<?= $base_url ?>/con-projects"
                                 class="sidebar__menu-item <?= isActive('con-projects', $current_route) ?>">
@@ -3390,7 +3390,7 @@
                     <?php endif; ?>
 
                     <?php
-                    $showAllPhases = in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 15, 22, 34, 35, 38]);
+                    $showAllPhases = in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 15, 22, 34, 35, 38, 42]);
                     if (!empty($_SESSION['active_project_id']) && $showAllPhases):
                         $projectSubRoutes = ['con-project', 'con-project-timeline', 'con-phase-plan', 'con-floor-setup', 'con-monthly-targets', 'con-monthly-target', 'con-monthly-review', 'con-risk-dashboard'];
                         $isProjectActive = isActive($projectSubRoutes, $current_route);
@@ -3653,7 +3653,7 @@
 
 
                     <!-- Pre-Construction — only show if user has at least one permission -->
-                    <?php if (hasPermission('Land Study') || hasPermission('Architect Design') || hasPermission('Project structure design') || hasPermission('Project Draft Design') || hasPermission('Project Drawing') || hasPermission('Soil tests') || hasPermission('Construction Management') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 12, 15, 19, 22])): ?>
+                    <?php if (hasPermission('Land Study') || hasPermission('Architect Design') || hasPermission('Project structure design') || hasPermission('Project Draft Design') || hasPermission('Project Drawing') || hasPermission('Soil tests') || hasPermission('Construction Management') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 12, 15, 19, 22, 42])): ?>
                         <li
                             class="slide has-sub <?= isActive(['con-land-visibility-studies', 'con-land-acquisitions', 'con-land-requisitions', 'con-land-ledger', 'con-architect-engineering', 'con-design-types', 'con-project-drawings', 'con-soil-tests', 'con-work-types', 'con-work-type-create', 'con-work-type-edit', 'legal-sheet-lists', 'create-legal-sheet'], $current_route) ? 'active' : '' ?>">
                             <a href="javascript:void(0);"
@@ -3672,7 +3672,7 @@
                                             href="<?= $base_url ?>/con-land-visibility-studies">Land Visibility Study</a>
                                     </li>
                                 <?php endif; ?>
-                                <?php if (isset($_SESSION['user']['role_id']) && in_array($_SESSION['user']['role_id'], [1, 3, 6, 14, 30, 34, 35, 38])): ?>
+                                <?php if (isset($_SESSION['user']['role_id']) && in_array($_SESSION['user']['role_id'], [1, 3, 6, 14, 30, 34, 35, 38, 42])): ?>
                                     <li
                                         class="slide <?= isActive(['con-land-acquisitions', 'con-land-acquisitions/create', 'con-land-acquisitions/edit'], $current_route) ? 'active' : '' ?>">
                                         <a class="sidebar__menu-item <?= isActive(['con-land-acquisitions', 'con-land-acquisitions/create', 'con-land-acquisitions/edit'], $current_route) ? 'active' : '' ?>"
@@ -3835,7 +3835,7 @@
                     <?php endif; ?>
                     <!-- ====== END Site Operations ====== -->
 
-                    <?php if (hasPermission('Material Manage') || hasPermission('Project Material Report') || hasPermission('Estimator dashboard') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 17, 31, 38])): ?>
+                    <?php if (hasPermission('Material Manage') || hasPermission('Project Material Report') || hasPermission('Estimator dashboard') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 17, 31, 38, 42])): ?>
                         <!-- Module 3: Materials & Inventory -->
                         <li
                             class="slide has-sub <?= isActive(['con-materials', 'con-material-create', 'con-warehouses', 'con-warehouse-create', 'con-stocks', 'con-project-materials-report'], $current_route) ? 'active' : '' ?>">
@@ -3872,7 +3872,7 @@
                                         class="sidebar__menu-item <?= isActive('con-stocks', $current_route) ?>">Stock
                                         Levels</a>
                                 </li>
-                                <?php if (hasPermission('Project Material Report') || hasPermission('Material Manage') || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 38])): ?>
+                                <?php if (hasPermission('Project Material Report') || hasPermission('Material Manage') || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 38, 42])): ?>
                                     <li class="slide">
                                         <a href="<?= $base_url ?>/con-project-materials-report"
                                             class="sidebar__menu-item <?= isActive('con-project-materials-report', $current_route) ?>">Project Material Report</a>
@@ -3883,8 +3883,8 @@
                     <?php endif; ?>
 
                     <?php
-                    $canAccessProcurementMenu = hasPermission('Purchase order') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 12, 15, 17, 22, 23, 31, 38]);
-                    $canAccessP2PReportMenu   = hasPermission('Purchase to Payment Report') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3]);
+                    $canAccessProcurementMenu = hasPermission('Purchase order') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 12, 15, 17, 22, 23, 31, 38, 42]);
+                    $canAccessP2PReportMenu   = hasPermission('Purchase to Payment Report') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 42]);
                     if ($canAccessProcurementMenu || $canAccessP2PReportMenu):
                     ?>
                         <!-- Module 5: Procurement -->
@@ -3947,7 +3947,7 @@
                         </li>
                     <?php endif; ?>
 
-                    <?php if (hasPermission('Vendor Manage') || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 17, 20, 22, 23, 30, 31, 32, 33, 34, 35, 38])): ?>
+                    <?php if (hasPermission('Vendor Manage') || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 6, 17, 20, 22, 23, 30, 31, 32, 33, 34, 35, 38, 42])): ?>
                         <!-- Module 6: Vendors -->
 
                         <li
@@ -4005,7 +4005,7 @@
                     <?php endif; ?>
 
                     <!-- Module 7:Operation And  Receiving & QC -->
-                    <?php if (hasPermission('Material Issue') || hasPermission('QC & Internal Audit') || hasPermission('QC Dashboard') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 13, 20, 22, 23, 24, 25])): ?>
+                    <?php if (hasPermission('Material Issue') || hasPermission('QC & Internal Audit') || hasPermission('QC Dashboard') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 13, 20, 22, 23, 24, 25, 42])): ?>
                         <li
                             class="slide has-sub <?= isActive(['con-material-receivings', 'con-material-receiving-qc', 'con-stocks', 'con-material-returns', 'con-wastage', 'con-wastage-create'], $current_route) ? 'active' : '' ?>">
                             <a href="javascript:void(0);"
@@ -4037,7 +4037,7 @@
                                         class="sidebar__menu-item <?= isActive('con-stocks', $current_route) ?>">Stock
                                         Levels</a>
                                 </li>
-                                <?php if (hasPermission('Project Material Report') || hasPermission('Material Manage') || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 38])): ?>
+                                <?php if (hasPermission('Project Material Report') || hasPermission('Material Manage') || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 38, 42])): ?>
                                     <li class="slide">
                                         <a href="<?= $base_url ?>/con-project-materials-report"
                                             class="sidebar__menu-item <?= isActive('con-project-materials-report', $current_route) ?>">Project Material Report</a>
@@ -4102,7 +4102,7 @@
 
                     <!-- ====== Operators & Bills (Batch 2 NEW) ====== -->
                     <?php 
-                    $contractorAllowedRoles = [1, 3, 15, 17, 20, 22, 23, 31, 32, 33, 34, 35, 38];
+                    $contractorAllowedRoles = [1, 3, 15, 17, 20, 22, 23, 31, 32, 33, 34, 35, 38, 42];
                     $userRoleId = (int) ($_SESSION['user']['role_id'] ?? 0);
                     $userSecRoleId = (int) ($_SESSION['user']['secondary_role_id'] ?? 0);
                     $userRoleName = strtolower($_SESSION['user']['role_name'] ?? '');
@@ -4142,7 +4142,7 @@
 
 
                     <!-- ====== Operators & Bills (Batch 2 NEW) ====== -->
-                    <?php if (hasPermission('Contractor Bill') || hasPermission('QC & Internal Audit') || hasPermission('Operation manage') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 6, 12, 15, 17, 20, 22, 23, 24, 25, 30, 31, 32, 33, 34, 35, 38])): ?>
+                    <?php if (hasPermission('Contractor Bill') || hasPermission('QC & Internal Audit') || hasPermission('Operation manage') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 6, 12, 15, 17, 20, 22, 23, 24, 25, 30, 31, 32, 33, 34, 35, 38, 42])): ?>
                         <li
                             class="slide has-sub <?= isActive(['con-contractor-bills', 'con-contractor-bill-create', 'con-fund-requests', 'con-fund-request-create'], $current_route) ? 'active' : '' ?>">
                             <a href="javascript:void(0);"
@@ -4169,7 +4169,7 @@
                                 </li>
 
                                 <!-- Labor Requisition shortcut inside Bills menu -->
-                                <?php if (in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 6, 12, 15, 17, 20, 22, 24, 30, 33, 34, 35, 38])): ?>
+                                <?php if (in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 6, 12, 15, 17, 20, 22, 24, 30, 33, 34, 35, 38, 42])): ?>
                                     <li class="slide">
                                         <a href="<?= $base_url ?>/con-labor-requisitions"
                                             class="sidebar__menu-item <?= isActive('con-labor-requisitions', $current_route) ?>">
@@ -4196,7 +4196,7 @@
                     <?php endif; ?>
 
                     <!-- ====== Labor Requisitions ====== -->
-                    <?php if (in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 6, 12, 15, 17, 20, 22, 24, 30, 33, 34, 35, 38])): ?>
+                    <?php if (in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 6, 12, 15, 17, 20, 22, 24, 30, 33, 34, 35, 38, 42])): ?>
                         <li
                             class="slide has-sub <?= isActive(['con-labor-requisitions', 'con-labor-requisition', 'con-labor-requisition-create'], $current_route) ? 'active' : '' ?>">
                             <a href="javascript:void(0);"
@@ -4218,7 +4218,7 @@
                                         <?php endif; ?>
                                     </a>
                                 </li>
-                                <?php if (in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 12, 15, 20, 22, 38])): ?>
+                                <?php if (in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 12, 15, 20, 22, 38, 42])): ?>
                                     <li class="slide">
                                         <a href="<?= $base_url ?>/con-labor-requisition-create"
                                             class="sidebar__menu-item <?= isActive('con-labor-requisition-create', $current_route) ?>">
@@ -4231,7 +4231,7 @@
                     <?php endif; ?>
 
                     <!-- ══ Weekly Progress Reports (Phase-Based) ════════════════════ -->
-                    <?php if (hasPermission('Construction Management') || hasPermission('site engineer dashboard') || hasPermission('QC Dashboard') || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 15, 22, 38])): ?>
+                    <?php if (hasPermission('Construction Management') || hasPermission('site engineer dashboard') || hasPermission('QC Dashboard') || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 15, 22, 38, 42])): ?>
                         <li class="d-none slide <?= isActive(['con-weekly-reports', 'con-weekly-report'], $current_route) ?>">
                             <a href="<?= $base_url ?>/con-weekly-reports"
                                 class="sidebar__menu-item <?= isActive(['con-weekly-reports', 'con-weekly-report'], $current_route) ?>">
@@ -4316,8 +4316,8 @@
                     <?php endif; ?>
 
                     <?php 
-                    $canSeeApprovalRequestsMenu = in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 17, 20, 31, 32, 38], true)
-                        || in_array((int)($_SESSION['user']['secondary_role_id'] ?? 0), [1, 3, 17, 20, 31, 32, 38], true)
+                    $canSeeApprovalRequestsMenu = in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 17, 20, 31, 32, 38, 42], true)
+                        || in_array((int)($_SESSION['user']['secondary_role_id'] ?? 0), [1, 3, 17, 20, 31, 32, 38, 42], true)
                         || ($totalEnrollmentPending > 0)
                         || (!empty($isManagement));
                     if ($canSeeApprovalRequestsMenu): 
@@ -4334,7 +4334,7 @@
                                 <?php endif; ?>
                             </a>
                             <ul class="sidebar-menu child2" style="display:block;">
-                                <?php if (in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 38], true)): ?>
+                                <?php if (in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 38, 42], true)): ?>
                                     <li class="slide">
                                         <a href="<?= $base_url ?>/approval-requests"
                                             class="sidebar__menu-item <?= isActive('approval-requests', $current_route) ?>">
@@ -4364,7 +4364,7 @@
                         </li>
                     <?php endif; ?>
 
-                    <?php if (hasPermission('QC & Internal Audit') || strtolower($_SESSION['user']['role_name'] ?? '') === 'qc & internal audit' || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 24, 25, 38])): ?>
+                    <?php if (hasPermission('QC & Internal Audit') || strtolower($_SESSION['user']['role_name'] ?? '') === 'qc & internal audit' || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 24, 25, 38, 42])): ?>
                         <!-- ====== Internal Audit Section ====== -->
                         <li class="sidebar__menu-category">
                             <span class="category-name">Internal Audit</span>
@@ -4529,7 +4529,7 @@
                         </a>
                     </li>
 
-                    <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 4, 33, 38]) || hasPermission("Hr Manage") || hasPermission("HRM Management") || (stripos($_SESSION['user']['role_name'] ?? '', 'hr') !== false) || (stripos($_SESSION['user']['role_name'] ?? '', 'admin') !== false)): ?>
+                    <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 4, 33, 38, 42]) || hasPermission("Hr Manage") || hasPermission("HRM Management") || (stripos($_SESSION['user']['role_name'] ?? '', 'hr') !== false) || (stripos($_SESSION['user']['role_name'] ?? '', 'admin') !== false)): ?>
                     <li class="slide ">
                         <a href="<?= $base_url ?>/all-employee-tasks"
                             class="sidebar__menu-item <?= isActive('all-employee-tasks', $current_route) ?>">
@@ -4587,9 +4587,9 @@
                             <?php endif; ?>
                             <?php 
                             $canViewMgmtOverview = !empty($isManagement) 
-                                || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 33, 34, 35, 38], true) 
-                                || in_array((int)($_SESSION['user']['secondary_role_id'] ?? 0), [1, 3, 33, 34, 35, 38], true)
-                                || in_array((int)($_SESSION['user']['primary_role_id'] ?? 0), [1, 3, 33, 34, 35, 38], true)
+                                || in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 33, 34, 35, 38, 42], true) 
+                                || in_array((int)($_SESSION['user']['secondary_role_id'] ?? 0), [1, 3, 33, 34, 35, 38, 42], true)
+                                || in_array((int)($_SESSION['user']['primary_role_id'] ?? 0), [1, 3, 33, 34, 35, 38, 42], true)
                                 || ((int)($_SESSION['user']['id'] ?? 0) === 94);
                             if ($canViewMgmtOverview): 
                             ?>
@@ -4623,7 +4623,7 @@
 
                     <!-- FOR Task Manage  -->
                     <!-- ====== BATCH IMPORTS ====== -->
-                    <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 38])): // Only Admins can import ?>
+                    <?php if (in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 38, 42])): // Only Admins can import ?>
                         <li class="slide d-none">
                             <a href="<?= $GLOBALS['base_url'] ?>/con-batch2-import"
                                 class="sidebar__menu-item <?= isActive('con-batch2-import', $current_route) ?>">
@@ -4634,7 +4634,7 @@
                     <?php endif; ?>
 
                     <!-- ====== ASSET MANAGEMENT ====== -->
-                    <?php if (hasPermission('Asset Management') || hasPermission('QC & Internal Audit') || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 20, 32, 38])): ?>
+                    <?php if (hasPermission('Asset Management') || hasPermission('QC & Internal Audit') || in_array($_SESSION['user']['role_id'] ?? 0, [1, 3, 20, 32, 38, 42])): ?>
                         <li class="slide <?= isActive(['office-assets', 'asset-products'], $current_route) ?>">
                             <a href="<?= $base_url ?>/office-assets"
                                 class="sidebar__menu-item <?= isActive(['office-assets', 'asset-products'], $current_route) ?>">

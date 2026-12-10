@@ -89,6 +89,10 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
         ?>
 
         <?php 
+        $daSourceTable = 'project_other_costs';
+        $daSourceId = (int)($request['id'] ?? 0);
+        include __DIR__ . '/../layouts/director_admin_approval_card.php';
+
         if (!empty($ahInfo['has_request'])) {
             $sourceTable = 'project_other_costs';
             $sourceId = (int)$request['id'];
@@ -531,7 +535,22 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                                 && ($opHeadById <= 0 || $mgmtById !== $opHeadById)
                                 && (empty($ahInfo['op_head_name']) || strtolower(trim($request['mgmt_name'] ?? '')) !== strtolower(trim($ahInfo['op_head_name'] ?? '')));
                             ?>
-                            <?php if (!$isUnder10k || $isDistinctMgmtUser): ?>
+                            <?php if (!$isUnder10k || $isDistinctMgmtUser):
+                                $daPocInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('project_other_costs', (int)($request['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null];
+                                $daPocSt = $daPocInfo['status'] ?? 'pending';
+                            ?>
+                            <!-- Director Admin Pre-Management Approval -->
+                            <li class="list-group-item py-3 px-0 lh-base">
+                                <strong>Director Admin (Pre-Management):</strong>
+                                <?php if ($daPocSt === 'approved'): ?>
+                                    <span class="text-success"><i class="bi bi-check-circle"></i> Approved</span> by <?= htmlspecialchars($daPocInfo['by_name'] ?? 'Director Admin') ?>
+                                    <?php if (!empty($daPocInfo['at'])): ?><br><small class="text-muted"><?= date('d M, Y h:i A', strtotime($daPocInfo['at'])) ?></small><?php endif; ?>
+                                <?php elseif ($daPocSt === 'rejected'): ?>
+                                    <span class="text-danger"><i class="bi bi-x-circle"></i> Rejected</span>
+                                <?php else: ?>
+                                    <span class="badge bg-info text-dark">Pending Pre-Mgmt Review</span>
+                                <?php endif; ?>
+                            </li>
                             <!-- Management Final Approval (> ৳10,000) -->
                             <li class="list-group-item py-3 px-0 lh-base">
                                 <strong>Management Approval:</strong>
@@ -627,8 +646,9 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                 $canQCApprove = ($request['status'] == 'pending' && $request['dept_head_status'] !== 'pending' && $phStatusVal !== 'pending' && in_array($roleId, [13, 24, 25]));
                 $reqAmt = (float)($request['approved_amount'] ?? $request['request_amount'] ?? 0);
                 $isOver1Lac = ($reqAmt > 10000);
+                $isDirectorAdminPoc = (function_exists('isDirectorAdmin') && isDirectorAdmin()) || $roleNameLc === 'director_admin';
                 $isOpHeadUser = (in_array($roleId, [20, 32], true) || str_contains($roleNameLc, 'operation head') || str_contains($roleNameLc, 'admin & operation'));
-                $isMgmtUser = in_array($roleId, [1, 3, 38], true) || in_array($roleNameLc, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || str_contains($roleNameLc, 'director') || str_contains($roleNameLc, 'dceo');
+                $isMgmtUser = !$isDirectorAdminPoc && (in_array($roleId, [1, 3, 38], true) || in_array($roleNameLc, ['super admin', 'admin', 'management', 'board of director', 'board of directors'], true) || str_contains($roleNameLc, 'director') || str_contains($roleNameLc, 'dceo'));
                 $isOpHeadApproved = !empty($ahInfo['is_op_head_approved']);
 
                 $isOpHeadAction = false;

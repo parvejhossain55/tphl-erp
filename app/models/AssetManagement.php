@@ -1118,6 +1118,10 @@ class AssetManagement
                     if (!empty($filters['is_management'])) {
                         $conds[] = "(pea.qc_audit_status = 'approved' AND pea.mgmt_status = 'pending' AND (pea.total_price <= 10000.01 OR (ar.op_head_status = 'approved' AND ar.accounts_head_status = 'approved')))";
                     }
+                    // 9. Director Admin (Role 42): Pre-Management after Accounts Head
+                    if ($roleId === 42 || !empty($filters['is_director_admin'])) {
+                        $conds[] = "(pea.mgmt_status = 'pending' AND pea.overall_status != 'rejected' AND (ar.approve_role = 'director_admin' OR (ar.accounts_head_status = 'approved' AND COALESCE(ar.director_admin_status, 'pending') != 'approved')))";
+                    }
                     // 9. Accounts Head (Role 30) & Accounts (Role 6)
                     if (!empty($filters['is_accounts'])) {
                         $conds[] = "((opo.status = 'approved' OR pea.qc_audit_status = 'approved') AND ar.op_head_status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') AND pea.payment_status = 'unpaid')";
