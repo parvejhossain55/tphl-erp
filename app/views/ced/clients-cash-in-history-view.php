@@ -1622,6 +1622,8 @@ if (!isset($discountApprovalReq)) {
                                                         data-online-type="<?= htmlspecialchars($transaction['online_type'] ?? '') ?>"
                                                         data-transaction-ref="<?= htmlspecialchars($transaction['transaction_ref'] ?? '') ?>"
                                                         data-due-emi-amount="<?= htmlspecialchars($transaction['due_emi_amount'] ?? 0) ?>"
+                                                        data-settlement-type="<?= htmlspecialchars($transaction['settlement_type'] ?? '') ?>"
+                                                        data-parent-payment-id="<?= htmlspecialchars($transaction['parent_payment_id'] ?? '') ?>"
                                                         title="Edit Unverified Payment">
                                                     <i class="fa-solid fa-pen-to-square"></i>
                                                 </button>
@@ -1639,7 +1641,7 @@ if (!isset($discountApprovalReq)) {
                                             <?php endif; ?>
 
                                             <?php 
-                                                $isEditableByManagement = $isManagementUser && in_array($transaction['payment_type'] ?? '', ['development_charge', 'land_share', 'shop_service_charge', 'emi', 'booking_money', 'registration', 'mutation_cost', 'others']);
+                                                $isEditableByManagement = $isManagementUser && in_array($transaction['payment_type'] ?? '', ['development_charge', 'land_share', 'shop_service_charge', 'emi', 'emi_due_settlement', 'booking_money', 'registration', 'mutation_cost', 'others']);
                                             ?>
                                             <?php if ($hasId && $isEditableByManagement): ?>
                                                 <a href="<?= $GLOBALS['base_url'] ?>/edit-client-cash-in/<?= htmlspecialchars($transaction['id']) ?>"
@@ -3225,6 +3227,13 @@ if (!isset($discountApprovalReq)) {
                         </div>
                     </div>
 
+                    <div class="alert alert-warning py-2 px-3 mb-3 d-none align-items-center gap-2" id="edit_unverified_emi_lock_notice" style="font-size: 13px;">
+                        <i class="fa-solid fa-lock fs-5 text-warning"></i>
+                        <div>
+                            <strong>EMI Amount Locked:</strong> Original payment type, paid amount, and due amount cannot be changed for existing EMI transactions. You can update the <strong>Payment Date, Payment Method, Bank / Cheque / Online info, Transaction Ref, and Attachments</strong>.
+                        </div>
+                    </div>
+
                     <div class="row gy-3">
                         <!-- Payment Type -->
                         <div class="col-md-6">
@@ -3237,7 +3246,9 @@ if (!isset($discountApprovalReq)) {
                                 <option value="shop_service_charge">Shop Service Charge</option>
                                 <?php endif; ?>
                                 <option value="emi">EMI Payment</option>
+                                <option value="emi_due_settlement" id="edit_unverified_opt_settlement" hidden disabled>EMI Due Settlement</option>
                             </select>
+                            <input type="hidden" id="edit_unverified_payment_type_hidden" value="">
                         </div>
 
                         <!-- Amount -->
@@ -3245,8 +3256,9 @@ if (!isset($discountApprovalReq)) {
                             <label class="form-label fw-bold">Paid Amount (TK) <span class="text-danger">*</span></label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light">TK.</span>
-                                <input type="number" step="any" min="1" name="amount" id="edit_unverified_amount" class="form-control fw-bold" required>
+                                <input type="number" step="any" min="0" name="amount" id="edit_unverified_amount" class="form-control fw-bold" required>
                             </div>
+                            <small class="text-muted d-none" id="edit_unverified_amount_lock_hint"><i class="fa-solid fa-lock me-1"></i>Amount cannot be changed for existing EMI transactions.</small>
                         </div>
 
                         <!-- Payment Date -->
@@ -3268,7 +3280,7 @@ if (!isset($discountApprovalReq)) {
 
                         <!-- Bank Dropdown -->
                         <div class="col-md-6 edit-bank-group">
-                            <label class="form-label fw-bold">Bank Name</label>
+                            <label class="form-label fw-bold">Transfer To / Company Bank</label>
                             <select name="bank_id" id="edit_unverified_bank_id" class="form-select">
                                 <option value="">-- Select Bank --</option>
                                 <?php if (!empty($banks)): ?>
@@ -3277,6 +3289,12 @@ if (!isset($discountApprovalReq)) {
                                     <?php endforeach; ?>
                                 <?php endif; ?>
                             </select>
+                        </div>
+
+                        <!-- Client Bank Name -->
+                        <div class="col-md-6 edit-bank-group">
+                            <label class="form-label fw-bold">Transfer From / Client Bank</label>
+                            <input type="text" name="bank_name" id="edit_unverified_bank_name" class="form-control" placeholder="Client Bank Name">
                         </div>
 
                         <!-- Account No -->
@@ -3310,6 +3328,7 @@ if (!isset($discountApprovalReq)) {
                                 <span class="input-group-text bg-light">TK.</span>
                                 <input type="number" step="any" min="0" name="due_emi_amount" id="edit_unverified_due_emi_amount" class="form-control" value="0">
                             </div>
+                            <small class="text-muted d-none" id="edit_unverified_due_lock_hint"><i class="fa-solid fa-lock me-1"></i>Due amount is locked for existing EMI transactions.</small>
                         </div>
 
                         <!-- Proof Attachments -->
@@ -3364,7 +3383,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         if (dueGroup) {
-            dueGroup.style.display = (type === 'emi') ? '' : 'none';
+            dueGroup.style.display = (type === 'emi' || type === 'emi_due_settlement') ? '' : 'none';
         }
     }
 
@@ -3378,18 +3397,77 @@ document.addEventListener('DOMContentLoaded', function() {
         btn.addEventListener('click', function() {
             document.getElementById('edit_unverified_payment_id').value = this.dataset.paymentId || '';
             document.getElementById('edit_unverified_booking_id').value = this.dataset.bookingId || '';
-            let editPaymentType = this.dataset.paymentType || 'development_charge';
+            const rawPaymentType = this.dataset.paymentType || 'development_charge';
+            const settlementType = this.dataset.settlementType || '';
+            const parentPaymentId = this.dataset.parentPaymentId || '';
+            const isSettlement = (rawPaymentType === 'emi_due_settlement' || settlementType === 'emi_due_settlement' || parentPaymentId !== '');
+            const isExistingEmi = (rawPaymentType === 'emi' || isSettlement);
+
+            let editPaymentType = rawPaymentType;
             if (editPaymentType === 'land_share') editPaymentType = 'registration';
-            document.getElementById('edit_unverified_payment_type').value = editPaymentType;
-            document.getElementById('edit_unverified_amount').value = this.dataset.amount || '';
+            if (isSettlement) editPaymentType = 'emi_due_settlement';
+
+            const typeEl = document.getElementById('edit_unverified_payment_type');
+            const typeHiddenEl = document.getElementById('edit_unverified_payment_type_hidden');
+            const settlementOpt = document.getElementById('edit_unverified_opt_settlement');
+            const amountEl = document.getElementById('edit_unverified_amount');
+            const dueEl = document.getElementById('edit_unverified_due_emi_amount');
+            const lockNotice = document.getElementById('edit_unverified_emi_lock_notice');
+            const amtHint = document.getElementById('edit_unverified_amount_lock_hint');
+            const dueHint = document.getElementById('edit_unverified_due_lock_hint');
+
+            if (settlementOpt) {
+                settlementOpt.hidden = !isSettlement;
+                settlementOpt.disabled = !isSettlement;
+            }
+            if (typeEl) {
+                typeEl.value = editPaymentType;
+                if (isExistingEmi) {
+                    typeEl.disabled = true;
+                    typeEl.removeAttribute('name');
+                    typeEl.classList.add('bg-light');
+                    if (typeHiddenEl) {
+                        typeHiddenEl.setAttribute('name', 'payment_type');
+                        typeHiddenEl.value = rawPaymentType || 'emi';
+                    }
+                } else {
+                    typeEl.disabled = false;
+                    typeEl.setAttribute('name', 'payment_type');
+                    typeEl.classList.remove('bg-light');
+                    if (typeHiddenEl) {
+                        typeHiddenEl.removeAttribute('name');
+                        typeHiddenEl.value = '';
+                    }
+                }
+            }
+
+            if (amountEl) {
+                amountEl.value = this.dataset.amount || '';
+                amountEl.readOnly = isExistingEmi;
+                amountEl.min = isExistingEmi ? '0' : '1';
+                amountEl.classList.toggle('bg-light', isExistingEmi);
+            }
+            if (dueEl) {
+                dueEl.value = isSettlement ? 0 : (this.dataset.dueEmiAmount || 0);
+                dueEl.readOnly = isExistingEmi;
+                dueEl.classList.toggle('bg-light', isExistingEmi);
+            }
+            if (lockNotice) {
+                lockNotice.classList.toggle('d-none', !isExistingEmi);
+                lockNotice.classList.toggle('d-flex', isExistingEmi);
+            }
+            if (amtHint) amtHint.classList.toggle('d-none', !isExistingEmi);
+            if (dueHint) dueHint.classList.toggle('d-none', !isExistingEmi);
+
             document.getElementById('edit_unverified_payment_date').value = this.dataset.paymentDate || '';
             document.getElementById('edit_unverified_payment_method').value = this.dataset.paymentMethod || 'cash';
             document.getElementById('edit_unverified_bank_id').value = this.dataset.bankId || '';
+            const bankNameEl = document.getElementById('edit_unverified_bank_name');
+            if (bankNameEl) bankNameEl.value = this.dataset.bankName || '';
             document.getElementById('edit_unverified_bank_account_no').value = this.dataset.bankAccountNo || '';
             document.getElementById('edit_unverified_cheque_no').value = this.dataset.chequeNo || '';
             document.getElementById('edit_unverified_online_type').value = this.dataset.onlineType || '';
             document.getElementById('edit_unverified_transaction_ref').value = this.dataset.transactionRef || '';
-            document.getElementById('edit_unverified_due_emi_amount').value = this.dataset.dueEmiAmount || 0;
 
             toggleEditFields();
 

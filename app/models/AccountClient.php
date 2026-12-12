@@ -5752,56 +5752,49 @@ class AccountClient extends Model
             }
 
             $isManagementRole = in_array((int)($_SESSION['user']['role_id'] ?? 0), [1, 3, 33, 34, 35, 38]) || strpos(strtolower($_SESSION['user']['role_name'] ?? ''), 'management') !== false || strpos(strtolower($_SESSION['user']['role_name'] ?? ''), 'admin') !== false;
-            $isEditableByManagement = $isManagementRole && in_array($oldTransaction['payment_type'] ?? '', ['development_charge', 'land_share', 'shop_service_charge', 'emi', 'booking_money', 'registration', 'mutation_cost', 'others']);
+            $isEditableByManagement = $isManagementRole && in_array($oldTransaction['payment_type'] ?? '', ['development_charge', 'land_share', 'shop_service_charge', 'emi', 'emi_due_settlement', 'booking_money', 'registration', 'mutation_cost', 'others']);
 
             if (($oldTransaction['verification_status'] ?? '') === 'verified' && !$isEditableByManagement) {
                 throw new Exception("Verified transactions cannot be edited. Please contact Accounts.");
             }
 
-            $finalAmount = (float) $transactionData['amount'];
-            $finalServiceFee = 0;
-            $landShareAmount = 0;
+            $isSettlementRow = (($oldTransaction['settlement_type'] ?? '') === 'emi_due_settlement'
+                || ($oldTransaction['payment_type'] ?? '') === 'emi_due_settlement'
+                || !empty($oldTransaction['parent_payment_id']));
+            $isExistingEmi = in_array($oldTransaction['payment_type'] ?? '', ['emi', 'emi_due_settlement'], true) || $isSettlementRow;
 
-            if (in_array($transactionData['payment_type'], ['land_share', 'booking_money', 'registration', 'mutation_cost'])) {
-                $landShareAmount = $finalAmount;
-            }
+            $finalAmount = $isExistingEmi ? (float) ($oldTransaction['amount'] ?? 0) : (float) $transactionData['amount'];
+            $finalServiceFee = $isExistingEmi ? (float) ($oldTransaction['service_fee'] ?? 0) : 0;
+            $landShareAmount = $isExistingEmi ? (float) ($oldTransaction['land_share_amount'] ?? 0) : 0;
 
-            if ($transactionData['payment_type'] === 'emi') {
-                $summary = $this->getPaymentSummaryByBookingId($oldTransaction['booking_id']);
-                $perEmiAmount = (float) ($summary['per_emi_amount'] ?? 0);
-                $newDueCheck = isset($emiScheduleData['due_emi_amount']) ? (float) $emiScheduleData['due_emi_amount'] : 0.0;
-
-                if ($newDueCheck < 0) {
-                    throw new Exception("EMI due amount cannot be negative.");
+            if ($isExistingEmi) {
+                // Existing EMI / EMI due settlement rows: lock amount, due, service fee, type, and status.
+                // Only non-financial metadata (date, method, bank/cheque/online info, ref, attachments, handover) may be updated.
+                $transactionData['payment_type'] = $oldTransaction['payment_type'];
+            } else {
+                if (in_array($transactionData['payment_type'], ['land_share', 'booking_money', 'registration', 'mutation_cost'])) {
+                    $landShareAmount = $finalAmount;
                 }
 
-                $isSettlementRow = (($oldTransaction['settlement_type'] ?? '') === 'emi_due_settlement' || !empty($oldTransaction['parent_payment_id']));
-                if ($isSettlementRow) {
-                    if ($newDueCheck > 0) {
-                        throw new Exception("EMI due settlement entries cannot carry a due amount.");
+                if ($transactionData['payment_type'] === 'emi') {
+                    $summary = $this->getPaymentSummaryByBookingId($oldTransaction['booking_id']);
+                    $perEmiAmount = (float) ($summary['per_emi_amount'] ?? 0);
+                    $newDueCheck = isset($emiScheduleData['due_emi_amount']) ? (float) $emiScheduleData['due_emi_amount'] : 0.0;
+
+                    if ($newDueCheck < 0) {
+                        throw new Exception("EMI due amount cannot be negative.");
                     }
+
                     if ($perEmiAmount > 0) {
-                        $maxSettlementAmt = $perEmiAmount;
-                        if (!empty($oldTransaction['parent_payment_id'])) {
-                            $pIdCheck = (int) $oldTransaction['parent_payment_id'];
-                            $pAmtRes = $this->db->query("SELECT amount FROM lead_payments WHERE id = {$pIdCheck} LIMIT 1");
-                            if ($pAmtRes && ($pAmtRow = $pAmtRes->fetch_assoc())) {
-                                $maxSettlementAmt = max(0.0, round($perEmiAmount - (float)$pAmtRow['amount']));
-                            }
-                        }
-                        if ($finalAmount > ($maxSettlementAmt + 1)) {
-                            throw new Exception("EMI due settlement amount (Tk. " . number_format($finalAmount, 2) . ") cannot exceed the parent EMI shortfall (Tk. " . number_format($maxSettlementAmt, 2) . ").");
+                        $maxAllowedDue = max(0.0, round($perEmiAmount - $finalAmount));
+                        if ($newDueCheck > ($maxAllowedDue + 1)) {
+                            throw new Exception("EMI due amount (Tk. " . number_format($newDueCheck, 2) . ") cannot exceed remaining per-EMI cap (Tk. " . number_format($maxAllowedDue, 2) . ").");
                         }
                     }
-                } elseif ($perEmiAmount > 0) {
-                    $maxAllowedDue = max(0.0, round($perEmiAmount - $finalAmount));
-                    if ($newDueCheck > ($maxAllowedDue + 1)) {
-                        throw new Exception("EMI due amount (Tk. " . number_format($newDueCheck, 2) . ") cannot exceed remaining per-EMI cap (Tk. " . number_format($maxAllowedDue, 2) . ").");
-                    }
-                }
 
-                $serviceChargeRate = (float) ($summary['service_charge_per_emi'] ?? 0);
-                $finalServiceFee = ($serviceChargeRate > 0) ? round($finalAmount * ($serviceChargeRate / 100)) : round($finalAmount * 0.10);
+                    $serviceChargeRate = (float) ($summary['service_charge_per_emi'] ?? 0);
+                    $finalServiceFee = ($serviceChargeRate > 0) ? round($finalAmount * ($serviceChargeRate / 100)) : round($finalAmount * 0.10);
+                }
             }
 
             // Encode attachment paths
@@ -5810,35 +5803,6 @@ class AccountClient extends Model
                 $attachmentPathsJson = is_array($transactionData['attachment_paths'])
                     ? json_encode($transactionData['attachment_paths'])
                     : $transactionData['attachment_paths'];
-            }
-
-            $stmt = $this->db->prepare("
-                UPDATE lead_payments SET
-                    payment_type = ?,
-                    other_purpose = ?,
-                    amount = ?,
-                    land_share_amount = ?,
-                    service_fee = ?,
-                    due_emi_amount = ?,
-                    payment_method = ?,
-                    payment_status = ?,
-                    payment_date = ?,
-                    transaction_ref = ?,
-                    bank_name = ?,
-                    bank_id = ?,
-                    bank_account_no = ?,
-                    cheque_no = ?,
-                    online_type = ?,
-                    attachment_paths = ?,
-                    handover_to = COALESCE(?, handover_to),
-                    handover_status = COALESCE(?, handover_status),
-                    updated_by = ?,
-                    updated_at = NOW()
-                WHERE id = ?
-            ");
-
-            if (!$stmt) {
-                throw new Exception("Prepare failed: " . $this->db->error);
             }
 
             // Extract to plain variables
@@ -5873,29 +5837,99 @@ class AccountClient extends Model
                 }
             }
 
-            $stmt->bind_param(
-                "ssddddsssssissssisii",
-                $u_paymentType,
-                $u_otherPurpose,
-                $u_amount,
-                $u_landShare,
-                $u_serviceFee,
-                $u_dueEmiAmt,
-                $u_method,
-                $u_status,
-                $u_date,
-                $u_txRef,
-                $u_bankName,
-                $u_bankId,
-                $u_bankAccNo,
-                $u_chequeNo,
-                $u_onlineType,
-                $attachmentPathsJson,
-                $u_handoverTo,
-                $u_handoverStat,
-                $u_updatedBy,
-                $u_paymentId
-            );
+            if ($isExistingEmi) {
+                $stmt = $this->db->prepare("
+                    UPDATE lead_payments SET
+                        payment_method = ?,
+                        payment_date = ?,
+                        transaction_ref = ?,
+                        bank_name = ?,
+                        bank_id = ?,
+                        bank_account_no = ?,
+                        cheque_no = ?,
+                        online_type = ?,
+                        attachment_paths = ?,
+                        handover_to = COALESCE(?, handover_to),
+                        handover_status = COALESCE(?, handover_status),
+                        updated_by = ?,
+                        updated_at = NOW()
+                    WHERE id = ?
+                ");
+
+                if (!$stmt) {
+                    throw new Exception("Prepare failed: " . $this->db->error);
+                }
+
+                $stmt->bind_param(
+                    "ssssissssisii",
+                    $u_method,
+                    $u_date,
+                    $u_txRef,
+                    $u_bankName,
+                    $u_bankId,
+                    $u_bankAccNo,
+                    $u_chequeNo,
+                    $u_onlineType,
+                    $attachmentPathsJson,
+                    $u_handoverTo,
+                    $u_handoverStat,
+                    $u_updatedBy,
+                    $u_paymentId
+                );
+            } else {
+                $stmt = $this->db->prepare("
+                    UPDATE lead_payments SET
+                        payment_type = ?,
+                        other_purpose = ?,
+                        amount = ?,
+                        land_share_amount = ?,
+                        service_fee = ?,
+                        due_emi_amount = ?,
+                        payment_method = ?,
+                        payment_status = ?,
+                        payment_date = ?,
+                        transaction_ref = ?,
+                        bank_name = ?,
+                        bank_id = ?,
+                        bank_account_no = ?,
+                        cheque_no = ?,
+                        online_type = ?,
+                        attachment_paths = ?,
+                        handover_to = COALESCE(?, handover_to),
+                        handover_status = COALESCE(?, handover_status),
+                        updated_by = ?,
+                        updated_at = NOW()
+                    WHERE id = ?
+                ");
+
+                if (!$stmt) {
+                    throw new Exception("Prepare failed: " . $this->db->error);
+                }
+
+                $stmt->bind_param(
+                    "ssddddsssssissssisii",
+                    $u_paymentType,
+                    $u_otherPurpose,
+                    $u_amount,
+                    $u_landShare,
+                    $u_serviceFee,
+                    $u_dueEmiAmt,
+                    $u_method,
+                    $u_status,
+                    $u_date,
+                    $u_txRef,
+                    $u_bankName,
+                    $u_bankId,
+                    $u_bankAccNo,
+                    $u_chequeNo,
+                    $u_onlineType,
+                    $attachmentPathsJson,
+                    $u_handoverTo,
+                    $u_handoverStat,
+                    $u_updatedBy,
+                    $u_paymentId
+                );
+            }
 
             if (!$stmt->execute()) {
                 throw new Exception("Transaction update failed: " . $stmt->error);
@@ -5903,7 +5937,23 @@ class AccountClient extends Model
 
             error_log("Payment updated successfully. Land share amount: " . $landShareAmount);
 
-            if ($transactionData['payment_type'] === 'emi' && $emiScheduleData) {
+            if ($isExistingEmi) {
+                // Only sync due_date on an existing schedule row for regular EMI installments.
+                // Settlement rows do not own an emi_schedules row and must never create one.
+                if (!$isSettlementRow) {
+                    $emiDateStmt = $this->db->prepare("
+                        UPDATE emi_schedules SET due_date = ? WHERE lead_payment_id = ?
+                    ");
+                    if (!$emiDateStmt) {
+                        throw new Exception("EMI schedule date prepare failed: " . $this->db->error);
+                    }
+                    $emiDateStmt->bind_param("si", $u_date, $u_paymentId);
+                    if (!$emiDateStmt->execute()) {
+                        throw new Exception("EMI schedule date update failed: " . $emiDateStmt->error);
+                    }
+                    $emiDateStmt->close();
+                }
+            } elseif ($transactionData['payment_type'] === 'emi' && $emiScheduleData) {
                 $checkStmt = $this->db->prepare("
                     SELECT id FROM emi_schedules WHERE lead_payment_id = ?
                 ");
@@ -5987,8 +6037,8 @@ class AccountClient extends Model
                     'requested_by' => $transactionData['created_by'] ?? ($_SESSION['user']['id'] ?? 1),
                     'approve_role' => 'management',
                     'meta_data' => json_encode([
-                        'Project' => $clientDetails['project_name'] ?? 'N/A',
-                        'Unit' => $clientDetails['unit_name'] ?? 'N/A',
+                        'Project' => $oldTransaction['project_name'] ?? 'N/A',
+                        'Unit' => $oldTransaction['unit_name'] ?? 'N/A',
                         'Amount' => $u_amount,
                         'Payment Type' => ucfirst(str_replace('_', ' ', $u_paymentType))
                     ]),
@@ -6002,7 +6052,7 @@ class AccountClient extends Model
             return [
                 'success' => true,
                 'message' => 'Transaction updated successfully!' .
-                    ($finalServiceFee > 0 ? ' Service fee: Tk. ' . number_format($finalServiceFee, 2) : '')
+                    (!$isExistingEmi && $finalServiceFee > 0 ? ' Service fee: Tk. ' . number_format($finalServiceFee, 2) : '')
             ];
         } catch (Exception $e) {
             $this->db->rollback();
