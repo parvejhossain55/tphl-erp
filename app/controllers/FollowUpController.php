@@ -653,7 +653,10 @@ public function store()
 
         if (!empty($_GET['with_meta'])) {
             $metaStmt = $this->db->prepare("
-                SELECT l.id, l.full_name, l.assigned_id, l.project_id, l.lead_type,
+                SELECT l.id,
+                       COALESCE(NULLIF(l.full_name, ''), NULLIF(l.lead_name, ''), CONCAT('Lead #', l.id)) AS full_name,
+                       COALESCE(NULLIF(l.phone, ''), NULLIF(l.phone_number, '')) AS phone,
+                       l.assigned_id, l.project_id, l.lead_type,
                        u_own.full_name AS assigned_to_name,
                        p.name AS project_name
                 FROM leads l

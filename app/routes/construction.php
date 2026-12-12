@@ -98,6 +98,17 @@ return [
     'con-land-ledger' => ['controller' => 'Phase2\LandReportController', 'method' => 'ledger'],
 
     // =========================================================================
+    // Controller: Phase2\LandPurchaseReportController (Permission-Controlled)
+    // =========================================================================
+    'con-land-purchase-report' => ['controller' => 'Phase2\LandPurchaseReportController', 'method' => 'index'],
+    'con-land-purchase-report/print' => ['controller' => 'Phase2\LandPurchaseReportController', 'method' => 'printReport'],
+    'con-land-purchase-report/export' => ['controller' => 'Phase2\LandPurchaseReportController', 'method' => 'export'],
+    'con-land-purchase-report/deal-details/(\d+)' => ['controller' => 'Phase2\LandPurchaseReportController', 'method' => 'dealDetails'],
+    'con-land-purchase-report/cross-module-detail' => ['controller' => 'Phase2\LandPurchaseReportController', 'method' => 'crossModuleDetail'],
+    'con-land-purchase-report/cross-module-export' => ['controller' => 'Phase2\LandPurchaseReportController', 'method' => 'exportCrossModule'],
+    'con-land-purchase-report/combined-export' => ['controller' => 'Phase2\LandPurchaseReportController', 'method' => 'exportCombined'],
+
+    // =========================================================================
     // Controller: Phase2\FundRequisitionController
     // =========================================================================
     'fund-requisitions' => ['controller' => 'Phase2\FundRequisitionController', 'method' => 'index'],

@@ -667,6 +667,9 @@
                     || in_array($cprRoleId, $cprAllowedRoles, true)
                     || ($cprSecRoleId > 0 && in_array($cprSecRoleId, $cprAllowedRoles, true));
 
+                $sbCanSeeLandPurchaseReport   = hasPermission('Land Central Report') || $cprRoleId === 1;
+                $sbLandPurchaseReportRendered = false;
+
                 $inTopMgmtBlock = ($isManagement || $isSbHeadOfSales || in_array($_SESSION['user']['role_id'] ?? 0, [6, 30, 20, 24, 25, 13, 17]));
                 if (!$inTopMgmtBlock && $canSeeCpr): ?>
                     <li class="slide <?= isActive('central-payment-report', $current_route) ?>">
@@ -3655,9 +3658,9 @@
                     <!-- Pre-Construction — only show if user has at least one permission -->
                     <?php if (hasPermission('Land Study') || hasPermission('Architect Design') || hasPermission('Project structure design') || hasPermission('Project Draft Design') || hasPermission('Project Drawing') || hasPermission('Soil tests') || hasPermission('Construction Management') || in_array((int) ($_SESSION['user']['role_id'] ?? 0), [1, 3, 12, 15, 19, 22, 42])): ?>
                         <li
-                            class="slide has-sub <?= isActive(['con-land-visibility-studies', 'con-land-acquisitions', 'con-land-requisitions', 'con-land-ledger', 'con-architect-engineering', 'con-design-types', 'con-project-drawings', 'con-soil-tests', 'con-work-types', 'con-work-type-create', 'con-work-type-edit', 'legal-sheet-lists', 'create-legal-sheet'], $current_route) ? 'active' : '' ?>">
+                            class="slide has-sub <?= isActive(['con-land-visibility-studies', 'con-land-acquisitions', 'con-land-requisitions', 'con-land-ledger', 'con-land-purchase-report', 'con-architect-engineering', 'con-design-types', 'con-project-drawings', 'con-soil-tests', 'con-work-types', 'con-work-type-create', 'con-work-type-edit', 'legal-sheet-lists', 'create-legal-sheet'], $current_route) ? 'active' : '' ?>">
                             <a href="javascript:void(0);"
-                                class="sidebar__menu-item <?= isActive(['con-land-visibility-studies', 'con-land-acquisitions', 'con-land-requisitions', 'con-land-ledger', 'con-land-monthly-reports', 'con-architect-engineering', 'con-design-types', 'con-project-drawings', 'con-soil-tests', 'con-work-types', 'con-work-type-create', 'con-work-type-edit', 'legal-sheet-lists', 'create-legal-sheet'], $current_route) ? 'active' : '' ?>">
+                                class="sidebar__menu-item <?= isActive(['con-land-visibility-studies', 'con-land-acquisitions', 'con-land-requisitions', 'con-land-ledger', 'con-land-purchase-report', 'con-land-monthly-reports', 'con-architect-engineering', 'con-design-types', 'con-project-drawings', 'con-soil-tests', 'con-work-types', 'con-work-type-create', 'con-work-type-edit', 'legal-sheet-lists', 'create-legal-sheet'], $current_route) ? 'active' : '' ?>">
                                 <i class="fa-regular fa-angle-down side-menu__angle"></i>
                                 <div class="side-menu__icon">
                                     <i class="bi bi-building"></i>
@@ -3690,6 +3693,12 @@
                                     <li class="d-none slide <?= isActive('con-land-monthly-reports', $current_route) ?>">
                                         <a class="sidebar__menu-item <?= isActive('con-land-monthly-reports', $current_route) ?>"
                                             href="<?= $base_url ?>/con-land-monthly-reports">Land Monthly Report</a>
+                                    </li>
+                                <?php endif; ?>
+                                <?php if (!empty($sbCanSeeLandPurchaseReport)): $sbLandPurchaseReportRendered = true; ?>
+                                    <li class="slide <?= isActive('con-land-purchase-report', $current_route) ?>">
+                                        <a class="sidebar__menu-item <?= isActive('con-land-purchase-report', $current_route) ?>"
+                                            href="<?= $base_url ?>/con-land-purchase-report">Land Central Report</a>
                                     </li>
                                 <?php endif; ?>
                                 <?php if (hasPermission('Architect Design') || hasPermission('Construction Management')): ?>
@@ -4683,6 +4692,16 @@
                     <?php endif; ?>
 
                 <!-- ==================== END PHASE 2 ==================== -->
+                <?php endif; ?>
+
+                <?php if (!empty($sbCanSeeLandPurchaseReport) && empty($sbLandPurchaseReportRendered)): $sbLandPurchaseReportRendered = true; ?>
+                <li class="slide <?= isActive('con-land-purchase-report', $current_route) ?>">
+                    <a href="<?= $base_url ?>/con-land-purchase-report"
+                        class="sidebar__menu-item <?= isActive('con-land-purchase-report', $current_route) ?>">
+                        <div class="side-menu__icon"><i class="fa-solid fa-map-location-dot"></i></div>
+                        <span class="sidebar__menu-label">Land Central Report</span>
+                    </a>
+                </li>
                 <?php endif; ?>
 
                 <?php
