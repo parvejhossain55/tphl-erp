@@ -6,7 +6,7 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
 ?>
 <style>
 #createFollowUpModal .modal-dialog {
-    max-width: 900px !important;
+    max-width: 920px !important;
     width: 94vw !important;
     margin: 1rem auto !important;
 }
@@ -17,14 +17,17 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
     background: #f4f6f5;
     font-family: inherit;
     max-height: 92vh !important;
+    display: flex;
+    flex-direction: column;
 }
 #createFollowUpModal .fu-modal-header {
     background: #ffffff;
     border-bottom: 1px solid #e6ece8;
-    padding: 14px 22px 12px;
+    padding: 13px 20px 11px;
+    flex-shrink: 0;
 }
 #createFollowUpModal .fu-modal-title {
-    font-size: 1.3rem;
+    font-size: 1.2rem;
     font-weight: 700;
     color: #132a1e;
     letter-spacing: -0.01em;
@@ -34,9 +37,27 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
     color: #5f7167;
     margin-top: 2px;
 }
+#createFollowUpModal .fu-call-chip {
+    display: none;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    border-radius: 10px;
+    background: #e9f6ef;
+    border: 1px solid #bfe3cf;
+    color: #0b6e41;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+}
+#createFollowUpModal .fu-call-chip:hover {
+    background: #d7eee2;
+    color: #084e2e;
+}
 #createFollowUpModal .fu-close-btn {
-    width: 34px;
-    height: 34px;
+    width: 36px;
+    height: 36px;
     border-radius: 10px;
     border: 1px solid #d4e8dc;
     background: #e9f4ee;
@@ -45,6 +66,7 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
     align-items: center;
     justify-content: center;
     cursor: pointer;
+    flex-shrink: 0;
     transition: background 0.15s ease;
 }
 #createFollowUpModal .fu-close-btn:hover {
@@ -52,22 +74,29 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
 }
 #createFollowUpModal .fu-modal-body {
     background: #f4f6f5;
-    padding: 14px 22px 16px;
+    padding: 14px 20px 18px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    flex: 1 1 auto;
 }
 #createFollowUpModal .fu-lead-banner {
-    background: #0d3b26;
+    background: linear-gradient(135deg, #0b3b24 0%, #0f5634 100%);
     color: #ffffff;
-    border-radius: 10px;
-    padding: 10px 18px;
+    border-radius: 12px;
+    padding: 11px 16px;
 }
 #createFollowUpModal .fu-lead-banner .fu-banner-sub {
-    font-size: 11px;
+    font-size: 11.5px;
     color: #b8d3c5;
 }
 #createFollowUpModal .fu-lead-banner .fu-banner-status {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
     color: #ffffff;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 8px;
+    padding: 3px 10px;
 }
 #createFollowUpModal .fu-saved-banner {
     background: #eaf5ef;
@@ -82,7 +111,7 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
     background: #ffffff;
     border: 1px solid #e1e8e4;
     border-radius: 12px;
-    padding: 14px 18px;
+    padding: 14px 16px;
     margin-bottom: 12px;
 }
 #createFollowUpModal .fu-section-title {
@@ -117,13 +146,6 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
 #createFollowUpModal .fu-span-2 {
     grid-column: 1 / -1;
 }
-@media (max-width: 640px) {
-    #createFollowUpModal .fu-grid-2,
-    #createFollowUpModal .fu-grid-pres-top,
-    #createFollowUpModal .fu-grid-pres-mid {
-        grid-template-columns: 1fr;
-    }
-}
 #createFollowUpModal .form__input-title {
     display: block;
     font-size: 11.5px;
@@ -135,16 +157,16 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
 #createFollowUpModal .form-select {
     width: 100%;
     border: 1px solid #d5ddd8;
-    border-radius: 8px;
-    font-size: 13px;
+    border-radius: 9px;
+    font-size: 13.5px;
     color: #162920;
     background-color: #ffffff;
-    padding: 6px 11px;
-    min-height: 36px;
+    padding: 7px 11px;
+    min-height: 38px;
     box-shadow: none;
 }
 #createFollowUpModal textarea.form-control {
-    min-height: 54px;
+    min-height: 60px;
 }
 #createFollowUpModal .form-control:focus,
 #createFollowUpModal .form-select:focus {
@@ -155,11 +177,12 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
     border: 1px solid #dce3df;
     background: #f8faf9;
     color: #3f4f47;
-    border-radius: 8px;
-    padding: 6px 13px;
-    font-size: 12px;
+    border-radius: 9px;
+    padding: 7px 13px;
+    font-size: 12.5px;
     font-weight: 500;
     cursor: pointer;
+    min-height: 36px;
     transition: all 0.15s ease;
 }
 #createFollowUpModal .fu-pill-btn:hover {
@@ -170,19 +193,19 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
 #createFollowUpModal .fu-pill-btn.active {
     background: #e7f5ee;
     color: #0b6e41;
-    border-color: #79c49d;
-    font-weight: 600;
+    border-color: #0b6e41;
+    font-weight: 700;
 }
 #createFollowUpModal .fu-talk-box {
     background: #f3f9f6;
     border: 1px solid #d7ebe1;
     border-radius: 10px;
-    padding: 12px 16px;
+    padding: 12px 14px;
 }
 #createFollowUpModal .fu-talk-input {
-    width: 68px;
-    min-height: 34px !important;
-    padding: 4px 8px !important;
+    width: 72px !important;
+    min-height: 38px !important;
+    padding: 5px 8px !important;
     font-size: 1.05rem !important;
     font-weight: 700 !important;
     color: #0b6e41 !important;
@@ -191,10 +214,11 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
 #createFollowUpModal .fu-modal-footer {
     background: #ffffff;
     border-top: 1px solid #e6ece8;
-    padding: 14px 24px;
+    padding: 12px 20px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-shrink: 0;
 }
 #createFollowUpModal .fu-btn-cancel {
     background: #e9f4ee;
@@ -213,26 +237,117 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
     color: #ffffff;
     border: 1px solid #0c6b3d;
     border-radius: 9px;
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 600;
     padding: 8px 20px;
 }
 #createFollowUpModal .fu-btn-save:hover {
     background: #095631;
 }
+#createFollowUpModal .fu-mobile-history-card {
+    border: 1px solid #e2eae5;
+    border-radius: 11px;
+    padding: 11px 12px;
+    background: #ffffff;
+    margin-bottom: 9px;
+}
+#createFollowUpModal .fu-mobile-note-box {
+    background: #f8faf9;
+    border-left: 3px solid #0d6b3d;
+    border-radius: 6px;
+    padding: 7px 9px;
+    font-size: 12.5px;
+    color: #1e293b;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+#createFollowUpModal .fu-desktop-history { display: block; }
+#createFollowUpModal .fu-mobile-history { display: none; }
+
+@media (max-width: 767.98px) {
+    #createFollowUpModal {
+        padding: 0 !important;
+    }
+    #createFollowUpModal .modal-dialog {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: 100dvh !important;
+        margin: 0 !important;
+    }
+    #createFollowUpModal .fu-modal-content {
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        border-radius: 0 !important;
+    }
+    #createFollowUpModal .fu-modal-header {
+        padding: 10px 14px;
+    }
+    #createFollowUpModal .fu-modal-title {
+        font-size: 1.05rem;
+    }
+    #createFollowUpModal .fu-modal-body {
+        padding: 11px 12px 16px;
+    }
+    #createFollowUpModal .fu-section-card {
+        padding: 12px;
+        margin-bottom: 10px;
+    }
+    #createFollowUpModal .fu-grid-2,
+    #createFollowUpModal .fu-grid-pres-top,
+    #createFollowUpModal .fu-grid-pres-mid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+    #createFollowUpModal .form-control,
+    #createFollowUpModal .form-select {
+        font-size: 16px;
+        min-height: 42px;
+        padding: 8px 11px;
+    }
+    #createFollowUpModal .fu-pill-btn {
+        min-height: 40px;
+        padding: 8px 13px;
+        font-size: 13px;
+    }
+    #createFollowUpModal .fu-modal-footer {
+        padding: 10px 12px;
+    }
+    #createFollowUpModal .fu-footer-req-note {
+        display: none;
+    }
+    #createFollowUpModal .fu-footer-actions {
+        width: 100%;
+        display: grid !important;
+        grid-template-columns: 1fr 2fr;
+        gap: 8px;
+    }
+    #createFollowUpModal .fu-btn-cancel,
+    #createFollowUpModal .fu-btn-save {
+        min-height: 42px;
+        width: 100%;
+    }
+    #createFollowUpModal .fu-desktop-history { display: none !important; }
+    #createFollowUpModal .fu-mobile-history { display: block !important; }
+}
 </style>
 
 <div class="modal custom-modal fade" id="createFollowUpModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
         <div class="modal-content fu-modal-content shadow-lg">
-            <div class="modal-header fu-modal-header d-flex justify-content-between align-items-start">
-                <div>
-                    <h5 class="modal-title fu-modal-title mb-0" id="createFollowUpModalTitle">Create Follow Up</h5>
-                    <div class="fu-modal-subtitle" id="fuModalSubtitle">Sales CRM</div>
+            <div class="modal-header fu-modal-header d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
+                    <h5 class="modal-title fu-modal-title mb-0 text-truncate" id="createFollowUpModalTitle">Create Follow Up</h5>
+                    <div class="fu-modal-subtitle text-truncate" id="fuModalSubtitle">Sales CRM</div>
                 </div>
-                <button type="button" class="fu-close-btn" data-bs-dismiss="modal" aria-label="Close">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <a href="javascript:void(0)" class="fu-call-chip" id="fuModalCallBtn">
+                        <i class="fa-solid fa-phone"></i>
+                        <span id="fuModalCallText">Call</span>
+                    </a>
+                    <button type="button" class="fu-close-btn" data-bs-dismiss="modal" aria-label="Close">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
             </div>
 
             <div class="modal-body fu-modal-body">
@@ -652,8 +767,14 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
                 <div class="fu-section-card mt-2 mb-0">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <span class="fu-section-title"><i class="bi bi-clock-history me-1 text-success"></i> Recent Follow Ups</span>
+                        <span class="badge bg-light text-secondary border" id="fuModalHistoryCountBadge">0</span>
                     </div>
-                    <div class="table-responsive border rounded bg-white" style="max-height: 220px; overflow-y: auto;">
+                    <!-- Mobile Card List -->
+                    <div class="fu-mobile-history" id="fuModalMobileHistoryList">
+                        <div class="text-center text-muted py-3 small">Loading history...</div>
+                    </div>
+                    <!-- Desktop Table -->
+                    <div class="fu-desktop-history table-responsive border rounded bg-white" style="max-height: 240px; overflow-y: auto;">
                         <table class="table table-bordered table-striped table-sm mb-0" style="font-size: 0.8rem; white-space: nowrap;">
                             <thead class="bg-light sticky-top" style="z-index: 1; box-shadow: 0 1px 2px rgba(0,0,0,0.08);">
                                 <tr>
@@ -670,7 +791,7 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
                                     <th>Next Follow Up</th>
                                     <th>Next Action</th>
                                     <th>Follow Up With</th>
-                                    <th class="text-center" style="min-width: 80px;">Action</th>
+                                    <th class="text-center" style="min-width: 95px;">Action</th>
                                 </tr>
                             </thead>
                             <tbody id="createModalHistoryBody">
@@ -684,8 +805,8 @@ $fuCurrentUserRole = (int)($_SESSION['user']['role_id'] ?? 0);
             </div>
 
             <div class="modal-footer fu-modal-footer">
-                <small class="text-muted">* Required fields</small>
-                <div class="d-flex align-items-center gap-2">
+                <small class="text-muted fu-footer-req-note">* Required fields</small>
+                <div class="d-flex align-items-center gap-2 fu-footer-actions">
                     <button type="button" class="btn fu-btn-cancel" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" form="createFollowUpForm" class="btn fu-btn-save" id="saveFollowUpBtn">Save Follow Up</button>
                 </div>
@@ -700,6 +821,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const currentUserRole = <?= $fuCurrentUserRole ?>;
     const baseUrl = "<?= $GLOBALS['base_url'] ?>";
     let modalHistoryData = [];
+    let modalHistoryById = {};
     let currentLeadMeta = null;
 
     function escapeHtml(text) {
@@ -925,7 +1047,7 @@ document.addEventListener('DOMContentLoaded', function () {
         $('#followUpEditModeAlert').hide().removeClass('d-flex').addClass('d-none');
         $('#fuSavedBanner').hide();
         $('#createFollowUpModalTitle').text('Create Follow Up');
-        $('#saveFollowUpBtn').removeClass('btn-warning').addClass('fu-btn-save').html('Save Follow Up');
+        $('#saveFollowUpBtn').removeClass('btn-warning text-dark fw-bold').addClass('fu-btn-save').html('Save Follow Up');
 
         let leadId = $('#createFollowUpLeadId').val();
         $('#createFollowUpForm')[0].reset();
@@ -968,15 +1090,25 @@ document.addEventListener('DOMContentLoaded', function () {
     function renderLeadBanner(leadMeta, leadId) {
         currentLeadMeta = leadMeta || null;
         $('#fuModalSubtitle').text('Sales CRM / Lead LD-' + leadId);
+        const callBtn = $('#fuModalCallBtn');
         if (!leadMeta) {
             $('#fuBannerLeadName').text('Lead #' + leadId);
             $('#fuBannerLeadCode').text('Lead ID LD-' + leadId);
             $('#fuBannerOwner, #fuBannerProject').text('');
             $('#fuBannerLeadStatus').text('Pending');
+            callBtn.css('display', 'none').attr('href', 'javascript:void(0)');
             return;
         }
+        const phoneRaw = String(leadMeta.phone || '').trim();
+        const phoneClean = phoneRaw.replace(/[^0-9+]/g, '');
+        if (phoneClean) {
+            callBtn.attr('href', 'tel:' + phoneClean).css('display', 'inline-flex');
+            $('#fuModalCallText').text(window.innerWidth < 576 ? 'Call' : phoneRaw);
+        } else {
+            callBtn.css('display', 'none').attr('href', 'javascript:void(0)');
+        }
         $('#fuBannerLeadName').text(leadMeta.full_name || ('Lead #' + leadId));
-        $('#fuBannerLeadCode').text('Lead ID LD-' + leadId);
+        $('#fuBannerLeadCode').text('Lead ID LD-' + leadId + (phoneRaw ? ' • ' + phoneRaw : ''));
         $('#fuBannerOwner').text(leadMeta.assigned_to_name ? ('Assigned to ' + leadMeta.assigned_to_name) : 'Unassigned');
         $('#fuBannerProject').text(leadMeta.project_name || '');
         $('#fuBannerLeadStatus').text(leadMeta.lead_type || 'Pending');
@@ -1038,8 +1170,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function loadModalHistory(leadId) {
         let tbody = $('#createModalHistoryBody');
+        let mobileList = $('#fuModalMobileHistoryList');
         tbody.html('<tr><td colspan="14" class="text-center text-muted">Loading history...</td></tr>');
+        mobileList.html('<div class="text-center text-muted py-3 small">Loading history...</div>');
         modalHistoryData = [];
+        modalHistoryById = {};
 
         fetch(`${baseUrl}/get-follow-up-history/${leadId}?with_meta=1`)
             .then(res => res.json())
@@ -1049,20 +1184,27 @@ document.addEventListener('DOMContentLoaded', function () {
                     renderLeadBanner(resp.lead, leadId);
                 }
 
+                $('#fuModalHistoryCountBadge').text(Array.isArray(data) ? data.length : 0);
+
                 let html = '';
+                let mobileHtml = '';
                 if (Array.isArray(data) && data.length > 0) {
                     modalHistoryData = data;
                     data.forEach(item => {
+                        if (item && item.id !== undefined && item.id !== null) {
+                            modalHistoryById[String(item.id)] = item;
+                        }
                         const canEdit = (currentUserId && (
                             Number(item.created_by) === Number(currentUserId) ||
                             Number(item.visit_owner_id) === Number(currentUserId) ||
                             Number(item.visit_conducted_by_id) === Number(currentUserId)
                         )) || (currentUserRole === 1);
 
-                        const viewBtnHtml = `<button type="button" class="btn btn-xs btn-outline-success py-0 px-2 me-1 view-modal-followup-note-btn" data-fuid="${item.id}" title="View saved note"><i class="fa-solid fa-eye"></i></button>`;
+                        const safeId = Number(item.id) || 0;
+                        const viewBtnHtml = `<button type="button" class="btn btn-xs btn-outline-success py-0 px-2 me-1 view-modal-followup-note-btn" data-fuid="${safeId}" onclick="window.__fuModalViewNote(${safeId})" title="View saved note"><i class="fa-solid fa-eye"></i></button>`;
                         let actionHtml = viewBtnHtml + (canEdit
-                            ? `<button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 edit-modal-followup-btn" data-fuid="${item.id}" title="Edit this follow up"><i class="fa-solid fa-pen-to-square me-1"></i> Edit</button>`
-                            : `<span class="badge bg-light text-muted border py-1 px-2" title="No edit access"><i class="fa-solid fa-lock me-1"></i> No Access</span>`);
+                            ? `<button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 edit-modal-followup-btn" data-fuid="${safeId}" onclick="window.__fuModalEditItem(${safeId})" title="Edit this follow up"><i class="fa-solid fa-pen-to-square me-1"></i> Edit</button>`
+                            : `<span class="badge bg-light text-muted border py-1 px-2" title="No edit access"><i class="fa-solid fa-lock me-1"></i> Locked</span>`);
 
                         let lsBadge = '<span class="text-muted">—</span>';
                         if (item.lead_status) {
@@ -1088,6 +1230,10 @@ document.addEventListener('DOMContentLoaded', function () {
                         else if (item.status === 'missed') fuStatusBadge = '<span class="badge bg-danger text-white">Missed</span>';
                         else if (item.status === 'canceled') fuStatusBadge = '<span class="badge bg-secondary text-white">Canceled</span>';
 
+                        const projFlat = [item.project_name, item.flat_name].filter(Boolean).join(' · ');
+                        const dateTimeStr = [item.follow_up_date || '', item.follow_up_time ? String(item.follow_up_time).substring(0, 5) : ''].filter(Boolean).join(' ');
+                        const nextInfo = [item.next_action || '', (item.next_follow_up_date && item.next_follow_up_date !== '0000-00-00') ? item.next_follow_up_date : ''].filter(Boolean).join(' · ');
+
                         html += `<tr>
                             <td>${item.id || ''}</td>
                             <td>${escapeHtml(item.lead_name || '')}</td>
@@ -1104,6 +1250,20 @@ document.addEventListener('DOMContentLoaded', function () {
                             <td>${escapeHtml(item.agent_name || '')}</td>
                             <td class="text-center">${actionHtml}</td>
                         </tr>`;
+
+                        mobileHtml += `<div class="fu-mobile-history-card">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                <div class="min-w-0">
+                                    <div class="fw-bold text-dark" style="font-size: 13px;">#${item.id || ''} • ${escapeHtml(dateTimeStr || '—')}</div>
+                                    <div class="text-muted text-truncate" style="font-size: 11px;">By ${escapeHtml(item.agent_name || 'Agent')}${projFlat ? ' • ' + escapeHtml(projFlat) : ''}</div>
+                                </div>
+                                <div class="d-flex align-items-center flex-shrink-0">${actionHtml}</div>
+                            </div>
+                            <div class="mb-2">${formatTypeDetails(item)}</div>
+                            <div class="d-flex flex-wrap gap-1 mb-2">${lsBadge} ${fuStatusBadge}</div>
+                            ${item.discussion_note ? `<div class="fu-mobile-note-box mb-1">${escapeHtml(item.discussion_note)}</div>` : ''}
+                            ${nextInfo ? `<div class="text-muted" style="font-size: 11px;"><i class="fa-solid fa-forward-step text-success me-1"></i>Next: ${escapeHtml(nextInfo)}</div>` : ''}
+                        </div>`;
                     });
 
                     let badge = $(`.create-followup-btn[data-lead-id="${leadId}"] .action-badge`);
@@ -1114,50 +1274,26 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
                 } else {
                     html = '<tr><td colspan="14" class="text-center text-muted">No history found.</td></tr>';
+                    mobileHtml = '<div class="text-center text-muted py-3 small">No history found.</div>';
                 }
                 tbody.html(html);
+                mobileList.html(mobileHtml);
                 syncNoResponseNextDateRequirement();
             })
             .catch(() => {
                 tbody.html('<tr><td colspan="14" class="text-center text-danger">Failed to load history</td></tr>');
+                mobileList.html('<div class="text-center text-danger py-3 small">Failed to load history</div>');
             });
     }
 
-    function redirectToFollowUpPage(leadId, editId) {
-        if (!leadId) return false;
-        const returnUrl = encodeURIComponent(window.location.pathname + window.location.search + window.location.hash);
-        const editQuery = editId ? `&edit_id=${encodeURIComponent(editId)}` : '';
-        window.location.href = `${baseUrl}/follow-up-leads/${encodeURIComponent(leadId)}?return_url=${returnUrl}${editQuery}`;
-        return true;
-    }
-
-    $(document).on('click', '.history-modal-edit-btn', function (e) {
-        const fuid = $(this).data('fuid');
-        const leadId = $(this).data('lead-id');
-        if (leadId) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            redirectToFollowUpPage(leadId, fuid);
-        }
-    });
-
-    $(document).on('click', '.create-followup-btn, [data-bs-target="#createFollowUpModal"]', function (e) {
-        let leadId = $(this).attr('data-lead-id') || $(this).data('lead-id');
-        if (leadId) {
-            e.preventDefault();
-            e.stopPropagation();
-            redirectToFollowUpPage(leadId);
-        }
+    $(document).on('click', '.create-followup-btn', function () {
+        let leadId = $(this).attr('data-lead-id');
+        if (leadId) $('#createFollowUpLeadId').val(leadId);
     });
 
     $('#createFollowUpModal').on('show.bs.modal', function (event) {
         let button = event.relatedTarget ? $(event.relatedTarget) : $();
         let leadId = button.attr('data-lead-id') || $('#createFollowUpLeadId').val();
-        if (leadId) {
-            event.preventDefault();
-            redirectToFollowUpPage(leadId);
-            return;
-        }
         $('#createFollowUpLeadId').val(leadId);
         resetFormToCreateMode();
         renderLeadBanner(null, leadId);
@@ -1185,9 +1321,8 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    $(document).on('click', '.view-modal-followup-note-btn', function () {
-        const fuid = $(this).data('fuid');
-        const item = modalHistoryData.find(x => Number(x.id) === Number(fuid));
+    function openModalFollowUpNote(fuid) {
+        const item = modalHistoryById[String(fuid)] || modalHistoryData.find(x => Number(x.id) === Number(fuid));
         if (!item) return;
 
         const noteText = (item.discussion_note || '').trim() || 'No discussion note saved.';
@@ -1196,46 +1331,49 @@ document.addEventListener('DOMContentLoaded', function () {
         const dateStr = [item.follow_up_date || '', item.follow_up_time || ''].filter(Boolean).join(' ');
 
         if (typeof Swal !== 'undefined') {
-            Swal.fire({
-                title: `<span style="font-size: 16px; font-weight: 700; color: #132a1e;">Follow-up Note #${item.id}</span>`,
-                html: `
-                    <div class="text-start">
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom text-muted" style="font-size: 11px;">
-                            <span><strong>By:</strong> ${escapeHtml(agentName)}</span>
-                            <span>${escapeHtml(dateStr || '—')}</span>
+            try {
+                Swal.fire({
+                    title: `<span style="font-size: 16px; font-weight: 700; color: #132a1e;">Follow-up Note #${item.id}</span>`,
+                    html: `
+                        <div class="text-start">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom text-muted" style="font-size: 11px;">
+                                <span><strong>By:</strong> ${escapeHtml(agentName)}</span>
+                                <span>${escapeHtml(dateStr || '—')}</span>
+                            </div>
+                            <div class="mb-3">
+                                <div class="text-uppercase fw-semibold mb-1" style="font-size: 10.5px; letter-spacing: 0.04em; color: #0b6e41;">Discussion Note</div>
+                                <div class="p-3 rounded-3" style="white-space: pre-wrap; font-size: 15px; line-height: 1.55; font-weight: 600; color: #0d3b26; background: #eaf5ef; border: 1.5px solid #9fd4b8;">${escapeHtml(noteText)}</div>
+                            </div>
+                            ${planText ? `
+                            <div class="mb-1">
+                                <div class="fw-semibold text-muted mb-1" style="font-size: 11px;">Next Follow Up Plan Notes</div>
+                                <div class="p-2 rounded border bg-light text-muted" style="white-space: pre-wrap; font-size: 12px; line-height: 1.45;">${escapeHtml(planText)}</div>
+                            </div>` : ''}
                         </div>
-                        <div class="mb-3">
-                            <div class="text-uppercase fw-semibold mb-1" style="font-size: 10.5px; letter-spacing: 0.04em; color: #0b6e41;">Discussion Note</div>
-                            <div class="p-3 rounded-3" style="white-space: pre-wrap; font-size: 16px; line-height: 1.55; font-weight: 600; color: #0d3b26; background: #eaf5ef; border: 1.5px solid #9fd4b8;">${escapeHtml(noteText)}</div>
-                        </div>
-                        ${planText ? `
-                        <div class="mb-1">
-                            <div class="fw-semibold text-muted mb-1" style="font-size: 11px;">Next Follow Up Plan Notes</div>
-                            <div class="p-2 rounded border bg-light text-muted" style="white-space: pre-wrap; font-size: 12px; line-height: 1.45;">${escapeHtml(planText)}</div>
-                        </div>` : ''}
-                    </div>
-                `,
-                confirmButtonText: 'Close',
-                confirmButtonColor: '#0c6b3d',
-                width: '560px'
-            });
-        } else {
-            alert(`Follow-up #${item.id} (${agentName})\n\nDiscussion Note:\n${noteText}` + (planText ? `\n\nNext Plan:\n${planText}` : ''));
+                    `,
+                    confirmButtonText: 'Close',
+                    confirmButtonColor: '#0c6b3d',
+                    width: '560px'
+                });
+                return;
+            } catch (err) {
+                console.error('Swal error:', err);
+            }
         }
-    });
+        alert(`Follow-up #${item.id} (${agentName})\n\nDiscussion Note:\n${noteText}` + (planText ? `\n\nNext Plan:\n${planText}` : ''));
+    }
 
-    $(document).on('click', '.edit-modal-followup-btn', function () {
-        const fuid = $(this).data('fuid');
-        const item = modalHistoryData.find(x => Number(x.id) === Number(fuid));
+    function startModalEditFollowUp(fuid) {
+        const item = modalHistoryById[String(fuid)] || modalHistoryData.find(x => Number(x.id) === Number(fuid));
         if (!item) return;
 
         $('#createFollowUpForm').attr('action', `${baseUrl}/update-follow-up`);
         $('#createFollowUpEditId').val(item.id);
         $('#followUpEditIdDisplay').text(item.id);
         $('#followUpEditCreatorDisplay').text(item.agent_name || 'You');
-        $('#followUpEditModeAlert').removeClass('d-none').addClass('d-flex').show();
+        $('#followUpEditModeAlert').removeClass('d-none').addClass('d-flex').css('display', 'flex');
         $('#createFollowUpModalTitle').text('Update Follow Up #' + item.id);
-        $('#saveFollowUpBtn').removeClass('fu-btn-save').addClass('btn-warning').html('Update Follow Up');
+        $('#saveFollowUpBtn').removeClass('fu-btn-save').addClass('btn-warning text-dark fw-bold').html('Update Follow Up');
 
         $('#createFollowUpProjectSelect').val(item.project_id || '');
         if ($('#createFollowUpProjectSelect').hasClass('select2-hidden-accessible')) {
@@ -1243,9 +1381,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         loadFlatsForProject(item.project_id, item.flat_id);
 
-        let fDate = item.follow_up_date ? item.follow_up_date.split(' ')[0] : '';
-        let fTime = item.follow_up_time ? item.follow_up_time.substring(0, 5) : '';
-        let nextDate = (item.next_follow_up_date && item.next_follow_up_date !== '0000-00-00') ? item.next_follow_up_date.split(' ')[0] : '';
+        let fDate = item.follow_up_date ? String(item.follow_up_date).split(' ')[0] : '';
+        let fTime = item.follow_up_time ? String(item.follow_up_time).substring(0, 5) : '';
+        let nextDate = (item.next_follow_up_date && item.next_follow_up_date !== '0000-00-00') ? String(item.next_follow_up_date).split(' ')[0] : '';
 
         $('#createFollowUpForm input[name="follow_up_date"]').val(fDate);
         $('#createFollowUpForm input[name="follow_up_time"]').val(fTime);
@@ -1283,8 +1421,8 @@ document.addEventListener('DOMContentLoaded', function () {
         syncVisitStatusUI(item.visit_status || 'Scheduled');
         $('#fuVisitOwnerSelect').val(item.visit_owner_id || '');
         $('#fuVisitConductedBySelect').val(item.visit_conducted_by_id || '');
-        $('#fuScheduledVisitAt').val(item.scheduled_visit_at ? item.scheduled_visit_at.replace(' ', 'T').slice(0, 16) : '');
-        $('#fuActualVisitAt').val(item.actual_visit_at ? item.actual_visit_at.replace(' ', 'T').slice(0, 16) : '');
+        $('#fuScheduledVisitAt').val(item.scheduled_visit_at ? String(item.scheduled_visit_at).replace(' ', 'T').slice(0, 16) : '');
+        $('#fuActualVisitAt').val(item.actual_visit_at ? String(item.actual_visit_at).replace(' ', 'T').slice(0, 16) : '');
 
         // Populate Online Presentation details
         setPillValue('#fuPresOfferedPills', '#fuPresOfferedInput', item.presentation_offered || '');
@@ -1312,7 +1450,10 @@ document.addEventListener('DOMContentLoaded', function () {
         syncActivitySections();
         syncNoResponseNextDateRequirement();
         $('#createFollowUpModal .modal-body').animate({ scrollTop: 0 }, 300);
-    });
+    }
+
+    window.__fuModalViewNote = openModalFollowUpNote;
+    window.__fuModalEditItem = startModalEditFollowUp;
 
     $(document).on('click', '#cancelFollowUpEditBtn', function () {
         resetFormToCreateMode();

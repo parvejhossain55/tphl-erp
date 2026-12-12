@@ -397,17 +397,14 @@ class CollectionStatementController extends Controller
     }
 
     /**
-     * Get dynamic JOINs for lead_payments only when required by active filters
+     * Get required JOINs for lead_payments (aligned with active booking/lead scope)
      */
     protected function getLeadPaymentsJoins($filters)
     {
-        $joins = "";
-        if (!empty($filters['project_id']) || !empty($filters['search'])) {
-            $joins .= " INNER JOIN lead_bookings lb ON lp.booking_id = lb.id";
-        }
+        $joins = " INNER JOIN lead_bookings lb ON lp.booking_id = lb.id
+                   INNER JOIN leads l ON lb.lead_id = l.id";
         if (!empty($filters['search'])) {
-            $joins .= " INNER JOIN leads l ON lb.lead_id = l.id
-                        LEFT JOIN projects p ON lb.project_id = p.id
+            $joins .= " LEFT JOIN projects p ON lb.project_id = p.id
                         LEFT JOIN flats f ON lb.flat_id = f.id";
         }
         return $joins;
@@ -421,7 +418,12 @@ class CollectionStatementController extends Controller
         $conds = [
             "lp.payment_date BETWEEN '{$startDate}' AND '{$endDate}'",
             "lp.is_trashed = 0",
-            "COALESCE(lp.is_emi_discount, 0) = 0"
+            "COALESCE(lp.is_emi_discount, 0) = 0",
+            "lp.amount > 0",
+            "lb.deleted_at IS NULL",
+            "lb.booking_status NOT IN ('refunded', 'cancelled')",
+            "(lb.landshare_status IS NULL OR lb.landshare_status != 'cancelled')",
+            "lb.id NOT IN (SELECT crr.booking_id FROM client_refund_requests crr WHERE crr.booking_id IS NOT NULL AND crr.status IN ('pending', 'approved', 'refunded'))"
         ];
 
         if (!empty($filters['project_id'])) {
@@ -455,6 +457,8 @@ class CollectionStatementController extends Controller
         if (!empty($filters['verification_status'])) {
             $vs = $this->db->real_escape_string($filters['verification_status']);
             $conds[] = "lp.verification_status = '{$vs}'";
+        } else {
+            $conds[] = "(lp.verification_status IS NULL OR lp.verification_status != 'rejected')";
         }
 
         if (!empty($filters['search'])) {
@@ -690,10 +694,12 @@ class CollectionStatementController extends Controller
             }
         }
 
-        // 3. Total Sold Value & Bookings (from active bookings in lead_bookings)
+        // 3. Total Sold Value & Bookings (from active bookings in lead_bookings, net of discount)
         $condsSold = [
             "lb.deleted_at IS NULL",
-            "lb.booking_status IN ('booked', 'completed')"
+            "lb.booking_status NOT IN ('refunded', 'cancelled')",
+            "(lb.landshare_status IS NULL OR lb.landshare_status != 'cancelled')",
+            "lb.id NOT IN (SELECT crr.booking_id FROM client_refund_requests crr WHERE crr.booking_id IS NOT NULL AND crr.status IN ('pending', 'approved', 'refunded'))"
         ];
         if (!empty($filters['project_id'])) {
             $pId = (int)$filters['project_id'];
@@ -702,9 +708,9 @@ class CollectionStatementController extends Controller
         $whereSold = implode(" AND ", $condsSold);
         $sqlSold = "
             SELECT 
-                COUNT(*) as total_sold_units,
+                COUNT(DISTINCT lb.id) as total_sold_units,
                 COUNT(DISTINCT lb.lead_id) as total_sold_clients,
-                COALESCE(SUM(COALESCE(NULLIF(f.price_value, 0), lb.agreement_value, 0)), 0) as total_sold_value
+                COALESCE(SUM(COALESCE(NULLIF(f.price_value, 0), lb.agreement_value, 0)), 0) - COALESCE(SUM(lb.discount_amount), 0) as total_sold_value
             FROM lead_bookings lb
             LEFT JOIN flats f ON lb.flat_id = f.id
             WHERE {$whereSold}
