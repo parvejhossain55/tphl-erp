@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 $page_title = "CED Collection Statement";
 $page = 'CED';
 $show_breadcrumb = true;
@@ -1616,6 +1616,7 @@ html.dark .cs-breakdown-popover .cs-pop-note {
                                     <th class="text-end col-settlement" style="min-width: 130px;">Advance EMI (BDT)</th>
                                     <th class="text-end col-booking" style="min-width: 120px;">Booking/Reg (BDT)</th>
                                     <th class="text-end col-penalty" style="min-width: 120px;">Penalty (BDT)</th>
+                                    <th class="text-end col-shop" style="min-width: 120px;">Shop Service</th>
                                     <th class="text-end col-other" style="min-width: 120px;">Other (BDT)</th>
                                     <th class="text-end col-total" style="min-width: 140px;">Total Collected (BDT)</th>
                                     <th style="min-width: 140px;">% Share</th>
@@ -1628,7 +1629,7 @@ html.dark .cs-breakdown-popover .cs-pop-note {
                                 if (empty($portfolioList)): 
                                 ?>
                                     <tr>
-                                        <td colspan="14" class="text-center py-5 text-muted">
+                                        <td colspan="15" class="text-center py-5 text-muted">
                                             <i class="fa-solid fa-users-slash fa-2x mb-2 text-secondary opacity-50"></i>
                                             <div>No portfolio collection records found for the selected period &amp; filters.</div>
                                         </td>
@@ -1750,6 +1751,15 @@ html.dark .cs-breakdown-popover .cs-pop-note {
                                                 <span class="text-muted">-</span>
                                             <?php endif; ?>
                                         </td>
+                                        <!-- Shop Service -->
+                                        <td class="text-end font-monospace text-secondary fw-semibold col-shop">
+                                            <?php if (($row['shop_service_charge_amount'] ?? 0) > 0): ?>
+                                                <div>৳<?= number_format($row['shop_service_charge_amount'], 2) ?></div>
+                                                <small class="text-muted extra-small">(<?= $row['shop_service_charge_count'] ?? 0 ?> Trx)</small>
+                                            <?php else: ?>
+                                                <span class="text-muted">-</span>
+                                            <?php endif; ?>
+                                        </td>
                                         <!-- Other -->
                                         <td class="text-end font-monospace text-secondary fw-semibold col-other">
                                             <?php if (($row['other_amount'] ?? 0) > 0): ?>
@@ -1811,6 +1821,9 @@ html.dark .cs-breakdown-popover .cs-pop-note {
                                         <td class="text-end font-monospace text-danger col-penalty">
                                             ৳<?= number_format($g['penalty_amount'] ?? 0, 2) ?>
                                         </td>
+                                        <td class="text-end font-monospace text-secondary col-shop">
+                                            ৳<?= number_format($g['shop_service_charge_amount'] ?? 0, 2) ?>
+                                        </td>
                                         <td class="text-end font-monospace text-secondary col-other">
                                             ৳<?= number_format($g['other_amount'] ?? 0, 2) ?>
                                         </td>
@@ -1850,6 +1863,7 @@ html.dark .cs-breakdown-popover .cs-pop-note {
                                     <th class="text-end col-settlement" style="min-width: 130px;">Advance EMI (BDT)</th>
                                     <th class="text-end col-booking" style="min-width: 120px;">Booking/Reg (BDT)</th>
                                     <th class="text-end col-penalty" style="min-width: 120px;">Penalty (BDT)</th>
+                                    <th class="text-end col-shop" style="min-width: 120px;">Shop Service</th>
                                     <th class="text-end col-other" style="min-width: 120px;">Other (BDT)</th>
                                     <th class="text-end col-total" style="min-width: 140px;">Total (BDT)</th>
                                     <th style="min-width: 200px;">Voucher Entered In Software By</th>
@@ -1862,7 +1876,7 @@ html.dark .cs-breakdown-popover .cs-pop-note {
                                 if (empty($projectRows)): 
                                 ?>
                                     <tr>
-                                        <td colspan="14" class="text-center py-5 text-muted">
+                                        <td colspan="15" class="text-center py-5 text-muted">
                                             <i class="fa-solid fa-city fa-2x mb-2 text-secondary opacity-50"></i>
                                             <div>No project inflows recorded for this period.</div>
                                         </td>
@@ -1877,6 +1891,7 @@ html.dark .cs-breakdown-popover .cs-pop-note {
                                     $prjAdvAmt   = 0;
                                     $prjBookRegAmt = 0;
                                     $prjPenAmt   = 0;
+                                    $prjShopAmt = 0;
                                     $prjOtherAmt = 0;
                                     foreach ($projectRows as $pr):
                                         $prBookReg = ($pr['booking_amount'] ?? 0) + ($pr['registration_amount'] ?? 0);
@@ -1888,6 +1903,7 @@ html.dark .cs-breakdown-popover .cs-pop-note {
                                         $prjAdvAmt     += ($pr['advance_emi_amount'] ?? 0);
                                         $prjBookRegAmt += $prBookReg;
                                         $prjPenAmt     += ($pr['penalty_amount'] ?? 0);
+                                        $prjShopAmt   += ($pr['shop_service_charge_amount'] ?? 0);
                                         $prjOtherAmt   += ($pr['other_amount'] ?? 0);
 
                                         $prjFilterUrl = '?' . http_build_query(array_merge($queryParams, [
@@ -1942,6 +1958,9 @@ html.dark .cs-breakdown-popover .cs-pop-note {
                                         <td class="text-end font-monospace text-danger fw-semibold col-penalty">
                                             <?= ($pr['penalty_amount'] ?? 0) > 0 ? '৳' . number_format($pr['penalty_amount'], 2) : '<span class="text-muted">-</span>' ?>
                                         </td>
+                                        <td class="text-end font-monospace text-secondary fw-semibold col-shop">
+                                            <?= ($pr['shop_service_charge_amount'] ?? 0) > 0 ? '৳' . number_format($pr['shop_service_charge_amount'], 2) : '<span class="text-muted">-</span>' ?>
+                                        </td>
                                         <td class="text-end font-monospace text-secondary fw-semibold col-other">
                                             <?= ($pr['other_amount'] ?? 0) > 0 ? '৳' . number_format($pr['other_amount'], 2) : '<span class="text-muted">-</span>' ?>
                                         </td>
@@ -1989,6 +2008,9 @@ html.dark .cs-breakdown-popover .cs-pop-note {
                                         <td class="text-end font-monospace text-danger col-penalty">
                                             ৳<?= number_format($prjPenAmt, 2) ?>
                                         </td>
+                                        <td class="text-end font-monospace text-secondary col-shop">
+                                            ৳<?= number_format($prjShopAmt, 2) ?>
+                                        </td>
                                         <td class="text-end font-monospace text-secondary col-other">
                                             ৳<?= number_format($prjOtherAmt, 2) ?>
                                         </td>
@@ -2021,6 +2043,7 @@ html.dark .cs-breakdown-popover .cs-pop-note {
                                     <th class="text-end col-settlement" style="min-width: 130px;">Advance EMI (BDT)</th>
                                     <th class="text-end col-booking" style="min-width: 120px;">Booking/Reg (BDT)</th>
                                     <th class="text-end col-penalty" style="min-width: 120px;">Penalty (BDT)</th>
+                                    <th class="text-end col-shop" style="min-width: 120px;">Shop Service</th>
                                     <th class="text-end col-other" style="min-width: 120px;">Other (BDT)</th>
                                     <th class="text-end col-total" style="min-width: 140px;">Total Collected (BDT)</th>
                                     <th style="min-width: 140px;">% Share</th>
@@ -2033,7 +2056,7 @@ html.dark .cs-breakdown-popover .cs-pop-note {
                                 if (empty($creatorList)): 
                                 ?>
                                     <tr>
-                                        <td colspan="14" class="text-center py-5 text-muted">
+                                        <td colspan="15" class="text-center py-5 text-muted">
                                             <i class="fa-solid fa-keyboard fa-2x mb-2 text-secondary opacity-50"></i>
                                             <div>No voucher creators found for this period.</div>
                                         </td>
@@ -2099,6 +2122,9 @@ html.dark .cs-breakdown-popover .cs-pop-note {
                                         <td class="text-end font-monospace text-danger fw-semibold col-penalty">
                                             <?= ($crow['penalty_amount'] ?? 0) > 0 ? '৳' . number_format($crow['penalty_amount'], 2) : '<span class="text-muted">-</span>' ?>
                                         </td>
+                                        <td class="text-end font-monospace text-secondary fw-semibold col-shop">
+                                            <?= ($crow['shop_service_charge_amount'] ?? 0) > 0 ? '৳' . number_format($crow['shop_service_charge_amount'], 2) : '<span class="text-muted">-</span>' ?>
+                                        </td>
                                         <td class="text-end font-monospace text-secondary fw-semibold col-other">
                                             <?= ($crow['other_amount'] ?? 0) > 0 ? '৳' . number_format($crow['other_amount'], 2) : '<span class="text-muted">-</span>' ?>
                                         </td>
@@ -2150,6 +2176,9 @@ html.dark .cs-breakdown-popover .cs-pop-note {
                                         </td>
                                         <td class="text-end font-monospace text-danger col-penalty">
                                             ৳<?= number_format($cg['penalty_amount'] ?? 0, 2) ?>
+                                        </td>
+                                        <td class="text-end font-monospace text-secondary col-shop">
+                                            ৳<?= number_format($cg['shop_service_charge_amount'] ?? 0, 2) ?>
                                         </td>
                                         <td class="text-end font-monospace text-secondary col-other">
                                             ৳<?= number_format($cg['other_amount'] ?? 0, 2) ?>
