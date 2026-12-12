@@ -747,7 +747,7 @@ $canRequest = in_array($roleId, [1, 3, 14, 15, 20, 22, 32, 33]);
                                                 <label>Extra Cost Category <span class="text-danger">*</span></label>
                                             </div>
                                             <div class="form__input">
-                                                <select class="form-control" name="cost_purpose" id="modal_cost_purpose">
+                                                <select class="form-control" name="cost_purpose" id="modal_cost_purpose" disabled>
                                                     <option value="Media / Broker Commission">Media / Broker Commission (মিডিয়া / ব্রোকার কমিশন)</option>
                                                     <option value="Mutation Fee">Mutation Fee (নামজারি খরচ)</option>
                                                     <option value="Legal & Deed Vetting Fee">Legal & Deed Vetting Fee (আইনি ও দলিল যাচাই ফি)</option>
@@ -1137,13 +1137,16 @@ $page_script = "(function() {
         function handleReqTypeChange() {
             if (!reqTypeSelect) return;
             const type = reqTypeSelect.value;
+            const costPurposeSel = document.getElementById('modal_cost_purpose');
             if (type === 'Extra Cost' || type === 'Other') {
                 if (costPurposeGroup) costPurposeGroup.style.display = 'block';
+                if (costPurposeSel) costPurposeSel.disabled = false;
                 if (reqTypeHelper) {
                     reqTypeHelper.innerHTML = '<span class=\"badge bg-info-subtle text-info me-1\"><i class=\"fa-light fa-info-circle\"></i> Outside Land Valuation</span> Extra Cost & Other are tracked separately from the agreed Land Price (will NOT reduce remaining land due).';
                 }
             } else {
                 if (costPurposeGroup) costPurposeGroup.style.display = 'none';
+                if (costPurposeSel) costPurposeSel.disabled = true;
                 if (reqTypeHelper) {
                     reqTypeHelper.innerHTML = '<span class=\"badge bg-warning-subtle text-warning me-1\"><i class=\"fa-light fa-coins\"></i> Deducts from Land Price</span> Bayana & Registration are capped by the agreed Land Valuation and reduce the remaining balance.';
                 }
