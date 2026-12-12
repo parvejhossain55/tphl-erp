@@ -351,13 +351,14 @@ class ApprovalRequestController extends Controller
                     continue;
                 }
 
-                // If Director Admin (Pre-Management) is approving:
+                // If Director Admin is acting (Pre-Management Forward or Direct Final Sign-Off):
                 if ($isDirectorAdmin) {
                     if ($reqAppRole === 'director_admin') {
                         if ($action === 'reject') {
                             $res = $this->approvalModel->rejectDirectorAdmin($id, $userId, $note);
                         } else {
-                            $res = $this->approvalModel->approveDirectorAdmin($id, $userId, $note);
+                            $daBulkFinal = (strtolower(trim((string)($_POST['da_mode'] ?? 'forward'))) === 'final');
+                            $res = $this->approvalModel->approveDirectorAdmin($id, $userId, $note, null, $daBulkFinal);
                         }
                         if ($res) {
                             $processedCount++;
@@ -1039,7 +1040,9 @@ class ApprovalRequestController extends Controller
         $sourceTable = !empty($payload['source_table']) ? trim($payload['source_table']) : '';
         $sourceId = !empty($payload['source_id']) ? (int)$payload['source_id'] : 0;
         $note = !empty($payload['note']) ? trim($payload['note']) : 'Approved by Director Admin';
-        $approvedAmount = !empty($payload['approved_amount']) ? (float)$payload['approved_amount'] : null;
+        $approvedAmount = (isset($payload['approved_amount']) && $payload['approved_amount'] !== '' && (float)$payload['approved_amount'] > 0) ? (float)$payload['approved_amount'] : null;
+        $mode = strtolower(trim((string)($payload['mode'] ?? 'forward')));
+        $isFinalApprove = ($mode === 'final');
 
         if (!$reqId && (!empty($sourceTable) && !empty($sourceId))) {
             $findStmt = $this->db->prepare("SELECT id FROM approval_requests WHERE source_table = ? AND source_id = ? ORDER BY id DESC LIMIT 1");
@@ -1060,12 +1063,15 @@ class ApprovalRequestController extends Controller
             exit;
         }
 
-        $res = $this->approvalModel->approveDirectorAdmin($reqId, $userId, $note, $approvedAmount);
+        $res = $this->approvalModel->approveDirectorAdmin($reqId, $userId, $note, $approvedAmount, $isFinalApprove);
         ob_clean();
         if ($res) {
             echo json_encode([
                 'success' => true,
-                'message' => 'Approved by Director Admin and forwarded to Super Admin / Management.',
+                'mode' => $isFinalApprove ? 'final' : 'forward',
+                'message' => $isFinalApprove
+                    ? 'Final approval completed by Director Admin (recorded under both Director Admin & Final Management).'
+                    : 'Approved by Director Admin and forwarded to Super Admin / Management.',
                 'approver_name' => $_SESSION['user']['full_name'] ?? 'Director Admin',
                 'approved_at' => date('d M, Y h:i A')
             ]);

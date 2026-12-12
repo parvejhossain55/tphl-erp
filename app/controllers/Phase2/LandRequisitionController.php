@@ -80,7 +80,7 @@ class LandRequisitionController extends Controller {
         $projects = $projResult ? $projResult->fetch_all(MYSQLI_ASSOC) : [];
 
         // Fetch land acquisitions with detailed financial breakdown for dropdown & modal widgets
-        $projectFilter = (in_array($roleId, [1, 3, 14, 15, 17, 20, 22, 32, 33, 38, 6, 30]) || $isPHLand) ? "1=1" : "(p.landman_id = $userId OR la.created_by = $userId)";
+        $projectFilter = (in_array($roleId, [1, 3, 14, 15, 17, 20, 22, 32, 33, 38, 6, 30, 42]) || $isPHLand) ? "1=1" : "(p.landman_id = $userId OR la.created_by = $userId)";
         $acqFinResult = $this->db->query("
             SELECT la.id, la.project_id, la.land_project_name, la.land_owner_name, la.land_receiver_name, la.media_broker_info, la.total_amount,
                    COALESCE(NULLIF(TRIM(la.land_project_name), ''), p.name, 'Tentative Land Deal') as effective_project_name,
@@ -133,7 +133,7 @@ class LandRequisitionController extends Controller {
 
         // Global / Filtered Requisition Workflow Stats
         $statWhere = "1=1";
-        if (!in_array($roleId, [1, 3, 14, 15, 20, 22, 32, 33, 6, 30])) {
+        if (!in_array($roleId, [1, 3, 14, 15, 20, 22, 32, 33, 6, 30, 42])) {
             $statWhere = "(p.landman_id = $userId OR la.created_by = $userId OR lfr.requested_by = $userId)";
         }
         if ($selectedProjectId > 0) {
@@ -196,7 +196,7 @@ class LandRequisitionController extends Controller {
         ");
         $projects = $resProj ? $resProj->fetch_all(MYSQLI_ASSOC) : [];
 
-        $projectFilter = in_array($roleId, [1, 3, 14, 15, 20, 22, 32, 33, 6, 30]) ? "1=1" : "(p.landman_id = $userId OR la.created_by = $userId)";
+        $projectFilter = in_array($roleId, [1, 3, 14, 15, 20, 22, 32, 33, 6, 30, 42]) ? "1=1" : "(p.landman_id = $userId OR la.created_by = $userId)";
         $resAcq = $this->db->query("
             SELECT la.id, la.project_id, la.land_project_name, la.land_owner_name, la.land_receiver_name, la.total_amount,
                    COALESCE(NULLIF(TRIM(la.land_project_name), ''), p.name, 'Tentative Land Deal') as effective_project_name,
@@ -701,7 +701,7 @@ class LandRequisitionController extends Controller {
 
     public function delete() {
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
-        if (!in_array($roleId, [1, 3, 33])) {
+        if (!in_array($roleId, [1, 3, 33, 42])) {
             setError('Unauthorized.');
             header("Location: " . $GLOBALS['base_url'] . "/con-land-requisitions");
             exit;
@@ -731,7 +731,7 @@ class LandRequisitionController extends Controller {
         $id     = (int)($_POST['id'] ?? 0);
         $userId = (int)($_SESSION['user']['id'] ?? 0);
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
-        $isAdmin = in_array($roleId, [1, 3], true);
+        $isAdmin = in_array($roleId, [1, 3, 42], true);
 
         $res = $this->db->query("SELECT * FROM land_fund_requisitions WHERE id = {$id} LIMIT 1");
         $req = ($res && $res->num_rows > 0) ? $res->fetch_assoc() : null;

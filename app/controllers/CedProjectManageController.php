@@ -23,9 +23,9 @@ class CedProjectManageController extends Controller
         $priRoleId = (int)($_SESSION['user']['primary_role_id'] ?? 0);
         $roleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
 
-        return in_array($roleId, [1, 3, 33, 38, 39], true)
-            || in_array($secRoleId, [1, 3, 38, 39], true)
-            || in_array($priRoleId, [1, 3, 38, 39], true)
+        return in_array($roleId, [1, 3, 33, 38, 39, 42], true)
+            || in_array($secRoleId, [1, 3, 38, 39, 42], true)
+            || in_array($priRoleId, [1, 3, 38, 39, 42], true)
             || strpos($roleName, 'head of client experience') !== false
             || (function_exists('isHeadOfClientExperience') && isHeadOfClientExperience())
             || (class_exists('AuthMiddleware') && AuthMiddleware::hasDynamicControllerAccess('CedProjectManageController'));

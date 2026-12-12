@@ -2679,40 +2679,59 @@
             Swal.fire({
                 title: 'Approve (Director Admin)',
                 html: `<div class="text-start">
-                    <p class="mb-2">Approve and forward to Super Admin / Management for final sign-off:</p>
                     <div class="p-2 bg-light rounded border mb-2">
                         <strong>Request:</strong> #${String(reqId).padStart(5, '0')}<br>
                         <strong>Title:</strong> ${title}<br>
-                        <strong>Amount:</strong> ৳ ${amount}
+                        <strong>Current Amount:</strong> ৳ ${amount}
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label extra-small fw-bold mb-1">Approval Action:</label>
+                        <div class="form-check p-2 border rounded mb-1 bg-info-subtle bg-opacity-10">
+                            <input class="form-check-input ms-0 me-2" type="radio" name="swalDaMode" id="swalDaModeForward" value="forward" checked>
+                            <label class="form-check-label small fw-semibold" for="swalDaModeForward">
+                                Approve &amp; Forward to Super Admin / Management
+                            </label>
+                        </div>
+                        <div class="form-check p-2 border rounded bg-success-subtle bg-opacity-10">
+                            <input class="form-check-input ms-0 me-2" type="radio" name="swalDaMode" id="swalDaModeFinal" value="final">
+                            <label class="form-check-label small fw-semibold text-success" for="swalDaModeFinal">
+                                Final Approve Directly (No Super Admin Needed)
+                            </label>
+                        </div>
                     </div>
                     <div class="mb-2">
                         <label class="form-label extra-small fw-bold">Approved Amount (৳):</label>
                         <input type="number" step="0.01" min="0" id="swalDaApprovedAmount" class="form-control form-control-sm fw-bold text-success" value="${rawAmt.toFixed(2)}">
+                        <div class="extra-small text-muted mt-1">You can increase or decrease the approved amount.</div>
                     </div>
                     <div class="mb-2">
-                        <label class="form-label extra-small fw-bold">Note (Optional):</label>
-                        <textarea id="swalDaNote" class="form-control form-control-sm" rows="2" placeholder="e.g. Verified and forwarded to Management."></textarea>
+                        <label class="form-label extra-small fw-bold">Reason / Note:</label>
+                        <textarea id="swalDaNote" class="form-control form-control-sm" rows="2" placeholder="Enter reason for amount change or approval remarks..."></textarea>
                     </div>
                 </div>`,
                 icon: 'question',
                 showCancelButton: true,
-                confirmButtonColor: '#0dcaf0',
+                confirmButtonColor: '#0d6efd',
                 cancelButtonColor: '#6c757d',
-                confirmButtonText: '<i class="fa-solid fa-check me-1"></i> Approve & Forward',
+                confirmButtonText: '<i class="fa-solid fa-check me-1"></i> Submit Approval',
                 preConfirm: () => {
                     const note = document.getElementById('swalDaNote') ? document.getElementById('swalDaNote').value : '';
                     const appAmt = document.getElementById('swalDaApprovedAmount') ? document.getElementById('swalDaApprovedAmount').value : rawAmt;
-                    return { note: note, approved_amount: appAmt };
+                    const modeEl = document.querySelector('input[name="swalDaMode"]:checked');
+                    const mode = modeEl ? modeEl.value : 'forward';
+                    return { note: note, approved_amount: appAmt, mode: mode };
                 }
             }).then((result) => {
                 if (result.isConfirmed) {
-                    executeDirectorAdminAction(reqId, result.value ? result.value.note : '', 'approve', result.value ? result.value.approved_amount : rawAmt);
+                    const val = result.value || {};
+                    executeDirectorAdminAction(reqId, val.note || '', 'approve', val.approved_amount || rawAmt, val.mode || 'forward');
                 }
             });
         } else {
-            const note = prompt('Approve as Director Admin? Enter note (optional):', 'Approved by Director Admin');
+            const isFinal = confirm('Click OK for Final Approve Directly (no Super Admin needed), or Cancel to Approve & Forward to Management.');
+            const note = prompt('Enter reason / note (optional):', isFinal ? 'Final Approved by Director Admin' : 'Approved by Director Admin');
             if (note !== null) {
-                executeDirectorAdminAction(reqId, note, 'approve', rawAmt);
+                executeDirectorAdminAction(reqId, note, 'approve', rawAmt, isFinal ? 'final' : 'forward');
             }
         }
     }
@@ -2745,16 +2764,18 @@
         }
     }
 
-    function executeDirectorAdminAction(reqId, note, action, amount = null) {
+    function executeDirectorAdminAction(reqId, note, action, amount = null, mode = 'forward') {
         const endpoint = (action === 'reject')
             ? '<?= $base_url ?>/approval-requests/reject-director-admin'
             : '<?= $base_url ?>/approval-requests/approve-director-admin';
+        const resolvedMode = mode || 'forward';
         fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 approval_request_id: reqId,
-                note: note || (action === 'reject' ? 'Rejected by Director Admin' : 'Approved by Director Admin'),
+                mode: resolvedMode,
+                note: note || (action === 'reject' ? 'Rejected by Director Admin' : (resolvedMode === 'final' ? 'Final Approved by Director Admin' : 'Approved by Director Admin')),
                 approved_amount: amount ? parseFloat(amount.toString().replace(/,/g, '')) : null
             })
         })
@@ -2762,7 +2783,8 @@
         .then(data => {
             if (data.success) {
                 if (typeof Swal !== 'undefined') {
-                    Swal.fire({ icon: 'success', title: (action === 'reject') ? 'Rejected!' : 'Forwarded!', text: data.message || 'Done.', timer: 1200, showConfirmButton: false })
+                    const okTitle = (action === 'reject') ? 'Rejected!' : (resolvedMode === 'final' ? 'Final Approved!' : 'Forwarded!');
+                    Swal.fire({ icon: 'success', title: okTitle, text: data.message || 'Done.', timer: 1300, showConfirmButton: false })
                         .then(() => window.location.reload());
                 } else {
                     window.location.reload();

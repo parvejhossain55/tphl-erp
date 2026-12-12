@@ -330,9 +330,9 @@ $daSourceTable = 'expense_adjustments'; $daSourceId = (int)$adj['id']; include _
                                         </div>
 
                                         <?php
-                                        $daAdjInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('expense_adjustments', (int)($adj['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null];
-                                        if ((float)($adj['approved_amount'] ?: $adj['amount']) > 10000):
-                                            $daAdjSt = $daAdjInfo['status'] ?? 'pending';
+                                        $daAdjInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('expense_adjustments', (int)($adj['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null, 'designated_name' => 'Director Admin', 'has_active_user' => true];
+                                        $daAdjSt = $daAdjInfo['status'] ?? 'pending';
+                                        if ((float)($adj['approved_amount'] ?: $adj['amount']) > 10000 && (!empty($daAdjInfo['has_active_user']) || $daAdjSt === 'approved')):
                                         ?>
                                         <!-- Step 2b: Director Admin Pre-Management Approval -->
                                         <div class="d-flex align-items-start mb-3 pb-3 border-bottom">

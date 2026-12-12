@@ -232,7 +232,7 @@ class LandReportController extends Controller {
                 if ($selectedProjectId) {
                     $genReqQuery .= " AND fr.project_id = $selectedProjectId";
                 }
-                if (!in_array($roleId, [1, 3, 33, 6, 30])) {
+                if (!in_array($roleId, [1, 3, 33, 6, 30, 42])) {
                     $genReqQuery .= " AND (fr.requested_by = $userId OR (fr.project_id IS NOT NULL AND fr.project_id IN (SELECT id FROM projects WHERE landman_id = $userId)))";
                 }
                 $genReqQuery .= " ORDER BY fr.created_at ASC";
@@ -251,7 +251,7 @@ class LandReportController extends Controller {
                 if ($selectedProjectId) {
                     $genExpQuery .= " AND fre.project_id = $selectedProjectId";
                 }
-                if (!in_array($roleId, [1, 3, 33, 6, 30])) {
+                if (!in_array($roleId, [1, 3, 33, 6, 30, 42])) {
                     $genExpQuery .= " AND (fre.created_by = $userId OR (fre.project_id IS NOT NULL AND fre.project_id IN (SELECT id FROM projects WHERE landman_id = $userId)))";
                 }
                 $genExpQuery .= " ORDER BY fre.created_at ASC";

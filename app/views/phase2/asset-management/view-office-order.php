@@ -562,15 +562,21 @@ $currentWaitText = $waitingLabels[$opo['status'] ?? ''] ?? 'In Progress';
             <div class="card custom-card border-0 shadow-sm mb-3" style="border-left:4px solid #0284c7 !important; background:#f0f9ff;">
                 <div class="card-body p-3">
                     <h6 class="fw-bold fs-13 text-info mb-1"><i class="fa-solid fa-user-shield me-1"></i> Director Admin Approval (&gt; TK10,000)</h6>
-                    <p class="fs-12 text-secondary mb-3">
-                        Accounts Head has verified this OPO. Director Admin approval is required before forwarding to Super Admin / Management.
+                    <p class="fs-12 text-secondary mb-2">
+                        Accounts Head has verified this OPO. You can adjust the approved amount if needed, add a reason/note, and choose <strong>Approve &amp; Forward</strong> or <strong>Final Approve</strong> directly.
                     </p>
-                    <textarea id="opoDaNote" class="form-control form-control-sm mb-2" rows="2" placeholder="Director Admin remarks (optional)..."></textarea>
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-info text-dark btn-sm flex-grow-1 fw-bold shadow-sm" onclick="submitOpoDirectorAdmin(<?= (int)$opo['approval_request_id'] ?>, 'approve')">
-                            <i class="fa-solid fa-check me-1"></i> Approve &amp; Forward
+                    <label class="form-label fs-11 fw-semibold text-dark mb-1">Approved Amount (৳)</label>
+                    <input type="number" step="0.01" min="0" id="opoDaAmount" class="form-control form-control-sm fw-bold text-success mb-2" value="<?= number_format((float)($opo['total_amount'] ?? 0), 2, '.', '') ?>">
+                    <label class="form-label fs-11 fw-semibold text-dark mb-1">Reason / Remarks</label>
+                    <textarea id="opoDaNote" class="form-control form-control-sm mb-2" rows="2" placeholder="Reason for amount adjustment or approval remarks..."></textarea>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-info text-dark btn-sm flex-grow-1 fw-bold shadow-sm" onclick="submitOpoDirectorAdmin(<?= (int)$opo['approval_request_id'] ?>, 'approve', 'forward')">
+                            <i class="fa-solid fa-share me-1"></i> Approve &amp; Forward
                         </button>
-                        <button type="button" class="btn btn-outline-danger btn-sm fw-bold shadow-sm" onclick="submitOpoDirectorAdmin(<?= (int)$opo['approval_request_id'] ?>, 'reject')">
+                        <button type="button" class="btn btn-success btn-sm flex-grow-1 fw-bold shadow-sm" onclick="submitOpoDirectorAdmin(<?= (int)$opo['approval_request_id'] ?>, 'approve', 'final')">
+                            <i class="fa-solid fa-check-double me-1"></i> Final Approve
+                        </button>
+                        <button type="button" class="btn btn-outline-danger btn-sm fw-bold shadow-sm" onclick="submitOpoDirectorAdmin(<?= (int)$opo['approval_request_id'] ?>, 'reject', 'forward')">
                             <i class="fa-solid fa-xmark me-1"></i> Reject
                         </button>
                     </div>
@@ -740,13 +746,20 @@ $currentWaitText = $waitingLabels[$opo['status'] ?? ''] ?? 'In Progress';
 
 <?php include __DIR__ . '/../../layouts/accounts_head_approval_card.php'; ?>
 <script>
-function submitOpoDirectorAdmin(reqId, action) {
+function submitOpoDirectorAdmin(reqId, action, mode) {
     const noteEl = document.getElementById('opoDaNote');
-    const note = noteEl ? noteEl.value.trim() : '';
+    const amtEl  = document.getElementById('opoDaAmount');
+    const note   = noteEl ? noteEl.value.trim() : '';
+    const amtVal = amtEl ? parseFloat(amtEl.value) : null;
     if (action === 'reject' && !note) {
         alert('Please enter remarks before rejecting.');
         if (noteEl) noteEl.focus();
         return;
+    }
+    if (action === 'approve' && mode === 'final') {
+        if (!confirm('Confirm FINAL APPROVAL directly as Director Admin? This will record both Director Admin and Final Management approval under your name without requiring Super Admin approval.')) {
+            return;
+        }
     }
     const url = action === 'reject'
         ? '<?= $GLOBALS['base_url'] ?>/approval-requests/reject-director-admin'
@@ -756,7 +769,9 @@ function submitOpoDirectorAdmin(reqId, action) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             approval_request_id: reqId,
-            note: note || (action === 'reject' ? 'Rejected by Director Admin' : 'Approved by Director Admin')
+            mode: mode || 'forward',
+            approved_amount: (amtVal !== null && !isNaN(amtVal) && amtVal > 0) ? amtVal : null,
+            note: note || (action === 'reject' ? 'Rejected by Director Admin' : (mode === 'final' ? 'Final Approved by Director Admin' : 'Approved by Director Admin'))
         })
     })
     .then(r => r.json())

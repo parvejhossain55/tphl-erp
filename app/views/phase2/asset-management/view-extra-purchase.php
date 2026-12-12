@@ -743,14 +743,18 @@ $curStepTitle = $stepTitles[$approvalStep] ?? 'Step Approval';
                     }
                 }
                 $daSt = strtolower($daFlowRow['director_admin_status'] ?? 'pending');
-                $flowSteps[] = [
-                    'title'  => '8b. Director Admin Approval (Pre-Management)',
-                    'state'  => $daSt === 'approved' ? 'done' : ($daSt === 'rejected' ? 'rejected' : 'pending'),
-                    'badge'  => $daSt === 'approved' ? 'Approved' : ($daSt === 'rejected' ? 'Rejected' : 'Pending'),
-                    'detail' => $daSt === 'approved'
-                        ? ('By <strong>' . htmlspecialchars($daFlowRow['da_by_name'] ?? 'Director Admin') . '</strong>' . (!empty($daFlowRow['director_admin_at']) ? ' &bull; ' . date('d M Y, h:i A', strtotime($daFlowRow['director_admin_at'])) : ''))
-                        : 'Pre-Management review before Super Admin / Management Final Approval',
-                ];
+                $hasActiveDaEp = function_exists('hasActiveDirectorAdminUser') ? hasActiveDirectorAdminUser() : true;
+                $daDesignatedEp = function_exists('getDirectorAdminDisplayName') ? getDirectorAdminDisplayName() : 'Director Admin';
+                if ($hasActiveDaEp || $daSt === 'approved') {
+                    $flowSteps[] = [
+                        'title'  => '8b. Director Admin Approval (Pre-Management)',
+                        'state'  => $daSt === 'approved' ? 'done' : ($daSt === 'rejected' ? 'rejected' : 'pending'),
+                        'badge'  => $daSt === 'approved' ? 'Approved' : ($daSt === 'rejected' ? 'Rejected' : 'Pending'),
+                        'detail' => $daSt === 'approved'
+                            ? ('By <strong>' . htmlspecialchars($daFlowRow['da_by_name'] ?? $daDesignatedEp) . '</strong>' . (!empty($daFlowRow['director_admin_at']) ? ' &bull; ' . date('d M Y, h:i A', strtotime($daFlowRow['director_admin_at'])) : ''))
+                            : ('Awaiting <strong>' . htmlspecialchars($daDesignatedEp) . '</strong> before Super Admin / Management Final Approval'),
+                    ];
+                }
                 $flowSteps[] = [
                     'title'  => '9. Management Final Approval (> TK10,000)',
                     'state'  => $isMgmtApproved ? 'done' : ($isMgmtRejected ? 'rejected' : 'pending'),
