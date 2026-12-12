@@ -2670,7 +2670,7 @@ class FundRequisitionController extends Controller {
                             $approveRole = 'operation_head';
                         } elseif (strtolower($arStageRow['accounts_head_status'] ?? 'pending') !== 'approved') {
                             $approveRole = 'accounts_head';
-                        } elseif (strtolower($arStageRow['director_admin_status'] ?? 'pending') !== 'approved') {
+                        } elseif (strtolower($arStageRow['director_admin_status'] ?? 'pending') !== 'approved' && (!function_exists('hasActiveDirectorAdminUser') || hasActiveDirectorAdminUser())) {
                             $approveRole = 'director_admin';
                         } else {
                             $approveRole = 'management';

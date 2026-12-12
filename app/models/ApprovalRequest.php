@@ -104,7 +104,7 @@ class ApprovalRequest extends Model
         $requested_by = !empty($data['requested_by']) ? (int)$data['requested_by'] : null;
         $approve_role = $data['approve_role'] ?? 'management';
         if (strtolower(trim((string)$approve_role)) === 'management' && empty($data['skip_director_admin']) && ($data['status'] ?? 'pending') === 'pending') {
-            $approve_role = 'director_admin';
+            $approve_role = $this->resolvePreMgmtRole();
         }
         $meta_data = $data['meta_data'] ?? null;
         $request_amount = (float)($data['request_amount'] ?? 0.00);
@@ -545,9 +545,9 @@ class ApprovalRequest extends Model
 
         if (($isOver10k || $isPayslipReq || $isIncentiveReq || $isClientRefundReq) && !$isAlreadyPaid && !$isAlreadyMgmtApproved) {
             // For > 10,000, Payslips, Incentive Claims, or Client Refunds (when Management hasn't approved yet):
-            // Accounts Head verification complete -> forward to director_admin (unless already approved by director_admin), then Management!
+            // Accounts Head verification complete -> forward to director_admin (unless already approved or no active user assigned), then Management!
             $isDaDone = (strtolower($req['director_admin_status'] ?? 'pending') === 'approved');
-            $nextRole = $isDaDone ? 'management' : 'director_admin';
+            $nextRole = $this->resolvePreMgmtRole($isDaDone);
             $nextStatus = 'pending';
         } else {
             // For <= 10,000 (non-payslip, non-incentive), or when Management has already approved, or historical already paid: fully approved and ready for Accounts Payout!
@@ -882,6 +882,31 @@ class ApprovalRequest extends Model
         }
 
         return $res;
+    }
+
+    private function hasActiveDirectorAdmin(): bool
+    {
+        if (function_exists('hasActiveDirectorAdminUser')) {
+            return hasActiveDirectorAdminUser();
+        }
+        $res = @$this->db->query("
+            SELECT 1
+            FROM users u
+            INNER JOIN roles r ON (r.id = u.role_id OR r.id = u.secondary_role_id)
+            LEFT JOIN employees e ON (e.user_id = u.id OR e.id = u.employee_id)
+            WHERE LOWER(TRIM(r.name)) = 'director_admin'
+              AND (e.deleted_at IS NULL OR e.id IS NULL)
+            LIMIT 1
+        ");
+        return ($res && $res->num_rows > 0);
+    }
+
+    private function resolvePreMgmtRole(bool $daDone = false): string
+    {
+        if ($daDone || !$this->hasActiveDirectorAdmin()) {
+            return 'management';
+        }
+        return 'director_admin';
     }
 
     /**
@@ -1352,12 +1377,13 @@ class ApprovalRequest extends Model
             // Update source table
             $this->db->query("UPDATE advance_salaries SET status = 'pending_accounts', approved_date = NOW() WHERE id = {$sourceId}");
 
-            // Forward to Accounts!
+            // Forward to director_admin (or management if no active director_admin user)
+            $nextRoleAdv = $this->resolvePreMgmtRole();
             $sqlForward = "UPDATE {$this->table}
                 SET 
                     department = 'Accounts',
                     request_type = 'advance_salary_payment',
-                    approve_role = 'director_admin',
+                    approve_role = '{$nextRoleAdv}',
                     status = 'pending',
                     approved_amount = NULL,
                     approved_by = NULL,
@@ -1374,10 +1400,11 @@ class ApprovalRequest extends Model
             // Update payslip hr_status
             $this->db->query("UPDATE payslips SET hr_status = 'approved' WHERE id = {$sourceId}");
 
-            // Forward to director_admin before final management approval
+            // Forward to director_admin before final management approval (auto-skip if unassigned)
+            $nextRolePs = $this->resolvePreMgmtRole();
             $sqlForward = "UPDATE {$this->table}
                 SET 
-                    approve_role = 'director_admin',
+                    approve_role = '{$nextRolePs}',
                     status = 'pending',
                     approved_amount = NULL,
                     approved_by = NULL,
@@ -1542,10 +1569,11 @@ class ApprovalRequest extends Model
                 $stmtEa->close();
             }
 
-            // Forward to director_admin before management
+            // Forward to director_admin before management (auto-skip if unassigned)
+            $nextRoleEa = $this->resolvePreMgmtRole();
             $sqlForward = "UPDATE {$this->table}
                 SET 
-                    approve_role = 'director_admin',
+                    approve_role = '{$nextRoleEa}',
                     status = 'pending',
                     request_amount = ?,
                     approved_amount = NULL,
@@ -1619,7 +1647,8 @@ class ApprovalRequest extends Model
                 $stmtFr->execute();
                 $stmtFr->close();
             }
-            $sqlForward = "UPDATE {$this->table} SET approve_role = 'director_admin', status = 'pending', request_amount = ?, approved_amount = NULL, approved_by = NULL, approval_note = ?, approved_at = NULL WHERE id = ?";
+            $nextRoleQcFwd = $this->resolvePreMgmtRole();
+            $sqlForward = "UPDATE {$this->table} SET approve_role = '{$nextRoleQcFwd}', status = 'pending', request_amount = ?, approved_amount = NULL, approved_by = NULL, approval_note = ?, approved_at = NULL WHERE id = ?";
             $stmtForward = $this->db->prepare($sqlForward);
             $qcNote = "Audited & Approved by QC. Note: " . ($approvalNote ?? '');
             $stmtForward->bind_param('dsi', $qcApprovedAmt, $qcNote, $id);
@@ -1717,7 +1746,8 @@ class ApprovalRequest extends Model
                 $stmtOf->execute();
                 $stmtOf->close();
             }
-            $sqlForward = "UPDATE {$this->table} SET approve_role = 'director_admin,site operator', status = 'pending', approval_note = ? WHERE id = ?";
+            $nextRolePh2 = $this->hasActiveDirectorAdmin() ? 'director_admin,site operator' : 'management,site operator';
+            $sqlForward = "UPDATE {$this->table} SET approve_role = '{$nextRolePh2}', status = 'pending', approval_note = ? WHERE id = ?";
             $stmtForward = $this->db->prepare($sqlForward);
             $phNote = "Approved by Head of Purchase. Note: " . ($approvalNote ?? '');
             $stmtForward->bind_param('si', $phNote, $id);
@@ -1774,7 +1804,8 @@ class ApprovalRequest extends Model
                 $stmtPoc->execute();
                 $stmtPoc->close();
             }
-            $sqlForward = "UPDATE {$this->table} SET approve_role = 'director_admin', status = 'pending', request_amount = ?, approved_amount = NULL, approved_by = NULL, approval_note = ?, approved_at = NULL WHERE id = ?";
+            $nextRolePocFwd = $this->resolvePreMgmtRole();
+            $sqlForward = "UPDATE {$this->table} SET approve_role = '{$nextRolePocFwd}', status = 'pending', request_amount = ?, approved_amount = NULL, approved_by = NULL, approval_note = ?, approved_at = NULL WHERE id = ?";
             $stmtForward = $this->db->prepare($sqlForward);
             $qcNote = "Audited & Approved by QC. Note: " . ($approvalNote ?? '');
             $stmtForward->bind_param('dsi', $qcApprovedAmt, $qcNote, $id);
@@ -3724,9 +3755,11 @@ class ApprovalRequest extends Model
             $appRole = strtolower($row['approve_role'] ?? 'management');
             if (empty($appRole)) $appRole = 'management';
             $rowAhStatus = strtolower($row['accounts_head_status'] ?? 'pending');
+            $hasActiveDa = $this->hasActiveDirectorAdmin();
+            $daDisplayName = function_exists('getDirectorAdminDisplayName') ? getDirectorAdminDisplayName() : 'Director Admin';
             $isDaDoneRow = (strtolower($row['director_admin_status'] ?? 'pending') === 'approved');
-            $preMgmtRole = (!$isDaDoneRow && $appRole !== 'management') ? 'director_admin' : 'management';
-            $preMgmtLabel = ($preMgmtRole === 'director_admin') ? 'Director Admin' : 'Management';
+            $preMgmtRole = ($hasActiveDa && !$isDaDoneRow && $appRole !== 'management') ? 'director_admin' : 'management';
+            $preMgmtLabel = ($preMgmtRole === 'director_admin') ? $daDisplayName : 'Management';
 
             if ($row['source_table'] === 'client_refund_requests' && in_array(strtolower($row['status'] ?? ''), ['pending', 'partially_approved', ''])) {
                 $rfSalesSt = strtolower($row['sales_head_status'] ?? 'pending');
@@ -3760,7 +3793,7 @@ class ApprovalRequest extends Model
                 } else {
                     $row['approve_role'] = $preMgmtRole;
                     $pendingStageLabel   = ($preMgmtRole === 'director_admin') ? 'Pending Director Admin' : 'Pending Super Admin';
-                    $pendingForText      = ($preMgmtRole === 'director_admin') ? 'Director Admin' : 'Super Admin';
+                    $pendingForText      = ($preMgmtRole === 'director_admin') ? $daDisplayName : 'Super Admin';
                 }
             } elseif ($appRole === 'dept_head') {
                 $pendingStageLabel = 'Pending Dept Head';
@@ -3781,8 +3814,14 @@ class ApprovalRequest extends Model
                 $pendingStageLabel = 'Pending QC & Audit';
                 $pendingForText = 'QC & Internal Audit Head';
             } elseif ($appRole === 'director_admin') {
-                $pendingStageLabel = 'Pending Director Admin';
-                $pendingForText = 'Director Admin';
+                if ($hasActiveDa) {
+                    $pendingStageLabel = 'Pending Director Admin';
+                    $pendingForText = $daDisplayName;
+                } else {
+                    $row['approve_role'] = 'management';
+                    $pendingStageLabel = 'Pending Super Admin';
+                    $pendingForText = 'Super Admin';
+                }
             } elseif ($row['source_table'] === 'client_refund_requests' && $appRole === 'management') {
                 $pendingStageLabel = 'Pending Super Admin';
                 $pendingForText = 'Super Admin';

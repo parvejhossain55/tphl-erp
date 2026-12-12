@@ -32,7 +32,7 @@ class ErpTrackerController extends Controller
         $role_id = $_SESSION['user']['role_id'];
         
         // 1 = Super Admin, 3 = Management/Admin, 33 = Chief Officer, 34 = Management Viewer, 35 = SEAL CEO
-        $isManagement = in_array($role_id, [1, 3, 33, 34, 35]);
+        $isManagement = in_array($role_id, [1, 3, 33, 34, 35, 42]);
 
         if ($requireManagement && !$isManagement) {
             die("Access Denied. Management only.");
@@ -57,7 +57,7 @@ class ErpTrackerController extends Controller
         
         $it_role = $this->getRoleId('IT Team');
         
-        $hasAccess = in_array($role_id, [1, 3, 33, $it_role]);
+        $hasAccess = in_array($role_id, [1, 3, 33, $it_role, 42]);
 
         if (isset($_GET['session_id'])) {
             $activeSession = $this->tracker->getSession($_GET['session_id']);
@@ -326,7 +326,7 @@ class ErpTrackerController extends Controller
         $role_id = $_SESSION['user']['role_id'];
         $it_role = $this->getRoleId('IT Team');
         
-        if (!in_array($role_id, [1, 3, $it_role])) {
+        if (!in_array($role_id, [1, 3, $it_role, 42])) {
             die("Access Denied: You do not have permission to manage champions.");
         }
 

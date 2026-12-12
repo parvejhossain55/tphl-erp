@@ -445,7 +445,8 @@ function checkDashboardAccess(string $route): void
             break;
 
         case 'whatsapp-dashboard':
-            $allowed = in_array($roleId, [1, 3, 38], true)
+            $allowed = $isManagement
+                || in_array($roleId, [1, 3, 38, 42], true)
                 || hasPermission('whatsapp panel');
             break;
 
@@ -727,14 +728,67 @@ function isDirectorAdmin(): bool
     return strtolower(trim((string) ($_SESSION['user']['role_name'] ?? ''))) === 'director_admin';
 }
 
+function getActiveDirectorAdminUsers(bool $fresh = false): array
+{
+    static $cache = null;
+    if ($cache !== null && !$fresh) {
+        return $cache;
+    }
+    $db = $GLOBALS['db'] ?? null;
+    if (!($db instanceof mysqli) && function_exists('db')) {
+        $db = db();
+    }
+    if (!($db instanceof mysqli)) {
+        $cache = [];
+        return $cache;
+    }
+    $users = [];
+    $res = @$db->query("
+        SELECT DISTINCT u.id, u.full_name, d.name AS designation_name
+        FROM users u
+        INNER JOIN roles r ON (r.id = u.role_id OR r.id = u.secondary_role_id)
+        LEFT JOIN employees e ON (e.user_id = u.id OR e.id = u.employee_id)
+        LEFT JOIN designations d ON d.id = COALESCE(e.designation_id, u.designation_id)
+        WHERE LOWER(TRIM(r.name)) = 'director_admin'
+          AND (e.deleted_at IS NULL OR e.id IS NULL)
+        ORDER BY u.id ASC
+    ");
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $users[] = $row;
+        }
+    }
+    $cache = $users;
+    return $cache;
+}
+
+function hasActiveDirectorAdminUser(bool $fresh = false): bool
+{
+    return !empty(getActiveDirectorAdminUsers($fresh));
+}
+
+function getDirectorAdminDisplayName(bool $fresh = false): string
+{
+    $users = getActiveDirectorAdminUsers($fresh);
+    if (empty($users)) {
+        return 'Director Admin';
+    }
+    $names = array_values(array_filter(array_map(static function ($u) {
+        return trim((string)($u['full_name'] ?? ''));
+    }, $users)));
+    return !empty($names) ? implode(', ', $names) : 'Director Admin';
+}
+
 function getDirectorAdminTimelineInfo(string $sourceTable, int $sourceId): array
 {
     $db = $GLOBALS['db'] ?? null;
     if (!($db instanceof mysqli) && function_exists('db')) {
         $db = db();
     }
+    $hasActive = hasActiveDirectorAdminUser();
+    $designatedName = getDirectorAdminDisplayName();
     if (!($db instanceof mysqli) || $sourceId <= 0) {
-        return ['has_row' => false, 'status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null];
+        return ['has_row' => false, 'status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null, 'designated_name' => $designatedName, 'has_active_user' => $hasActive];
     }
     $tblEsc = $db->real_escape_string($sourceTable);
     $res = @$db->query("
@@ -746,14 +800,16 @@ function getDirectorAdminTimelineInfo(string $sourceTable, int $sourceId): array
     ");
     if ($res && $row = $res->fetch_assoc()) {
         return [
-            'has_row' => true,
-            'status'  => strtolower((string)($row['director_admin_status'] ?? 'pending')),
-            'by_name' => $row['da_by_name'] ?? null,
-            'at'      => $row['director_admin_at'] ?? null,
-            'note'    => $row['director_admin_note'] ?? null,
+            'has_row'         => true,
+            'status'          => strtolower((string)($row['director_admin_status'] ?? 'pending')),
+            'by_name'         => $row['da_by_name'] ?? null,
+            'at'              => $row['director_admin_at'] ?? null,
+            'note'            => $row['director_admin_note'] ?? null,
+            'designated_name' => $designatedName,
+            'has_active_user' => $hasActive,
         ];
     }
-    return ['has_row' => false, 'status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null];
+    return ['has_row' => false, 'status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null, 'designated_name' => $designatedName, 'has_active_user' => $hasActive];
 }
 
 function isTeamLeader(): bool
@@ -1933,7 +1989,8 @@ function isCedUser(): bool
     $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
     $secRoleId = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
     $priRoleId = (int)($_SESSION['user']['primary_role_id'] ?? 0);
-    return in_array($roleId, [1, 3, 7, 33, 34, 35, 37, 38, 39], true)
+    return in_array($roleId, [1, 3, 7, 33, 34, 35, 37, 38, 39, 42], true)
+        || (function_exists('isDirectorAdmin') && isDirectorAdmin())
         || in_array($secRoleId, [7, 37, 39], true)
         || in_array($priRoleId, [7, 37, 39], true)
         || isCreditRecovery()

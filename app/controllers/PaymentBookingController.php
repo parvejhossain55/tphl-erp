@@ -39,8 +39,8 @@ class PaymentBookingController extends Controller
         $userRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
         $userName = strtolower(trim($_SESSION['user']['full_name'] ?? $_SESSION['user']['user_name'] ?? ''));
 
-        $isManagement = in_array($currentUserRoleId, [1, 3, 20, 32, 33, 35]) ||
-                        in_array($secondaryRoleId, [1, 3, 20, 32, 33, 35]) ||
+        $isManagement = in_array($currentUserRoleId, [1, 3, 20, 32, 33, 35, 42]) ||
+                        in_array($secondaryRoleId, [1, 3, 20, 32, 33, 35, 42]) ||
                         (strpos($userRoleName, 'admin') !== false) ||
                         (strpos($userRoleName, 'management') !== false) ||
                         (strpos($userRoleName, 'ceo') !== false) ||
@@ -145,8 +145,8 @@ class PaymentBookingController extends Controller
         $userRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
         $userName = strtolower(trim($_SESSION['user']['full_name'] ?? $_SESSION['user']['user_name'] ?? ''));
 
-        $isManagement = in_array($currentUserRoleId, [1, 3, 20, 32, 33, 35]) ||
-                        in_array($secondaryRoleId, [1, 3, 20, 32, 33, 35]) ||
+        $isManagement = in_array($currentUserRoleId, [1, 3, 20, 32, 33, 35, 42]) ||
+                        in_array($secondaryRoleId, [1, 3, 20, 32, 33, 35, 42]) ||
                         (strpos($userRoleName, 'admin') !== false) ||
                         (strpos($userRoleName, 'management') !== false) ||
                         (strpos($userRoleName, 'ceo') !== false) ||
@@ -1330,8 +1330,8 @@ class PaymentBookingController extends Controller
         $userName = strtolower(trim($_SESSION['user']['full_name'] ?? $_SESSION['user']['user_name'] ?? ''));
 
         // Management roles: Admin (1), Super Admin (3), Admin & Operation Head (20), Admin Operation (32), Chief Officer (33), SEAL CEO (35) or matching names
-        $isManagement = in_array($currentUserRoleId, [1, 3, 20, 32, 33, 35]) ||
-                        in_array($secondaryRoleId, [1, 3, 20, 32, 33, 35]) ||
+        $isManagement = in_array($currentUserRoleId, [1, 3, 20, 32, 33, 35, 42]) ||
+                        in_array($secondaryRoleId, [1, 3, 20, 32, 33, 35, 42]) ||
                         (strpos($userRoleName, 'admin') !== false) ||
                         (strpos($userRoleName, 'management') !== false) ||
                         (strpos($userRoleName, 'ceo') !== false) ||
@@ -1539,8 +1539,8 @@ class PaymentBookingController extends Controller
         $userRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
         $userName = strtolower(trim($_SESSION['user']['full_name'] ?? $_SESSION['user']['user_name'] ?? ''));
 
-        $isManagement = in_array($currentUserRoleId, [1, 3, 20, 32, 33, 35]) ||
-                        in_array($secondaryRoleId, [1, 3, 20, 32, 33, 35]) ||
+        $isManagement = in_array($currentUserRoleId, [1, 3, 20, 32, 33, 35, 42]) ||
+                        in_array($secondaryRoleId, [1, 3, 20, 32, 33, 35, 42]) ||
                         (strpos($userRoleName, 'admin') !== false) ||
                         (strpos($userRoleName, 'management') !== false) ||
                         (strpos($userRoleName, 'ceo') !== false) ||

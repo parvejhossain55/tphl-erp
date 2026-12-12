@@ -1052,8 +1052,9 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                         </div>
 
                         <?php if ($showMgmtStep):
-                            $daFrInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('fund_requisitions', (int)($req['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null];
+                            $daFrInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('fund_requisitions', (int)($req['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null, 'designated_name' => 'Director Admin', 'has_active_user' => true];
                             $daFrSt = $daFrInfo['status'] ?? 'pending';
+                            if (!empty($daFrInfo['has_active_user']) || $daFrSt === 'approved'):
                         ?>
                         <!-- Step 2.9: Director Admin Pre-Management Approval -->
                         <div class="d-flex gap-3 mb-4 position-relative">
@@ -1062,7 +1063,7 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                                 <div>
                                     <h6 class="fw-bold fs-13 mb-0 text-dark">Director Admin Approved (Pre-Management)</h6>
                                     <p class="fs-12 text-muted mb-0 mt-1">
-                                        By <strong><?php echo htmlspecialchars($daFrInfo['by_name'] ?? 'Director Admin'); ?></strong>
+                                        By <strong><?php echo htmlspecialchars($daFrInfo['by_name'] ?? $daFrInfo['designated_name'] ?? 'Director Admin'); ?></strong>
                                         <?php if (!empty($daFrInfo['at'])): ?> &bull; <?php echo date('d M, Y h:i A', strtotime($daFrInfo['at'])); ?><?php endif; ?>
                                     </p>
                                 </div>
@@ -1073,10 +1074,11 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                                 <div class="avatar avatar-sm bg-info text-white rounded-circle flex-shrink-0 z-1 fs-12"><i class="fa-solid fa-user-shield"></i></div>
                                 <div>
                                     <h6 class="fw-bold fs-13 mb-0 text-dark">Director Admin Approval (Pre-Management)</h6>
-                                    <p class="fs-12 text-muted mb-0 mt-1">Pre-Management review before Super Admin / Management Final Approval.</p>
+                                    <p class="fs-12 text-muted mb-0 mt-1">Awaiting <strong><?php echo htmlspecialchars($daFrInfo['designated_name'] ?? 'Director Admin'); ?></strong> before Super Admin / Management Final Approval.</p>
                                 </div>
                             <?php endif; ?>
                         </div>
+                        <?php endif; ?>
                         <!-- Step 3: Management Approval (Required for > ৳10,000) -->
                         <div class="d-flex gap-3 mb-4 position-relative align-items-start">
                             <?php if (in_array($req['status'], ['approved', 'paid'])): ?>
