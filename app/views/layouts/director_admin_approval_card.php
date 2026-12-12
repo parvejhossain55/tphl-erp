@@ -38,25 +38,33 @@ if (!empty($daSourceTable) && !empty($daSourceId) && function_exists('isDirector
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
             <div>
                 <h6 class="fw-bold text-info mb-0" style="font-size: 14px;">
-                    <i class="fa-solid fa-user-shield me-1"></i> Director Admin Approval (Pre-Management Stage)
+                    <i class="fa-solid fa-user-shield me-1"></i> Director Admin Approval
                 </h6>
-                <small class="text-muted">Review and approve to forward this request to Super Admin / Management for final sign-off.</small>
+                <small class="text-muted">Adjust approved amount if needed, add remarks, and choose whether to <strong>Forward to Super Admin</strong> or grant <strong>Final Approval</strong> directly.</small>
             </div>
             <?php if ($daAmt > 0): ?>
                 <span class="badge bg-info-subtle text-dark border border-info-subtle px-2.5 py-1.5">
-                    Amount: ৳ <?= number_format($daAmt, 2) ?>
+                    Requested / Current: ৳ <?= number_format($daAmt, 2) ?>
                 </span>
             <?php endif; ?>
         </div>
         <div class="row g-2 align-items-end">
-            <div class="col-md-7">
-                <input type="text" id="daInlineNote" class="form-control form-control-sm" placeholder="Director Admin remarks (optional for approval, required for rejection)...">
+            <div class="col-md-3">
+                <label class="form-label mb-1 fw-semibold" style="font-size: 11px;">Approved Amount (৳)</label>
+                <input type="number" step="0.01" min="0" id="daInlineAmount" class="form-control form-control-sm fw-bold text-success" value="<?= number_format($daAmt, 2, '.', '') ?>">
             </div>
-            <div class="col-md-5 d-flex gap-2">
-                <button type="button" class="btn btn-info text-dark btn-sm flex-grow-1 fw-bold shadow-sm" onclick="submitSharedDirectorAdminAction(<?= (int)$daReqRow['id'] ?>, 'approve')">
-                    <i class="fa-solid fa-check me-1"></i> Approve &amp; Forward
+            <div class="col-md-4">
+                <label class="form-label mb-1 fw-semibold" style="font-size: 11px;">Reason / Remarks</label>
+                <input type="text" id="daInlineNote" class="form-control form-control-sm" placeholder="Reason for amount adjustment or approval remarks...">
+            </div>
+            <div class="col-md-5 d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-info text-dark btn-sm fw-bold shadow-sm" onclick="submitSharedDirectorAdminAction(<?= (int)$daReqRow['id'] ?>, 'approve', 'forward')">
+                    <i class="fa-solid fa-share me-1"></i> Approve &amp; Forward
                 </button>
-                <button type="button" class="btn btn-outline-danger btn-sm fw-bold shadow-sm" onclick="submitSharedDirectorAdminAction(<?= (int)$daReqRow['id'] ?>, 'reject')">
+                <button type="button" class="btn btn-success btn-sm fw-bold shadow-sm" onclick="submitSharedDirectorAdminAction(<?= (int)$daReqRow['id'] ?>, 'approve', 'final')">
+                    <i class="fa-solid fa-check-double me-1"></i> Final Approve
+                </button>
+                <button type="button" class="btn btn-outline-danger btn-sm fw-bold shadow-sm" onclick="submitSharedDirectorAdminAction(<?= (int)$daReqRow['id'] ?>, 'reject', 'forward')">
                     <i class="fa-solid fa-xmark me-1"></i> Reject
                 </button>
             </div>
@@ -65,13 +73,20 @@ if (!empty($daSourceTable) && !empty($daSourceId) && function_exists('isDirector
 </div>
 <script>
 if (typeof submitSharedDirectorAdminAction !== 'function') {
-    window.submitSharedDirectorAdminAction = function(reqId, action) {
+    window.submitSharedDirectorAdminAction = function(reqId, action, mode) {
         const noteEl = document.getElementById('daInlineNote');
-        const note = noteEl ? noteEl.value.trim() : '';
+        const amtEl  = document.getElementById('daInlineAmount');
+        const note   = noteEl ? noteEl.value.trim() : '';
+        const amtVal = amtEl ? parseFloat(amtEl.value) : null;
         if (action === 'reject' && !note) {
             alert('Please enter remarks before rejecting.');
             if (noteEl) noteEl.focus();
             return;
+        }
+        if (action === 'approve' && mode === 'final') {
+            if (!confirm('Confirm FINAL APPROVAL directly as Director Admin? This will record both Director Admin and Final Management approval under your name without requiring Super Admin approval.')) {
+                return;
+            }
         }
         const base = (typeof window.base_url !== 'undefined' && window.base_url) ? window.base_url : '<?= $GLOBALS['base_url'] ?? '/TPHL-ERP' ?>';
         const url = action === 'reject'
@@ -82,7 +97,9 @@ if (typeof submitSharedDirectorAdminAction !== 'function') {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 approval_request_id: reqId,
-                note: note || (action === 'reject' ? 'Rejected by Director Admin' : 'Approved by Director Admin')
+                mode: mode || 'forward',
+                approved_amount: (amtVal !== null && !isNaN(amtVal) && amtVal > 0) ? amtVal : null,
+                note: note || (action === 'reject' ? 'Rejected by Director Admin' : (mode === 'final' ? 'Final Approved by Director Admin' : 'Approved by Director Admin'))
             })
         })
         .then(r => r.json())
