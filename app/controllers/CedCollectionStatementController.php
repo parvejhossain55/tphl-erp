@@ -283,7 +283,9 @@ class CedCollectionStatementController extends Controller
                 'Booking & Reg Trx',
                 'Booking & Reg Amount (BDT)',
                 'Penalty Trx',
-                'Penalty (BDT)',
+                'Penalty',
+                'Shop Service Trx',
+                'Shop Service',
                 'Other Trx',
                 'Other Amount (BDT)',
                 'Cash Inflow (BDT)',
@@ -316,6 +318,8 @@ class CedCollectionStatementController extends Controller
                     number_format($r['booking_amount'] + $r['registration_amount'], 2, '.', ''),
                     $r['penalty_count'] ?? 0,
                     number_format($r['penalty_amount'] ?? 0, 2, '.', ''),
+                    $r['shop_service_charge_count'] ?? 0,
+                    number_format($r['shop_service_charge_amount'] ?? 0, 2, '.', ''),
                     $r['other_count'],
                     number_format($r['other_amount'], 2, '.', ''),
                     number_format($r['cash_amount'], 2, '.', ''),
@@ -347,6 +351,8 @@ class CedCollectionStatementController extends Controller
                 number_format($grand['booking_amount'] + $grand['registration_amount'], 2, '.', ''),
                 $grand['penalty_count'] ?? 0,
                 number_format($grand['penalty_amount'] ?? 0, 2, '.', ''),
+                $grand['shop_service_charge_count'] ?? 0,
+                number_format($grand['shop_service_charge_amount'] ?? 0, 2, '.', ''),
                 $grand['other_count'],
                 number_format($grand['other_amount'], 2, '.', ''),
                 number_format($grand['cash_amount'], 2, '.', ''),
@@ -1134,8 +1140,10 @@ class CedCollectionStatementController extends Controller
                 COUNT(CASE WHEN lp.payment_type = 'registration' AND {$validCond} THEN 1 ELSE NULL END) AS registration_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'penalty_settlement' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS penalty_amount,
                 COUNT(CASE WHEN lp.payment_type = 'penalty_settlement' AND {$validCond} AND lp.amount > 0 THEN 1 ELSE NULL END) AS penalty_count,
-                COALESCE(SUM(CASE WHEN COALESCE(lp.payment_type, '') NOT IN ('development_charge', 'emi', 'emi_due_settlement', 'booking_money', 'registration', 'land_share', 'penalty_settlement') AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS other_amount,
-                COUNT(CASE WHEN COALESCE(lp.payment_type, '') NOT IN ('development_charge', 'emi', 'emi_due_settlement', 'booking_money', 'registration', 'land_share', 'penalty_settlement') AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS other_count,
+                COALESCE(SUM(CASE WHEN lp.payment_type = 'shop_service_charge' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS shop_service_charge_amount,
+                COALESCE(SUM(CASE WHEN COALESCE(lp.payment_type, '') NOT IN ('development_charge', 'emi', 'emi_due_settlement', 'booking_money', 'registration', 'land_share', 'penalty_settlement', 'shop_service_charge') AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS other_amount,
+                COUNT(CASE WHEN lp.payment_type = 'shop_service_charge' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS shop_service_charge_count,
+                COUNT(CASE WHEN COALESCE(lp.payment_type, '') NOT IN ('development_charge', 'emi', 'emi_due_settlement', 'booking_money', 'registration', 'land_share', 'penalty_settlement', 'shop_service_charge') AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS other_count,
                 COALESCE(SUM(CASE WHEN lp.payment_method = 'cash' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS cash_amount,
                 COALESCE(SUM(CASE WHEN lp.payment_method = 'bank' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS bank_amount,
                 COALESCE(SUM(CASE WHEN lp.payment_method = 'cheque' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS cheque_amount,
@@ -1176,7 +1184,9 @@ class CedCollectionStatementController extends Controller
             'registration_count' => 0,
             'penalty_amount'     => 0.0,
             'penalty_count'      => 0,
+            'shop_service_charge_amount'       => 0.0,
             'other_amount'       => 0.0,
+            'shop_service_charge_count'        => 0,
             'other_count'        => 0,
             'cash_amount'        => 0.0,
             'bank_amount'        => 0.0,
@@ -1203,7 +1213,9 @@ class CedCollectionStatementController extends Controller
                 $r['registration_count'] = (int)$r['registration_count'];
                 $r['penalty_amount']     = (float)($r['penalty_amount'] ?? 0);
                 $r['penalty_count']      = (int)($r['penalty_count'] ?? 0);
+                $r['shop_service_charge_amount']       = (float)$r['shop_service_charge_amount'];
                 $r['other_amount']       = (float)$r['other_amount'];
+                $r['shop_service_charge_count']        = (int)$r['shop_service_charge_count'];
                 $r['other_count']        = (int)$r['other_count'];
                 $r['cash_amount']        = (float)$r['cash_amount'];
                 $r['bank_amount']        = (float)$r['bank_amount'];
@@ -1228,7 +1240,9 @@ class CedCollectionStatementController extends Controller
                 $grand['registration_count'] += $r['registration_count'];
                 $grand['penalty_amount']     += $r['penalty_amount'];
                 $grand['penalty_count']      += $r['penalty_count'];
+                $grand['shop_service_charge_amount']       += $r['shop_service_charge_amount'];
                 $grand['other_amount']       += $r['other_amount'];
+                $grand['shop_service_charge_count']        += $r['shop_service_charge_count'];
                 $grand['other_count']        += $r['other_count'];
                 $grand['cash_amount']        += $r['cash_amount'];
                 $grand['bank_amount']        += $r['bank_amount'];
@@ -1312,8 +1326,10 @@ class CedCollectionStatementController extends Controller
                 COUNT(CASE WHEN lp.payment_type = 'registration' AND {$validCond} THEN 1 ELSE NULL END) AS registration_count,
                 COALESCE(SUM(CASE WHEN lp.payment_type = 'penalty_settlement' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS penalty_amount,
                 COUNT(CASE WHEN lp.payment_type = 'penalty_settlement' AND {$validCond} AND lp.amount > 0 THEN 1 ELSE NULL END) AS penalty_count,
-                COALESCE(SUM(CASE WHEN COALESCE(lp.payment_type, '') NOT IN ('development_charge', 'emi', 'emi_due_settlement', 'booking_money', 'registration', 'land_share', 'penalty_settlement') AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS other_amount,
-                COUNT(CASE WHEN COALESCE(lp.payment_type, '') NOT IN ('development_charge', 'emi', 'emi_due_settlement', 'booking_money', 'registration', 'land_share', 'penalty_settlement') AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS other_count,
+                COALESCE(SUM(CASE WHEN lp.payment_type = 'shop_service_charge' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS shop_service_charge_amount,
+                COALESCE(SUM(CASE WHEN COALESCE(lp.payment_type, '') NOT IN ('development_charge', 'emi', 'emi_due_settlement', 'booking_money', 'registration', 'land_share', 'penalty_settlement', 'shop_service_charge') AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS other_amount,
+                COUNT(CASE WHEN lp.payment_type = 'shop_service_charge' AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS shop_service_charge_count,
+                COUNT(CASE WHEN COALESCE(lp.payment_type, '') NOT IN ('development_charge', 'emi', 'emi_due_settlement', 'booking_money', 'registration', 'land_share', 'penalty_settlement', 'shop_service_charge') AND (lp.settlement_type IS NULL OR lp.settlement_type != 'emi_due_settlement') AND {$validCond} THEN 1 ELSE NULL END) AS other_count,
                 COALESCE(SUM(CASE WHEN lp.payment_method = 'cash' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS cash_amount,
                 COALESCE(SUM(CASE WHEN lp.payment_method = 'bank' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS bank_amount,
                 COALESCE(SUM(CASE WHEN lp.payment_method = 'cheque' AND {$validCond} THEN lp.amount ELSE 0 END), 0) AS cheque_amount,
@@ -1363,7 +1379,9 @@ class CedCollectionStatementController extends Controller
                 $r['registration_count']  = (int)$r['registration_count'];
                 $r['penalty_amount']      = (float)($r['penalty_amount'] ?? 0);
                 $r['penalty_count']       = (int)($r['penalty_count'] ?? 0);
+                $r['shop_service_charge_amount']        = (float)$r['shop_service_charge_amount'];
                 $r['other_amount']        = (float)$r['other_amount'];
+                $r['shop_service_charge_count']         = (int)$r['shop_service_charge_count'];
                 $r['other_count']         = (int)$r['other_count'];
                 $r['cash_amount']         = (float)$r['cash_amount'];
                 $r['bank_amount']         = (float)$r['bank_amount'];
@@ -1399,7 +1417,9 @@ class CedCollectionStatementController extends Controller
                         'registration_count'  => 0,
                         'penalty_amount'      => 0.0,
                         'penalty_count'       => 0,
+                        'shop_service_charge_amount'        => 0.0,
                         'other_amount'        => 0.0,
+                        'shop_service_charge_count'         => 0,
                         'other_count'         => 0,
                         'cash_amount'         => 0.0,
                         'bank_amount'         => 0.0,
@@ -1425,7 +1445,9 @@ class CedCollectionStatementController extends Controller
                 $officerSummary[$uId]['registration_count']  += $r['registration_count'];
                 $officerSummary[$uId]['penalty_amount']      += $r['penalty_amount'];
                 $officerSummary[$uId]['penalty_count']       += $r['penalty_count'];
+                $officerSummary[$uId]['shop_service_charge_amount']        += $r['shop_service_charge_amount'];
                 $officerSummary[$uId]['other_amount']        += $r['other_amount'];
+                $officerSummary[$uId]['shop_service_charge_count']         += $r['shop_service_charge_count'];
                 $officerSummary[$uId]['other_count']         += $r['other_count'];
                 $officerSummary[$uId]['cash_amount']         += $r['cash_amount'];
                 $officerSummary[$uId]['bank_amount']         += $r['bank_amount'];
@@ -1478,7 +1500,9 @@ class CedCollectionStatementController extends Controller
                     'registration_count'  => 0,
                     'penalty_amount'      => 0.0,
                     'penalty_count'       => 0,
+                    'shop_service_charge_amount'        => 0.0,
                     'other_amount'        => 0.0,
+                    'shop_service_charge_count'         => 0,
                     'other_count'         => 0,
                     'cash_amount'         => 0.0,
                     'bank_amount'         => 0.0,
@@ -1521,7 +1545,9 @@ class CedCollectionStatementController extends Controller
                         'registration_count'  => 0,
                         'penalty_amount'      => 0.0,
                         'penalty_count'       => 0,
+                        'shop_service_charge_amount'        => 0.0,
                         'other_amount'        => 0.0,
+                        'shop_service_charge_count'         => 0,
                         'other_count'         => 0,
                         'cash_amount'         => 0.0,
                         'bank_amount'         => 0.0,
