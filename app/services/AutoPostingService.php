@@ -441,7 +441,7 @@ class AutoPostingService
         $narration = "Land Acquisition " . $type . " Payment for " . $landOwnerName . " (Ref: " . $txnNo . ")";
 
         // Check if journal already posted
-        $chk = $this->db->prepare("SELECT id FROM journals WHERE (source_module = 'land_requisition' AND source_ref_id = ?) OR narration LIKE ? LIMIT 1");
+        $chk = $this->db->prepare("SELECT id FROM journals WHERE (source_module IN ('land_requisition', 'land_purchase') AND source_ref_id = ?) OR narration LIKE ? LIMIT 1");
         $likeNarr = "%" . $narration . "%";
         $chk->bind_param("is", $requisitionId, $likeNarr);
         $chk->execute();
@@ -450,8 +450,11 @@ class AutoPostingService
         }
 
         $bankAccountId = $this->getBankOrCashAccountId($r['payment_method'] ?? 'Bank', '');
-        // 570001 Land Purchase (Expense - enters Income Statement / P&L) or fallback to 110005
-        $landAccountId = $this->getAccountIdByCode('570001');
+        // Respect explicit COA account_id if mapped, otherwise 570001 Land Purchase or fallback 110005
+        $landAccountId = !empty($r['account_id']) ? (int)$r['account_id'] : $this->getAccountIdByCode('570001');
+        if (!$landAccountId) {
+            $landAccountId = $this->getAccountIdByCode('570001');
+        }
         if (!$landAccountId) {
             $landAccountId = $this->getAccountIdByCode('110005'); // Advance Against Land Purchase
         }
@@ -698,7 +701,7 @@ class AutoPostingService
             ['table' => 'cashout_requests', 'module' => 'cashout_request', 'coa_name' => 'Cash Out', 'status_col' => 'status', 'paid_vals' => ['paid', 'completed'], 'amt_col' => 'COALESCE(m.approved_amount, m.amount)', 'date_col' => 'm.updated_at', 'purpose_col' => 'm.description', 'method_col' => 'm.payment_method', 'project_col' => 'm.project_id', 'created_by' => 'm.requested_by'],
             ['table' => 'client_refund_requests', 'module' => 'client_refund', 'coa_name' => 'Client Refund', 'status_col' => 'status', 'paid_vals' => ['paid', 'refunded', 'completed'], 'amt_col' => 'm.refund_amount', 'date_col' => 'COALESCE(m.refunded_at, m.updated_at)', 'purpose_col' => 'm.reason', 'method_col' => 'NULL', 'project_col' => 'm.project_id', 'created_by' => 'm.requested_by'],
             ['table' => 'project_incentive_claims', 'module' => 'sales_incentive', 'coa_name' => 'Sales Incentive', 'status_col' => 'claim_status', 'paid_vals' => ['paid', 'completed'], 'amt_col' => 'm.incentive_amount', 'date_col' => 'COALESCE(m.claimed_at, m.updated_at)', 'purpose_col' => 'm.remarks', 'method_col' => 'NULL', 'project_col' => 'm.project_id', 'created_by' => 'm.user_id'],
-            ['table' => 'land_fund_requisitions', 'module' => 'land_purchase', 'coa_name' => 'Land Purchase', 'status_col' => 'accounts_status', 'paid_vals' => ['Paid', 'paid', 'completed'], 'amt_col' => 'm.requested_amount', 'date_col' => 'm.updated_at', 'purpose_col' => 'm.requisition_type', 'method_col' => 'm.payment_method', 'project_col' => 'NULL', 'created_by' => 'm.requested_by']
+            ['table' => 'land_fund_requisitions', 'module' => 'land_requisition', 'coa_name' => 'Land Purchase', 'status_col' => 'accounts_status', 'paid_vals' => ['Paid', 'paid', 'completed'], 'amt_col' => 'm.requested_amount', 'date_col' => 'COALESCE(m.accounts_paid_at, m.updated_at)', 'purpose_col' => 'm.requisition_type', 'method_col' => 'm.payment_method', 'project_col' => 'NULL', 'created_by' => 'm.requested_by']
         ];
 
         $count = 0;
@@ -744,6 +747,13 @@ class AutoPostingService
                 while ($r = $res->fetch_assoc()) {
                     $amount = (float)$r['amount'];
                     if ($amount <= 0) continue;
+
+                    if ($table === 'land_fund_requisitions') {
+                        if ($this->postLandRequisitionJournal((int)$r['id'])) {
+                            $count++;
+                        }
+                        continue;
+                    }
 
                     $method = $r['payment_method'] ?? 'cash';
                     $bankAccId = $this->getBankOrCashAccountId($method, '');

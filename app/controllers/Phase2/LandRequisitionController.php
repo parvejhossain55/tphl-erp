@@ -221,7 +221,9 @@ class LandRequisitionController extends Controller {
         $land_acquisition_id = (int)($_POST['land_acquisition_id'] ?? 0);
         $project_id = (int)($_POST['project_id'] ?? 0);
         $requisition_type = $_POST['requisition_type'] ?? 'Other';
-        $cost_purpose = !empty($_POST['cost_purpose']) ? trim($_POST['cost_purpose']) : null;
+        $cost_purpose = (!in_array($requisition_type, ['Bayana', 'Registration'], true) && !empty($_POST['cost_purpose']))
+            ? trim($_POST['cost_purpose'])
+            : null;
         $requested_amount = (float)($_POST['requested_amount'] ?? 0);
         $purpose = $_POST['purpose'] ?? '';
         $requested_by = (int)$_SESSION['user']['id'];
@@ -774,7 +776,9 @@ class LandRequisitionController extends Controller {
         }
 
         $requisitionType = trim($_POST['requisition_type'] ?? ($req['requisition_type'] ?? 'Other'));
-        $costPurpose     = trim($_POST['cost_purpose'] ?? '');
+        $costPurpose     = !in_array($requisitionType, ['Bayana', 'Registration'], true)
+            ? trim($_POST['cost_purpose'] ?? '')
+            : '';
         $requestedAmount = (float)($_POST['requested_amount'] ?? 0);
         $purpose         = trim($_POST['purpose'] ?? '');
 

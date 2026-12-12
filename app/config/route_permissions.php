@@ -1047,6 +1047,13 @@ return [
             'roles'       => array_merge($MGMT_ROLES, $LAND_ROLES, $ACCOUNTS_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
             'permissions' => ['Land Study', 'Construction Management', 'accounts manage'],
         ],
+        'Phase2\\LandPurchaseReportController' => [
+            // Strictly permission-driven (Legacy + Strict RBAC):
+            // ONLY roles explicitly granted 'Land Central Report' (plus Role 1 root admin) can access.
+            'allow_management' => false,
+            'roles'            => [1],
+            'permissions'      => ['Land Central Report'],
+        ],
         'Phase2\\ArchitectEngineeringController' => [
             'roles'       => array_merge($MGMT_ROLES, [15, 16, 18, 21, 22], $OPS_ROLES),
             'permissions' => ['Architect Design', 'Construction Management'],
