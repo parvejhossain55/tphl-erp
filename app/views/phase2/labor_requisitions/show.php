@@ -132,20 +132,22 @@ $steps = [
     ],
 ];
 if ($showLrMgmtStep) {
-    $daLrInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('con_labor_requisitions', (int)($req['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null];
+    $daLrInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('con_labor_requisitions', (int)($req['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null, 'designated_name' => 'Director Admin', 'has_active_user' => true];
     $daLrApproved = ($daLrInfo['status'] ?? 'pending') === 'approved';
-    $steps[] = [
-        'icon'       => 'fa-user-shield',
-        'title'      => $daLrApproved ? 'Director Admin Approved (Pre-Mgmt)' : 'Director Admin Approval (Pre-Mgmt)',
-        'done'       => $daLrApproved,
-        'color'      => 'info',
-        'user'       => $daLrApproved ? ($daLrInfo['by_name'] ?? 'Director Admin') : null,
-        'role'       => $daLrApproved ? 'Director Admin' : null,
-        'department' => null,
-        'at'         => $daLrInfo['at'] ?? null,
-        'amount'     => null,
-        'note'       => $daLrInfo['note'] ?? null
-    ];
+    if (!empty($daLrInfo['has_active_user']) || $daLrApproved) {
+        $steps[] = [
+            'icon'       => 'fa-user-shield',
+            'title'      => $daLrApproved ? 'Director Admin Approved (Pre-Mgmt)' : ('Director Admin (' . ($daLrInfo['designated_name'] ?? 'Director Admin') . ')'),
+            'done'       => $daLrApproved,
+            'color'      => 'info',
+            'user'       => $daLrApproved ? ($daLrInfo['by_name'] ?? 'Director Admin') : null,
+            'role'       => $daLrApproved ? 'Director Admin' : null,
+            'department' => null,
+            'at'         => $daLrInfo['at'] ?? null,
+            'amount'     => null,
+            'note'       => $daLrInfo['note'] ?? null
+        ];
+    }
     $steps[] = [
         'icon'       => 'fa-building-circle-check',
         'title'      => in_array($st, ['management_approved','partially_paid','paid','labor_disbursed']) ? 'Management Approved (> ৳10,000)' : 'Management Approval (> ৳10,000)',

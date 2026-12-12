@@ -39,7 +39,7 @@ class MealTrackerController extends Controller
         $userRoleName = strtolower($_SESSION['user']['role_name'] ?? '');
 
         // Allowed: Admin (1, 3), HR (4), Operation (20, 32)
-        $hasAccess = in_array($userRoleId, [1, 3, 4, 20, 32])
+        $hasAccess = in_array($userRoleId, [1, 3, 4, 20, 32, 42])
             || (trim($userRoleName) !== 'executive - admin' && strpos($userRoleName, 'admin') !== false)
             || (strpos($userRoleName, 'operation') !== false)
             || (strpos($userRoleName, 'hr') !== false)
@@ -722,7 +722,7 @@ class MealTrackerController extends Controller
         $isTestMode = isset($_GET['test_meal']) || isset($_GET['preview_meal']) || isset($_GET['test_modal']);
         $userRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $userRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
-        $isAdminOrHr = in_array($userRoleId, [1, 3, 4]) 
+        $isAdminOrHr = in_array($userRoleId, [1, 3, 4, 42]) 
                     || strpos($userRoleName, 'admin') !== false 
                     || strpos($userRoleName, 'hr') !== false;
 
@@ -883,7 +883,7 @@ class MealTrackerController extends Controller
         $isTestMode = isset($_GET['test_meal']) || isset($_GET['preview_meal']) || isset($_GET['test_modal']);
         $userRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $userRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
-        $isAdminOrHr = in_array($userRoleId, [1, 3, 4])
+        $isAdminOrHr = in_array($userRoleId, [1, 3, 4, 42])
             || strpos($userRoleName, 'admin') !== false
             || strpos($userRoleName, 'hr') !== false;
 
@@ -1347,7 +1347,7 @@ class MealTrackerController extends Controller
 
         $userRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $userRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
-        $isAdminOrHr = in_array($userRoleId, [1, 3, 4])
+        $isAdminOrHr = in_array($userRoleId, [1, 3, 4, 42])
             || strpos($userRoleName, 'admin') !== false
             || strpos($userRoleName, 'hr') !== false;
         $isTestMode = isset($_GET['test_meal']) || isset($_GET['preview_meal']) || isset($_GET['test_modal']);

@@ -399,7 +399,7 @@ class EmployeeTaskController extends Controller
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $roleName = strtolower($_SESSION['user']['role_name'] ?? '');
 
-        $isAllowed = in_array($roleId, [1, 3, 4, 33])
+        $isAllowed = in_array($roleId, [1, 3, 4, 33, 42])
             || hasPermission("Hr Manage")
             || hasPermission("HRM Management")
             || str_contains($roleName, 'hr')

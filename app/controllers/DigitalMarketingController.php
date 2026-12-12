@@ -508,7 +508,7 @@ public function deleteBudget($id)
 
         // Role guard: allow DM Head (10), DM Executive (11), and Management
         $userRoleId = $_SESSION['user']['role_id'] ?? null;
-        if (!in_array((int)$userRoleId, [1, 3, 10, 11, 33, 34, 35], true)) {
+        if (!in_array((int)$userRoleId, [1, 3, 10, 11, 33, 34, 35, 42], true)) {
             echo json_encode(['error' => 'Unauthorized']);
             exit;
         }

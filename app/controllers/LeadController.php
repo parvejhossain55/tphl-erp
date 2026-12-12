@@ -80,7 +80,7 @@ class LeadController extends Controller
         $canFilterBySalesManager = !$isSalesManagerUser && (in_array((int)$userRoleId, [3, 9, 33, 35], true) || in_array($userSecondaryRoleId, [3, 9, 33, 35], true));
         $filterSalesManagerId = ($canFilterBySalesManager && !empty($_GET['sales_manager_id'])) ? (int)$_GET['sales_manager_id'] : null;
 
-        if (in_array((int)$userRoleId, [1, 3, 9, 32, 33, 34, 35]) || in_array($userSecondaryRoleId, [33, 35], true)) {
+        if (in_array((int)$userRoleId, [1, 3, 9, 32, 33, 34, 35, 42]) || in_array($userSecondaryRoleId, [33, 35], true)) {
             if ($filterSalesManagerId) {
                 $mgrTeamIds = getManagedTeamIds($this->db, $filterSalesManagerId);
                 if (!empty($filterTeamId)) {
@@ -103,7 +103,7 @@ class LeadController extends Controller
         }
 
         // When a team is selected or scoped, only display that team's current members (leader + executives) in executive filter
-        if ($isSalesManagerUser && !in_array((int)$userRoleId, [1, 3, 9, 32, 33, 34, 35])) {
+        if ($isSalesManagerUser && !in_array((int)$userRoleId, [1, 3, 9, 32, 33, 34, 35, 42])) {
             $allowedTids = is_array($teamIdForQuery) ? $teamIdForQuery : [(int)$teamIdForQuery];
             $assignedUsers = array_values(array_filter($allRoleUsers, function ($u) use ($allowedTids) {
                 return in_array((int)($u['team_id'] ?? 0), $allowedTids, true);
@@ -120,7 +120,7 @@ class LeadController extends Controller
                     $assignedUsers = $allRoleUsers;
                 }
             }
-        } elseif (in_array((int)$userRoleId, [9, 33, 35]) || in_array((int)$userRoleId, [1, 3, 32, 34])) {
+        } elseif (in_array((int)$userRoleId, [9, 33, 35]) || in_array((int)$userRoleId, [1, 3, 32, 34, 42])) {
             $assignedUsers = $allRoleUsers;
         } elseif ((int)$userRoleId === 5 || $isCoLeader || $isTeamLeader) {
             $assignedUsers = !empty($userTeamId) ? $this->userModel->getUsersByTeamAndRole($userTeamId) : $allRoleUsers;
@@ -132,8 +132,8 @@ class LeadController extends Controller
         $userRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
         $userSecondaryRoleId = (int)($_SESSION['user']['secondary_role_id'] ?? 0);
         $isSalesTeamHead = ((int)$userRoleId === 9 || $userSecondaryRoleId === 9 || strpos($userRoleName, 'team head') !== false || strpos($userRoleName, 'sales team head') !== false || strpos($userRoleName, 'head of sales') !== false);
-        $isManagementRole = in_array((int)$userRoleId, [1, 3, 20, 32, 33, 34, 35], true)
-            || in_array($userSecondaryRoleId, [1, 3, 20, 32, 33, 34, 35], true)
+        $isManagementRole = in_array((int)$userRoleId, [1, 3, 20, 32, 33, 34, 35, 42], true)
+            || in_array($userSecondaryRoleId, [1, 3, 20, 32, 33, 34, 35, 42], true)
             || strpos($userRoleName, 'admin') !== false
             || strpos($userRoleName, 'management') !== false
             || strpos($userRoleName, 'chief') !== false
@@ -179,7 +179,7 @@ class LeadController extends Controller
 
         // Get total count for pagination
         // Co-leader, Team Leader & Sales Manager get team-scoped data same as role_id=5 (Sales Team Leader)
-        $effectiveRoleId = (($isCoLeader || $isTeamLeader || $isSalesManagerUser) && !in_array((int)$userRoleId, [1, 3, 5, 9, 32, 33, 34, 35])) ? 5 : (int)$userRoleId;
+        $effectiveRoleId = (($isCoLeader || $isTeamLeader || $isSalesManagerUser) && !in_array((int)$userRoleId, [1, 3, 5, 9, 32, 33, 34, 35, 42])) ? 5 : (int)$userRoleId;
         $leadCounts = $this->leadModel->countAllWithFilter($year, $month, $lastAction, $effectiveRoleId, $teamIdForQuery, $assigned, $assigned_user, $date, null, $from_date, $to_date, $filter_card, $filterProjectId, $filterCategoryId, $filterCountry, $assigned_hours, $date_type);
 
         // Period total leads: overall leads count in period regardless of active filter_card (so Total Leads card and Conversion Rate stay accurate)
@@ -192,7 +192,7 @@ class LeadController extends Controller
 
         // Fetch dropdown options for views
         $teams = $this->teamsModel->getAll();
-        if ($isSalesManagerUser && !in_array((int)$userRoleId, [1, 3, 9, 32, 33, 34, 35], true)) {
+        if ($isSalesManagerUser && !in_array((int)$userRoleId, [1, 3, 9, 32, 33, 34, 35, 42], true)) {
             $teams = array_values(array_filter($teams, function ($t) use ($managedTeamIds) {
                 return in_array((int)($t['id'] ?? 0), $managedTeamIds, true);
             }));
@@ -247,7 +247,7 @@ class LeadController extends Controller
         $dupGroups  = [];
         $dupCount   = 0;
 
-        $isGlobalViewer = in_array((int)$userRoleId, [1, 3, 9, 32, 33]);
+        $isGlobalViewer = in_array((int)$userRoleId, [1, 3, 9, 32, 33, 42]);
         $targetTeamIdForDup = $isGlobalViewer ? $filterTeamId : (!empty($userTeamId) ? (int)$userTeamId : null);
 
         if ($userId && ($targetTeamIdForDup || $isGlobalViewer)) {
@@ -513,7 +513,7 @@ class LeadController extends Controller
         $userRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
         $userTeamId = $_SESSION['user']['team_id'] ?? null;
         $isCoLeader = isSalesCoLeader();
-        $isManagement = in_array((int)$userRoleId, [1, 3, 33, 34, 35], true) || in_array($userRoleName, ['super admin', 'admin', 'management', 'chief officer', 'management viewer', 'seal ceo'], true);
+        $isManagement = in_array((int)$userRoleId, [1, 3, 33, 34, 35, 42], true) || in_array($userRoleName, ['super admin', 'admin', 'management', 'chief officer', 'management viewer', 'seal ceo'], true);
 
         // Block Sales Executives (role 8) who are not co-leaders or team leaders from fetching lead data via AJAX
         if ((int)$userRoleId === 8 && !$isCoLeader && !isTeamLeader()) {
@@ -544,7 +544,7 @@ class LeadController extends Controller
         $canFilterBySalesManager = !$isSalesManagerUser && (in_array((int)$userRoleId, [3, 9, 33, 35], true) || in_array($userSecondaryRoleId, [3, 9, 33, 35], true));
         $filterSalesManagerId = ($canFilterBySalesManager && !empty($_GET['sales_manager_id'])) ? (int)$_GET['sales_manager_id'] : null;
 
-        if (in_array((int)$userRoleId, [1, 3, 9, 32, 33, 34, 35]) || in_array($userSecondaryRoleId, [33, 35], true)) {
+        if (in_array((int)$userRoleId, [1, 3, 9, 32, 33, 34, 35, 42]) || in_array($userSecondaryRoleId, [33, 35], true)) {
             if ($filterSalesManagerId) {
                 $mgrTeamIds = getManagedTeamIds($this->db, $filterSalesManagerId);
                 if (!empty($filterTeamId)) {
@@ -567,7 +567,7 @@ class LeadController extends Controller
         }
 
         // Co-leader, Team Leader & Sales Manager get team-scoped access (not executive-only)
-        $effectiveRoleId = ((isSalesCoLeader() || isTeamLeader() || $isSalesManagerUser) && !in_array((int)$userRoleId, [1, 3, 5, 9, 32, 33, 34, 35])) ? 5 : (int)$userRoleId;
+        $effectiveRoleId = ((isSalesCoLeader() || isTeamLeader() || $isSalesManagerUser) && !in_array((int)$userRoleId, [1, 3, 5, 9, 32, 33, 34, 35, 42])) ? 5 : (int)$userRoleId;
 
         if ($filter_card === 'booked') {
             $filter_card = 'total_booked';
@@ -1061,13 +1061,13 @@ class LeadController extends Controller
 
             $actionHtml = '';
             $leadHistoryBtnHtml = '<button type="button" class="btn btn-outline-info btn-sm viewLeadHistoryBtn" data-lead-id="' . $lead['id'] . '" title="Lead History" style="white-space:nowrap;"><i class="bi bi-clock-history"></i></button>';
-            if ((isset($_SESSION['user']['role_id']) && (in_array((int)$_SESSION['user']['role_id'], [1, 3, 5, 9, 33, 40], true) || in_array($userSecondaryRoleId, [1, 3, 5, 9, 33, 40], true) || $isManagement)) || $isSalesManagerUser || isSalesCoLeader() || isTeamLeader()) {
+            if ((isset($_SESSION['user']['role_id']) && (in_array((int)$_SESSION['user']['role_id'], [1, 3, 5, 9, 33, 40, 42], true) || in_array($userSecondaryRoleId, [1, 3, 5, 9, 33, 40, 42], true) || $isManagement)) || $isSalesManagerUser || isSalesCoLeader() || isTeamLeader()) {
                 $fu_count = !empty($followUpCounts[$lead['id']]) ? '<span class="action-badge">' . $followUpCounts[$lead['id']] . '</span>' : '';
                 $bk_count = !empty($bookingCount[$lead['id']]) ? '<span class="action-badge">' . $bookingCount[$lead['id']] . '</span>' : '';
                 $bk_text = !empty($bookingCount[$lead['id']]) ? 'Booked' : 'Booking';
 
                 $deleteOptionHtml = '';
-                $canDeleteRow = ($isManagement || in_array((int)$userRoleId, [1, 3, 5, 9, 32, 33, 34])) && $userRoleId != 35;
+                $canDeleteRow = ($isManagement || in_array((int)$userRoleId, [1, 3, 5, 9, 32, 33, 34, 42])) && $userRoleId != 35;
                 if ($canDeleteRow) {
                     $leadNameEscaped = htmlspecialchars($lead['full_name'] ?? 'Lead', ENT_QUOTES, 'UTF-8');
                     $deleteOptionHtml = '
@@ -1167,7 +1167,7 @@ class LeadController extends Controller
             || (function_exists('isTeamLeader') && isTeamLeader())
             || (function_exists('isSalesCoLeader') && isSalesCoLeader()));
 
-        $globalRoleIds = [1, 3, 9, 10, 11, 20, 32, 33, 34, 35, 38, 40];
+        $globalRoleIds = [1, 3, 9, 10, 11, 20, 32, 33, 34, 35, 38, 40, 42];
         $isGlobal = in_array($userRoleId, $globalRoleIds, true)
             || in_array($userSecRoleId, $globalRoleIds, true)
             || in_array($userRoleName, ['super admin', 'admin', 'management', 'chief officer', 'management viewer', 'seal ceo'], true)
@@ -1278,7 +1278,7 @@ class LeadController extends Controller
         $userTeamId = $_SESSION['user']['team_id'] ?? null;
         $userId     = $_SESSION['user']['id']      ?? null;
         $isCoLeader = isSalesCoLeader();
-        $isManagement = in_array((int)$userRoleId, [1, 3, 33, 34, 35], true) || in_array($userRoleName, ['super admin', 'admin', 'management', 'chief officer', 'management viewer', 'seal ceo'], true);
+        $isManagement = in_array((int)$userRoleId, [1, 3, 33, 34, 35, 42], true) || in_array($userRoleName, ['super admin', 'admin', 'management', 'chief officer', 'management viewer', 'seal ceo'], true);
 
         // Block Sales Executives (role 8) who are not co-leaders from exporting leads
         if ($userRoleId === 8 && !$isCoLeader) {
@@ -1339,7 +1339,7 @@ class LeadController extends Controller
         $canFilterBySalesManager = !$isSalesManagerUser && (in_array((int)$userRoleId, [3, 9, 33, 35], true) || in_array($userSecondaryRoleId, [3, 9, 33, 35], true));
         $filterSalesManagerId = ($canFilterBySalesManager && !empty($_GET['sales_manager_id'])) ? (int)$_GET['sales_manager_id'] : null;
 
-        if (in_array((int)$userRoleId, [1, 3, 9, 32, 33, 34, 35]) || in_array($userSecondaryRoleId, [33, 35], true)) {
+        if (in_array((int)$userRoleId, [1, 3, 9, 32, 33, 34, 35, 42]) || in_array($userSecondaryRoleId, [33, 35], true)) {
             if ($filterSalesManagerId) {
                 $mgrTeamIds = getManagedTeamIds($this->db, $filterSalesManagerId);
                 if (!empty($filterTeamId)) {
@@ -1360,7 +1360,7 @@ class LeadController extends Controller
             $teamIdForQuery = !empty($userTeamId) ? (int)$userTeamId : $filterTeamId;
         }
 
-        $effectiveRoleId = (($isCoLeader || $isSalesManagerUser) && !in_array((int)$userRoleId, [1, 3, 5, 9, 32, 33, 34, 35])) ? 5 : (int)$userRoleId;
+        $effectiveRoleId = (($isCoLeader || $isSalesManagerUser) && !in_array((int)$userRoleId, [1, 3, 5, 9, 32, 33, 34, 35, 42])) ? 5 : (int)$userRoleId;
 
         // Fetch all matching records without LIMIT / OFFSET
         $leads = $this->leadModel->getAllWithFilter(
@@ -1894,8 +1894,8 @@ class LeadController extends Controller
         // Role check takes absolute precedence over is_team_leader flag so Sales Head can view all teams!
         $isSalesTeamHead = ($userRoleId === 9 || $userSecondaryRoleId === 9 || strpos($userRoleName, 'team head') !== false || strpos($userRoleName, 'sales head') !== false || strpos($userRoleName, 'sales team head') !== false);
         $isSalesManager  = function_exists('isSalesManager') && isSalesManager();
-        $isManagementRole = in_array($userRoleId, [1, 3, 20, 32, 33, 34, 35, 38], true)
-            || in_array($userSecondaryRoleId, [1, 3, 20, 32, 33, 34, 35, 38], true)
+        $isManagementRole = in_array($userRoleId, [1, 3, 20, 32, 33, 34, 35, 38, 42], true)
+            || in_array($userSecondaryRoleId, [1, 3, 20, 32, 33, 34, 35, 38, 42], true)
             || strpos($userRoleName, 'admin') !== false
             || strpos($userRoleName, 'management') !== false
             || strpos($userRoleName, 'chief') !== false
@@ -3096,7 +3096,7 @@ class LeadController extends Controller
         }
         $userRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $userRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
-        $canDelete = in_array($userRoleId, [1, 3, 5, 9, 32, 33, 34], true) 
+        $canDelete = in_array($userRoleId, [1, 3, 5, 9, 32, 33, 34, 42], true) 
             || in_array($userRoleName, ['super admin', 'admin', 'management', 'chief officer', 'cluster head', 'sales manager', 'sales team leader', 'sales team head', 'head of sales'], true) 
             || isSalesCoLeader();
         
@@ -3204,7 +3204,7 @@ class LeadController extends Controller
 
         $userRoleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $userRoleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
-        $canDelete = in_array($userRoleId, [1, 3, 5, 9, 32, 33, 34], true) 
+        $canDelete = in_array($userRoleId, [1, 3, 5, 9, 32, 33, 34, 42], true) 
             || in_array($userRoleName, ['super admin', 'admin', 'management', 'chief officer', 'cluster head', 'sales manager', 'sales team leader', 'sales team head', 'head of sales'], true) 
             || isSalesCoLeader();
 
@@ -3330,7 +3330,7 @@ class LeadController extends Controller
         $userId = (int)($_SESSION['user']['id'] ?? 0);
         $isCoLeader = isSalesCoLeader();
 
-        $canBulkDelete = in_array($userRoleId, [1, 3, 5, 9, 32, 33, 34], true) 
+        $canBulkDelete = in_array($userRoleId, [1, 3, 5, 9, 32, 33, 34, 42], true) 
             || in_array($userRoleName, ['super admin', 'admin', 'management', 'chief officer', 'cluster head', 'sales manager', 'sales team leader', 'sales team head', 'head of sales'], true)
             || $isCoLeader;
 
@@ -3350,7 +3350,7 @@ class LeadController extends Controller
             exit;
         }
 
-        $isManagementUser = in_array($userRoleId, [1, 3, 33, 34], true) 
+        $isManagementUser = in_array($userRoleId, [1, 3, 33, 34, 42], true) 
             || in_array($userRoleName, ['super admin', 'admin', 'management', 'chief officer', 'seal ceo'], true);
 
         $deletedCount = 0;

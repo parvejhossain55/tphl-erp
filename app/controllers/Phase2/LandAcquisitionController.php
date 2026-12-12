@@ -68,7 +68,7 @@ class LandAcquisitionController extends Controller {
         $userId = (int)($_SESSION['user']['id'] ?? 0);
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
         $where = "1=1";
-        if (!in_array($roleId, [1, 3, 14, 15, 20, 22, 32, 33, 6, 30])) {
+        if (!in_array($roleId, [1, 3, 14, 15, 20, 22, 32, 33, 6, 30, 42])) {
             $where = "(p.landman_id = $userId OR la.created_by = $userId)";
         }
 
@@ -136,7 +136,7 @@ class LandAcquisitionController extends Controller {
 
     public function store() {
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
-        if (!in_array($roleId, [1, 3, 14, 15, 22, 33])) {
+        if (!in_array($roleId, [1, 3, 14, 15, 22, 33, 42])) {
             setError('Unauthorized. Only Land Officers or Admin can add land acquisitions.');
             header("Location: " . $GLOBALS['base_url'] . "/con-land-acquisitions");
             exit;
@@ -277,7 +277,7 @@ class LandAcquisitionController extends Controller {
 
     public function update() {
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
-        if (!in_array($roleId, [1, 3, 33, 14])) {
+        if (!in_array($roleId, [1, 3, 33, 14, 42])) {
             setError('Unauthorized.');
             header("Location: " . $GLOBALS['base_url'] . "/con-land-acquisitions");
             exit;
@@ -391,7 +391,7 @@ class LandAcquisitionController extends Controller {
 
     public function delete() {
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
-        if (!in_array($roleId, [1, 3, 33])) {
+        if (!in_array($roleId, [1, 3, 33, 42])) {
             setError('Unauthorized. Only Management or Super Admin can delete records.');
             header("Location: " . $GLOBALS['base_url'] . "/con-land-acquisitions");
             exit;
@@ -413,7 +413,7 @@ class LandAcquisitionController extends Controller {
 
     public function downloadSampleCsv() {
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
-        if (!in_array($roleId, [1, 3, 33, 14])) {
+        if (!in_array($roleId, [1, 3, 33, 14, 42])) {
             setError('Unauthorized.');
             header("Location: " . $GLOBALS['base_url'] . "/con-land-acquisitions");
             exit;
@@ -497,7 +497,7 @@ class LandAcquisitionController extends Controller {
 
     public function executeImport() {
         $roleId = (int)($_SESSION['user']['role_id'] ?? 0);
-        if (!in_array($roleId, [1, 3, 33, 14])) {
+        if (!in_array($roleId, [1, 3, 33, 14, 42])) {
             setError('Unauthorized.');
             header("Location: " . $GLOBALS['base_url'] . "/con-land-acquisitions");
             exit;

@@ -19,7 +19,7 @@ class CedCollectionStatementController extends Controller
         $roleName = strtolower(trim($_SESSION['user']['role_name'] ?? ''));
         $userName = strtolower(trim($_SESSION['user']['user_name'] ?? ''));
         $isClientComm = function_exists('isCreditRecovery') ? isCreditRecovery() : in_array($userRoleId, [7, 37, 39], true);
-        $isManagement = in_array($userRoleId, [1, 3, 33, 34, 35, 38], true)
+        $isManagement = in_array($userRoleId, [1, 3, 33, 34, 35, 38, 42], true)
             || strpos($roleName, 'management') !== false
             || strpos($roleName, 'admin') !== false
             || strpos($userName, 'management') !== false;
@@ -1276,7 +1276,7 @@ class CedCollectionStatementController extends Controller
                 $r['cheque_amount']      = (float)$r['cheque_amount'];
                 $r['online_amount']      = (float)$r['online_amount'];
                 $r['is_ced_member']      = in_array((int)$r['role_id'], [7, 37, 39], true) || stripos($r['collector_role'], 'client') !== false;
-                $r['is_management']      = in_array((int)$r['role_id'], [1, 3, 33, 34, 35, 38], true) || stripos($r['collector_role'], 'admin') !== false || stripos($r['collector_role'], 'management') !== false || (isset($r['user_name']) && stripos($r['user_name'], 'management') !== false);
+                $r['is_management']      = in_array((int)$r['role_id'], [1, 3, 33, 34, 35, 38, 42], true) || stripos($r['collector_role'], 'admin') !== false || stripos($r['collector_role'], 'management') !== false || (isset($r['user_name']) && stripos($r['user_name'], 'management') !== false);
 
                 $grand['total_count']        += $r['total_count'];
                 $grand['total_amount']       += $r['total_amount'];

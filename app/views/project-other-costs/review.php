@@ -536,8 +536,9 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                                 && (empty($ahInfo['op_head_name']) || strtolower(trim($request['mgmt_name'] ?? '')) !== strtolower(trim($ahInfo['op_head_name'] ?? '')));
                             ?>
                             <?php if (!$isUnder10k || $isDistinctMgmtUser):
-                                $daPocInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('project_other_costs', (int)($request['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null];
+                                $daPocInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('project_other_costs', (int)($request['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null, 'designated_name' => 'Director Admin', 'has_active_user' => true];
                                 $daPocSt = $daPocInfo['status'] ?? 'pending';
+                                if (!empty($daPocInfo['has_active_user']) || $daPocSt === 'approved'):
                             ?>
                             <!-- Director Admin Pre-Management Approval -->
                             <li class="list-group-item py-3 px-0 lh-base">
@@ -548,9 +549,10 @@ $isAhApproved = empty($ahInfo['has_request']) || !empty($ahInfo['is_accounts_hea
                                 <?php elseif ($daPocSt === 'rejected'): ?>
                                     <span class="text-danger"><i class="bi bi-x-circle"></i> Rejected</span>
                                 <?php else: ?>
-                                    <span class="badge bg-info text-dark">Pending Pre-Mgmt Review</span>
+                                    <span class="badge bg-info text-dark">Pending (<?= htmlspecialchars($daPocInfo['designated_name'] ?? 'Director Admin') ?>)</span>
                                 <?php endif; ?>
                             </li>
+                            <?php endif; ?>
                             <!-- Management Final Approval (> ৳10,000) -->
                             <li class="list-group-item py-3 px-0 lh-base">
                                 <strong>Management Approval:</strong>

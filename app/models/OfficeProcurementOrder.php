@@ -708,11 +708,13 @@ class OfficeProcurementOrder
             if (!$isDirectorAdmin && in_array($roleId, [30, 1, 3], true)) {
                 $conds[] = "(opo.status = 'approved' AND (ar.accounts_head_status IS NULL OR ar.accounts_head_status != 'approved') AND pea.payment_status = 'unpaid')";
             }
-            if ($isDirectorAdmin) {
+            $hasDaUser = function_exists('hasActiveDirectorAdminUser') ? hasActiveDirectorAdminUser() : true;
+            if ($isDirectorAdmin && $hasDaUser) {
                 $conds[] = "(opo.status = 'approved' AND opo.total_amount > 10000.01 AND ar.accounts_head_status = 'approved' AND (ar.director_admin_status IS NULL OR ar.director_admin_status != 'approved') AND pea.mgmt_status = 'pending')";
             }
             if (!$isDirectorAdmin && in_array($roleId, [1, 3, 38], true)) {
-                $conds[] = "(opo.status = 'approved' AND opo.total_amount > 10000.01 AND ar.accounts_head_status = 'approved' AND ar.director_admin_status = 'approved' AND pea.mgmt_status = 'pending')";
+                $daGate = $hasDaUser ? "AND ar.director_admin_status = 'approved'" : "";
+                $conds[] = "(opo.status = 'approved' AND opo.total_amount > 10000.01 AND ar.accounts_head_status = 'approved' {$daGate} AND pea.mgmt_status = 'pending')";
             }
             if (!$isDirectorAdmin && in_array($roleId, [6, 30, 1, 3], true)) {
                 $conds[] = "(opo.status = 'approved' AND ar.accounts_head_status = 'approved' AND (opo.total_amount <= 10000.01 OR pea.mgmt_status = 'approved') AND pea.payment_status = 'unpaid')";

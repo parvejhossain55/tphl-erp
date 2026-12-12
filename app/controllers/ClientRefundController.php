@@ -190,7 +190,7 @@ class ClientRefundController extends Controller
         }
 
         $roles = $this->getAllUserRoles();
-        $globalCreateRoles = [1, 3, 6, 7, 9, 10, 30, 36, 37, 39];
+        $globalCreateRoles = [1, 3, 6, 7, 9, 10, 30, 36, 37, 39, 42];
         if (count(array_intersect($roles, $globalCreateRoles)) > 0) {
             return true;
         }
@@ -241,7 +241,7 @@ class ClientRefundController extends Controller
         }
 
         $allUserRoles    = $this->getAllUserRoles();
-        $globalViewRoles = [1, 3, 6, 7, 9, 10, 13, 20, 24, 25, 30, 32, 33, 35, 36, 37, 39];
+        $globalViewRoles = [1, 3, 6, 7, 9, 10, 13, 20, 24, 25, 30, 32, 33, 35, 36, 37, 39, 42];
         $hasGlobalAccess = count(array_intersect($allUserRoles, $globalViewRoles)) > 0;
         $smRoleId        = function_exists('getSalesManagerRoleId') ? getSalesManagerRoleId($this->db) : 38;
         $isClusterHead   = !$hasGlobalAccess && (
@@ -962,7 +962,7 @@ class ClientRefundController extends Controller
     public function adjustRetention($id)
     {
         // Allow Accounts (6, 7, 10, 30, 37, 39) and Management (1, 3, 9, 20, 33)
-        if (!in_array($this->userRole, [1, 3, 6, 7, 9, 10, 20, 30, 33, 37, 39])) {
+        if (!in_array($this->userRole, [1, 3, 6, 7, 9, 10, 20, 30, 33, 37, 39, 42])) {
             setError('You are not authorized to set or adjust refund retention.');
             $refQuery = (!empty($_GET['ref']) && $_GET['ref'] === 'all_approvals') ? '?ref=all_approvals' : '';
         header("Location: {$GLOBALS['base_url']}/client-refund/{$id}{$refQuery}");

@@ -315,8 +315,8 @@ return [
         'LiveRestoreBookingsController@run'            => ['super_admin_only' => true],
 
         // Dangerous admin-only import route
-        'Phase2\\Con_MaterialReceivingImportController@index'  => ['roles' => [1, 3, 38], 'allow_management' => false],
-        'Phase2\\Con_MaterialReceivingImportController@import' => ['roles' => [1, 3, 38], 'allow_management' => false],
+        'Phase2\\Con_MaterialReceivingImportController@index'  => ['roles' => [1, 3, 38, 42], 'allow_management' => false],
+        'Phase2\\Con_MaterialReceivingImportController@import' => ['roles' => [1, 3, 38, 42], 'allow_management' => false],
     ],
 
     // =========================================================================
@@ -328,13 +328,13 @@ return [
         // A. SYSTEM ADMIN, ROLES, USERS, SETTINGS & TRACKER
         // ---------------------------------------------------------------------
         'RoleController' => [
-            'roles'            => $SUPER_ADMIN_ROLES,
+            'roles'            => array_merge($SUPER_ADMIN_ROLES, [42]),
             'permissions'      => ['role & permission'],
             'exclude_roles'    => [9],
             'allow_management' => false,
         ],
         'RolePermissionController' => [
-            'roles'            => $SUPER_ADMIN_ROLES,
+            'roles'            => array_merge($SUPER_ADMIN_ROLES, [42]),
             'permissions'      => ['role & permission'],
             'exclude_roles'    => [9],
             'allow_management' => false,
@@ -958,7 +958,7 @@ return [
             'permissions' => ['Material Issue', 'Material Manage', 'Purchase order', 'QC Dashboard', 'QC & Internal Audit', 'Construction Management'],
         ],
         'Phase2\\Con_MaterialReceivingImportController' => [
-            'roles'            => [1, 3, 38],
+            'roles'            => [1, 3, 38, 42],
             'allow_management' => false,
         ],
         'Phase2\\Con_MaterialReturnController' => [

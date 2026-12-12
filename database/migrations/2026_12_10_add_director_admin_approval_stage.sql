@@ -1,6 +1,12 @@
 -- Phase 1: Add `director_admin` role and Pre-Management approval stage columns on `approval_requests`
 -- Idempotent migration (safe to run multiple times)
 
+INSERT INTO roles (id, name)
+SELECT 42, 'director_admin'
+WHERE NOT EXISTS (
+    SELECT 1 FROM roles WHERE id = 42 OR LOWER(TRIM(name)) = 'director_admin'
+);
+
 INSERT INTO roles (name)
 SELECT 'director_admin'
 WHERE NOT EXISTS (

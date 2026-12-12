@@ -572,8 +572,9 @@ if (!empty($ahInfo['has_request'])) {
 
             <!-- Step 4b: Director Admin Pre-Management Approval -->
             <?php
-            $daVprInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('vendor_payment_requests', (int)($request['id'] ?? $payment['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null];
+            $daVprInfo = function_exists('getDirectorAdminTimelineInfo') ? getDirectorAdminTimelineInfo('vendor_payment_requests', (int)($request['id'] ?? $payment['id'] ?? 0)) : ['status' => 'pending', 'by_name' => null, 'at' => null, 'note' => null, 'designated_name' => 'Director Admin', 'has_active_user' => true];
             $daVprSt = $daVprInfo['status'] ?? 'pending';
+            if (!empty($daVprInfo['has_active_user']) || $daVprSt === 'approved'):
             ?>
             <div class="col position-relative">
                 <div class="p-3 border rounded h-100 <?= $daVprSt === 'approved' ? 'border-success bg-success-transparent' : ($daVprSt === 'rejected' ? 'border-danger bg-danger-transparent' : 'bg-light') ?>">
@@ -589,10 +590,12 @@ if (!empty($ahInfo['has_request'])) {
                             <span class="badge bg-danger">Rejected</span>
                         <?php else: ?>
                             <span class="badge bg-info text-dark">Pre-Mgmt</span>
+                            <div class="small mt-1 text-muted"><?= htmlspecialchars($daVprInfo['designated_name'] ?? 'Director Admin') ?></div>
                         <?php endif; ?>
                     </div>
                 </div>
             </div>
+            <?php endif; ?>
 
             <!-- Step 5: Management Approval -->
             <?php
