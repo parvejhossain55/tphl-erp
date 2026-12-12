@@ -911,10 +911,10 @@ class ApprovalRequest extends Model
 
     /**
      * Approve the Pre-Management (director_admin) stage for an approval request.
-     * Forwards the request to Super Admin / Management ('management') for final sign-off.
-     * Never triggers final source-table approval or accounting journal postings.
+     * When $finalApprove is false: forwards to Super Admin / Management ('management').
+     * When $finalApprove is true: stamps both director_admin approval AND completes final Management approval.
      */
-    public function approveDirectorAdmin($id, $userId = null, $note = null, $approvedAmount = null)
+    public function approveDirectorAdmin($id, $userId = null, $note = null, $approvedAmount = null, bool $finalApprove = false)
     {
         $id = (int)$id;
         $userId = $userId ? (int)$userId : (int)($_SESSION['user']['id'] ?? 0);
@@ -926,8 +926,10 @@ class ApprovalRequest extends Model
         }
 
         $appAmtSql = "";
+        $effectiveAmount = null;
         if ($approvedAmount !== null && (float)$approvedAmount > 0) {
             $fAmt = (float)$approvedAmount;
+            $effectiveAmount = $fAmt;
             $appAmtSql = ", approved_amount = {$fAmt}";
         }
 
@@ -946,10 +948,14 @@ class ApprovalRequest extends Model
         if (!$stmt) {
             return false;
         }
-        $daMsg = "Approved by Director Admin. Note: " . $note;
+        $daMsg = ($finalApprove ? "Final Approved by Director Admin. Note: " : "Approved by Director Admin. Note: ") . $note;
         $stmt->bind_param('issi', $userId, $note, $daMsg, $id);
         $res = $stmt->execute();
         $stmt->close();
+
+        if ($res && $finalApprove) {
+            return $this->updateStatus($id, 'approved', $effectiveAmount, null, $note);
+        }
 
         if ($res && !empty($req['source_table']) && !empty($req['source_id'])) {
             require_once __DIR__ . '/../services/RequisitionRevisionService.php';
