@@ -190,17 +190,17 @@ return [
         'AttendanceTestController@rejectSupervisorLate'  => ['authenticated' => true],
 
         // LeaveTestController: self & supervisor vs HR admin
-        'LeaveTestController@myLeavesTest'           => ['authenticated' => true],
-        'LeaveTestController@applyLeaveSelf'         => ['authenticated' => true],
-        'LeaveTestController@cancelLeaveSelf'        => ['authenticated' => true],
+        'LeaveTestController@myLeavesTest'           => ['authenticated' => true, 'permissions' => ['My Leave Request']],
+        'LeaveTestController@applyLeaveSelf'         => ['authenticated' => true, 'permissions' => ['My Leave Request']],
+        'LeaveTestController@cancelLeaveSelf'        => ['authenticated' => true, 'permissions' => ['My Leave Request']],
         'LeaveTestController@approveSupervisorLeave' => ['authenticated' => true],
         'LeaveTestController@rejectSupervisorLeave'  => ['authenticated' => true],
-        'LeaveTestController@getEmployeeBalances'    => ['authenticated' => true],
+        'LeaveTestController@getEmployeeBalances'    => ['authenticated' => true, 'permissions' => ['My Leave Request']],
 
         // LeaveController: self-service leave apply vs HR leave management
-        'LeaveController@createSelf'        => ['authenticated' => true],
-        'LeaveController@remainingDaysSelf' => ['authenticated' => true],
-        'LeaveController@store'             => ['authenticated' => true],
+        'LeaveController@createSelf'        => ['authenticated' => true, 'permissions' => ['My Leave Request']],
+        'LeaveController@remainingDaysSelf' => ['authenticated' => true, 'permissions' => ['My Leave Request']],
+        'LeaveController@store'             => ['authenticated' => true, 'permissions' => ['My Leave Request']],
 
         // EmpAttendanceController: mobile punch is self-service for employees
         'EmpAttendanceController@createMobilePuch'  => ['authenticated' => true],
@@ -230,10 +230,26 @@ return [
         'HrmApiController@cancelTipsoiManualEntry'  => ['authenticated' => true],
         'HrmApiController@handleTipsoiAction'       => ['authenticated' => true],
         'HrmApiController@connectTipsoiAccount'     => ['authenticated' => true],
-        // Called by both HRM & Payroll views (payslip-lists.php, workspace.php, attendance-report.php)
+        // Called by HRM, Payroll & EmployeeController views (payslip-lists.php, external-employees.php, create-tipsoi-employee.php, attendance-report.php)
         'HrmApiController@getExternalEmployees' => [
-            'roles'       => array_merge($MGMT_ROLES, $HRM_ROLES, $ACCOUNTS_ROLES),
-            'permissions' => ['Hr Manage', 'HRM Management', 'Payroll Manage', 'accounts manage'],
+            'roles'       => array_merge($MGMT_ROLES, $HRM_ROLES, $ACCOUNTS_ROLES, $OPS_ROLES),
+            'permissions' => ['Hr Manage', 'HRM Management', 'Payroll Manage', 'accounts manage', 'Operation manage'],
+            'helpers'     => ['isOperationRole'],
+        ],
+        'HrmApiController@getTipsoiDropdowns' => [
+            'roles'       => array_merge($MGMT_ROLES, $HRM_ROLES, $ACCOUNTS_ROLES, $OPS_ROLES),
+            'permissions' => ['Hr Manage', 'HRM Management', 'Payroll Manage', 'accounts manage', 'Operation manage'],
+            'helpers'     => ['isOperationRole'],
+        ],
+        'HrmApiController@createTipsoiEmployee' => [
+            'roles'       => array_merge($MGMT_ROLES, $HRM_ROLES, $ACCOUNTS_ROLES, $OPS_ROLES),
+            'permissions' => ['Hr Manage', 'HRM Management', 'Payroll Manage', 'accounts manage', 'Operation manage'],
+            'helpers'     => ['isOperationRole'],
+        ],
+        'HrmApiController@quickCreateEmployee' => [
+            'roles'       => array_merge($MGMT_ROLES, $HRM_ROLES, $ACCOUNTS_ROLES, $OPS_ROLES),
+            'permissions' => ['Hr Manage', 'HRM Management', 'Payroll Manage', 'accounts manage', 'Operation manage'],
+            'helpers'     => ['isOperationRole'],
         ],
         'HrmApiController@getAttendanceReport' => [
             'roles'       => array_merge($MGMT_ROLES, $HRM_ROLES, $ACCOUNTS_ROLES),
@@ -258,29 +274,68 @@ return [
         'IncentiveController@claimDesignatedIncentive'=> ['authenticated' => true],
         'IncentiveController@confirmReceipt'          => ['authenticated' => true],
         'IncentiveController@configSettings'          => ['roles' => array_merge($MGMT_ROLES, [6, 9, 20, 30, 32, 36]), 'permissions' => ['accounts manage', 'sales & business']],
-        'IncentiveController@saveSettings'            => ['roles' => $SUPER_ADMIN_ROLES],
-        'IncentiveController@saveSlab'                => ['roles' => $SUPER_ADMIN_ROLES],
-        'IncentiveController@saveHierarchy'           => ['roles' => $SUPER_ADMIN_ROLES],
+        'IncentiveController@saveSettings'            => ['roles' => array_merge($MGMT_ROLES, [6, 9, 20, 30, 32, 36]), 'permissions' => ['accounts manage', 'sales & business']],
+        'IncentiveController@saveSlab'                => ['roles' => array_merge($MGMT_ROLES, [6, 9, 20, 30, 32, 36]), 'permissions' => ['accounts manage', 'sales & business']],
+        'IncentiveController@saveHierarchy'           => ['roles' => array_merge($MGMT_ROLES, [6, 9, 20, 30, 32, 36]), 'permissions' => ['accounts manage', 'sales & business']],
 
-        // CashoutRequestController: submitting/viewing own cashout vs admin approval
+        // CashoutRequestController: requester self-service actions (controller enforces own-request scope for non-admins)
+        'CashoutRequestController@index' => [
+            'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES, $OPS_ROLES, $CON_CORE_ROLES, $PURCHASE_ROLES, $QC_ROLES, $HRM_ROLES, $CED_ROLES),
+            'permissions' => ['accounts manage', 'Bill & Payments', 'Construction Management', 'Operation manage', 'Hr Manage', 'CED Manage'],
+            'helpers'     => ['isCedUser', 'isAccountsExecutive', 'isOperationRole'],
+        ],
         'CashoutRequestController@create' => [
             'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES, $OPS_ROLES, $CON_CORE_ROLES, $PURCHASE_ROLES, $QC_ROLES, $HRM_ROLES, $CED_ROLES),
-            'permissions' => ['accounts manage', 'Bill & Payments', 'Construction Management', 'Operation manage'],
+            'permissions' => ['accounts manage', 'Bill & Payments', 'Construction Management', 'Operation manage', 'Hr Manage', 'CED Manage'],
+            'helpers'     => ['isCedUser', 'isAccountsExecutive', 'isOperationRole'],
         ],
         'CashoutRequestController@store' => [
             'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES, $OPS_ROLES, $CON_CORE_ROLES, $PURCHASE_ROLES, $QC_ROLES, $HRM_ROLES, $CED_ROLES),
-            'permissions' => ['accounts manage', 'Bill & Payments', 'Construction Management', 'Operation manage'],
+            'permissions' => ['accounts manage', 'Bill & Payments', 'Construction Management', 'Operation manage', 'Hr Manage', 'CED Manage'],
+            'helpers'     => ['isCedUser', 'isAccountsExecutive', 'isOperationRole'],
+        ],
+        'CashoutRequestController@show' => [
+            'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES, $OPS_ROLES, $CON_CORE_ROLES, $PURCHASE_ROLES, $QC_ROLES, $HRM_ROLES, $CED_ROLES, $SALES_ROLES),
+            'permissions' => ['accounts manage', 'Bill & Payments', 'Construction Management', 'Operation manage', 'Hr Manage', 'CED Manage', 'sales & business'],
+            'helpers'     => ['isCedUser', 'isAccountsExecutive', 'isOperationRole', 'isSalesManager'],
+        ],
+        'CashoutRequestController@update' => [
+            'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES, $OPS_ROLES, $CON_CORE_ROLES, $PURCHASE_ROLES, $QC_ROLES, $HRM_ROLES, $CED_ROLES),
+            'permissions' => ['accounts manage', 'Bill & Payments', 'Construction Management', 'Operation manage', 'Hr Manage', 'CED Manage'],
+            'helpers'     => ['isCedUser', 'isAccountsExecutive', 'isOperationRole'],
+        ],
+        'CashoutRequestController@delete' => [
+            'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES, $OPS_ROLES, $CON_CORE_ROLES, $PURCHASE_ROLES, $QC_ROLES, $HRM_ROLES, $CED_ROLES),
+            'permissions' => ['accounts manage', 'Bill & Payments', 'Construction Management', 'Operation manage', 'Hr Manage', 'CED Manage'],
+            'helpers'     => ['isCedUser', 'isAccountsExecutive', 'isOperationRole'],
+        ],
+        'CashoutRequestController@downloadAttachment' => [
+            'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES, $OPS_ROLES, $CON_CORE_ROLES, $PURCHASE_ROLES, $QC_ROLES, $HRM_ROLES, $CED_ROLES),
+            'permissions' => ['accounts manage', 'Bill & Payments', 'Construction Management', 'Operation manage', 'Hr Manage', 'CED Manage'],
+            'helpers'     => ['isCedUser', 'isAccountsExecutive', 'isOperationRole'],
         ],
 
+        // Read-only company banks dropdown AJAX (used across Sales, Ops, Con, Purchase, QC, Accounts & CED payment modals)
+        'SiteManage\\BankAccountController@getCompanyBanksAjax' => ['authenticated' => true],
+
+        // Print Debit Voucher (read-only print view linked from paid cashout, extra-purchases, project-other-costs, etc.)
+        'VoucherController@printDebitVoucher' => ['authenticated' => true],
+
+        // ExpenseAdjustmentController: requester settlement/view actions (controller enforces own-record scope for non-approvers;
+        // qcApprove/approve/reject/addPayment remain restricted under controller_rules)
+        'ExpenseAdjustmentController@index'  => ['authenticated' => true],
+        'ExpenseAdjustmentController@create' => ['authenticated' => true],
+        'ExpenseAdjustmentController@store'  => ['authenticated' => true],
+        'ExpenseAdjustmentController@show'   => ['authenticated' => true],
+
         // Phase2\AssetManagementController: Office Procurement Requests (asset-extra-purchases) are global for all departments!
-        'Phase2\\AssetManagementController@extraPurchases'              => ['authenticated' => true],
-        'Phase2\\AssetManagementController@storeExtraPurchase'          => ['authenticated' => true],
-        'Phase2\\AssetManagementController@showExtraPurchase'           => ['authenticated' => true],
-        'Phase2\\AssetManagementController@updateExtraPurchase'         => ['authenticated' => true],
-        'Phase2\\AssetManagementController@resubmitExtraPurchase'       => ['authenticated' => true],
-        'Phase2\\AssetManagementController@approveExtraPurchase'        => ['authenticated' => true],
-        'Phase2\\AssetManagementController@rejectExtraPurchase'         => ['authenticated' => true],
-        'Phase2\\AssetManagementController@confirmExtraPurchaseReceipt' => ['authenticated' => true],
+        'Phase2\\AssetManagementController@extraPurchases'       => ['authenticated' => true],
+        'Phase2\\AssetManagementController@storeExtraPurchase'   => ['authenticated' => true],
+        'Phase2\\AssetManagementController@viewExtraPurchase'    => ['authenticated' => true],
+        'Phase2\\AssetManagementController@updateExtraPurchase'  => ['authenticated' => true],
+        'Phase2\\AssetManagementController@approveExtraPurchase' => ['authenticated' => true],
+        'Phase2\\AssetManagementController@confirmPurchased'     => ['authenticated' => true],
+        'Phase2\\AssetManagementController@deleteExtraPurchase'  => ['authenticated' => true],
 
         // CedPollController: public project/vote already in public_routes; admin CRUD is CED + Mgmt
         'CedPollController@getByProject' => ['public' => true],
@@ -364,13 +419,13 @@ return [
             'helpers'     => ['isCedUser', 'isAccountsExecutive'],
         ],
         'ApprovalRequestController' => [
-            'roles'       => array_merge($MGMT_ROLES, $QC_ROLES, [6, 9, 17, 20, 22, 30, 31, 32, 39, 42]),
-            'permissions' => ['accounts manage', 'Operation manage', 'role & permission', 'QC & Internal Audit', 'QC Dashboard'],
-            'helpers'     => ['isOperationRole', 'isAccountsHead', 'isSalesManager', 'isDirectorAdmin'],
+            'roles'       => array_merge($MGMT_ROLES, $QC_ROLES, $HRM_ROLES, [6, 9, 15, 17, 20, 22, 30, 31, 32, 36, 39, 42]),
+            'permissions' => ['accounts manage', 'Operation manage', 'role & permission', 'QC & Internal Audit', 'QC Dashboard', 'Hr Manage', 'HRM Management', 'Construction Management', 'CED Manage'],
+            'helpers'     => ['isOperationRole', 'isAccountsHead', 'isAccountsExecutive', 'isSalesManager', 'isDirectorAdmin', 'isCedUser'],
         ],
         'EnrollmentApprovalController' => [
-            'roles'       => array_merge($MGMT_ROLES, $QC_ROLES, $ACCOUNTS_ROLES, [17, 20, 31, 32]),
-            'permissions' => ['Operation manage', 'Vendor Manage', 'Purchase order', 'QC & Internal Audit', 'QC Dashboard'],
+            'roles'       => array_merge($MGMT_ROLES, $QC_ROLES, $ACCOUNTS_ROLES, $OPS_ROLES, $CON_CORE_ROLES, $PURCHASE_ROLES),
+            'permissions' => ['Operation manage', 'Vendor Manage', 'Purchase order', 'QC & Internal Audit', 'QC Dashboard', 'Construction Management'],
             'helpers'     => ['isOperationRole'],
         ],
         'ErpTrackerController' => [
@@ -526,8 +581,9 @@ return [
             'exclude_roles' => [9, 33],
         ],
         'AdvanceSalaryController' => [
-            'roles'         => array_merge($MGMT_ROLES, $HRM_ROLES, [6, 30]),
-            'permissions'   => ['Payroll Manage', 'accounts manage'],
+            'roles'         => array_merge($MGMT_ROLES, $HRM_ROLES, $OPS_ROLES, [6, 30]),
+            'permissions'   => ['Payroll Manage', 'accounts manage', 'Operation manage'],
+            'helpers'       => ['isOperationRole'],
             'exclude_roles' => [9, 33],
         ],
         'MealTrackerController' => [
@@ -537,6 +593,19 @@ return [
         ],
         'EmployeeDashboardController' => [
             'authenticated' => true,
+            'permissions'   => ['Employee Dashboard'],
+        ],
+        'TaskController' => [
+            'authenticated' => true,
+            'permissions'   => ['Task Manage', 'Management Task Overview'],
+        ],
+        'TaskV2Controller' => [
+            'authenticated' => true,
+            'permissions'   => ['Task Manage', 'Management Task Overview'],
+        ],
+        'EmployeeTaskController' => [
+            'authenticated' => true,
+            'permissions'   => ['Task Manage', 'Management Task Overview'],
         ],
 
         // ---------------------------------------------------------------------
@@ -554,7 +623,7 @@ return [
         ],
         'TeamDashboardController' => [
             'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $OPS_ROLES),
-            'permissions' => ['sales & business', 'add Lead', 'Sales Team', 'Sales team Performance', 'view lead'],
+            'permissions' => ['sales & business', 'add Lead', 'Sales Team', 'Sales team Performance', 'Team Performance', 'view lead'],
             'helpers'     => ['isSalesManager', 'isTeamLeader', 'isSalesCoLeader', 'isOperationRole'],
         ],
         'UserDashboardController' => [
@@ -564,18 +633,18 @@ return [
         ],
         'SalesActivityReportController' => [
             'roles'       => array_merge($MGMT_ROLES, [2, 5, 8, 9, 15, 32]),
-            'permissions' => ['sales & business', 'Sales team Performance'],
+            'permissions' => ['sales & business', 'Sales team Performance', 'Team Performance'],
             'helpers'     => ['isSalesManager', 'isTeamLeader', 'isSalesCoLeader'],
         ],
         'SalesPerformanceController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, [32]),
-            'permissions' => ['Sales Intelligence', 'sales & business', 'Sales team Performance'],
-            'helpers'     => ['isSalesManager', 'isTeamLeader', 'isSalesCoLeader'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $OPS_ROLES),
+            'permissions' => ['Sales Intelligence', 'sales & business', 'Sales team Performance', 'Team Performance'],
+            'helpers'     => ['isSalesManager', 'isTeamLeader', 'isSalesCoLeader', 'isOperationRole'],
         ],
         'SalesTeamKpiController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, [32]),
-            'permissions' => ['sales & business', 'Sales team Performance', 'Sales Intelligence'],
-            'helpers'     => ['isSalesManager', 'isTeamLeader'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $OPS_ROLES),
+            'permissions' => ['sales & business', 'Sales team Performance', 'Team Performance', 'Sales Intelligence'],
+            'helpers'     => ['isSalesManager', 'isTeamLeader', 'isOperationRole'],
         ],
         'TeamFollowUpComparisonController' => [
             'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, [32]),
@@ -583,9 +652,9 @@ return [
             'helpers'     => ['isSalesManager', 'isTeamLeader'],
         ],
         'LeadController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $DM_ROLES, $OPS_ROLES),
-            'permissions' => ['sales & business', 'add Lead', 'view lead', 'Digital Marketing Panel', 'Upload CSV'],
-            'helpers'     => ['isSalesManager', 'isTeamLeader', 'isSalesCoLeader', 'isOperationRole'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $DM_ROLES, $OPS_ROLES, $CED_ROLES),
+            'permissions' => ['sales & business', 'add Lead', 'view lead', 'Digital Marketing Panel', 'Upload CSV', 'CED Manage'],
+            'helpers'     => ['isSalesManager', 'isTeamLeader', 'isSalesCoLeader', 'isOperationRole', 'isCedUser', 'isCreditRecovery', 'isClientExperience'],
         ],
         'FollowUpController' => [
             'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES),
@@ -638,8 +707,8 @@ return [
             'helpers'     => ['isSalesManager', 'isCedUser'],
         ],
         'CommunityController' => [
-            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $ACCOUNTS_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
-            'permissions' => ['sales & business', 'whatsapp panel', 'CED Manage', 'Construction Management', 'accounts manage'],
+            'roles'       => array_merge($MGMT_ROLES, $SALES_ROLES, $CED_ROLES, $ACCOUNTS_ROLES, $CON_CORE_ROLES, $OPS_ROLES, $DM_ROLES),
+            'permissions' => ['sales & business', 'whatsapp panel', 'CED Manage', 'Construction Management', 'accounts manage', 'Digital Marketing Panel'],
             'helpers'     => ['isSalesManager', 'isCedUser'],
         ],
         'ContactController' => [
@@ -804,15 +873,15 @@ return [
             'helpers'     => ['isAccountsExecutive'],
         ],
         'AccountClientController' => [
-            // Cash-in, client payment history, due tracking, payment-invoice (shared with CED & Sales views)
-            'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES, $CED_ROLES, $SALES_ROLES),
-            'permissions' => ['accounts manage', 'CED Manage', 'Cash In Verify', 'sales & business'],
-            'helpers'     => ['isAccountsExecutive', 'isCedUser', 'isCreditRecovery', 'isSalesManager'],
+            // Cash-in, client payment history, due tracking, payment-invoice (shared with CED, Sales, Ops & QC approval views)
+            'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES, $CED_ROLES, $SALES_ROLES, $OPS_ROLES, $QC_ROLES),
+            'permissions' => ['accounts manage', 'CED Manage', 'Cash In Verify', 'sales & business', 'Operation manage', 'QC & Internal Audit'],
+            'helpers'     => ['isAccountsExecutive', 'isCedUser', 'isCreditRecovery', 'isSalesManager', 'isOperationRole'],
         ],
         'AccountShopClientController' => [
-            'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES, $CED_ROLES),
-            'permissions' => ['accounts manage', 'CED Manage', 'Cash In Verify'],
-            'helpers'     => ['isAccountsExecutive', 'isCedUser'],
+            'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES, $CED_ROLES, $SALES_ROLES, $OPS_ROLES),
+            'permissions' => ['accounts manage', 'CED Manage', 'Cash In Verify', 'sales & business', 'Operation manage'],
+            'helpers'     => ['isAccountsExecutive', 'isCedUser', 'isSalesManager', 'isOperationRole'],
         ],
         'AccountManagementController' => [
             'roles'       => array_merge($MGMT_ROLES, $ACCOUNTS_ROLES),
@@ -861,7 +930,7 @@ return [
         // ---------------------------------------------------------------------
         'Phase2\\Con_DashboardController' => [
             'roles'       => array_merge($MGMT_ROLES, $CON_CORE_ROLES, $OPS_ROLES, $PURCHASE_ROLES, $QC_ROLES, $DESIGN_ROLES, $LAND_ROLES),
-            'permissions' => ['Construction Management', 'site engineer dashboard', 'QC Dashboard', 'QC & Internal Audit', 'Estimator dashboard', 'Architect Design', 'Project Draft Design', 'Project structure design', 'Land Study', 'Purchase order'],
+            'permissions' => ['Construction Management', 'site engineer dashboard', 'QC Dashboard', 'QC & Internal Audit', 'Estimator dashboard', 'Architect Design', 'Project Draft Design', 'Project structure design', 'Land Study', 'Purchase order', 'Vendor Manage', 'Material Manage', 'Material Issue', 'Soil tests', 'Operators & Bills'],
             'helpers'     => ['isOperationRole'],
         ],
         'Phase2\\Con_ProjectOverviewDashboardController' => [
@@ -943,8 +1012,8 @@ return [
             'permissions' => ['Construction Management', 'Estimate Budget'],
         ],
         'Phase2\\Con_MaterialController' => [
-            'roles'       => array_merge($MGMT_ROLES, $CON_CORE_ROLES, $PURCHASE_ROLES, $OPS_ROLES, $QC_ROLES, [19]),
-            'permissions' => ['Material Manage', 'Project Material Report', 'Estimator dashboard', 'Construction Management', 'Purchase order'],
+            'roles'       => array_merge($MGMT_ROLES, $CON_CORE_ROLES, $PURCHASE_ROLES, $OPS_ROLES, $QC_ROLES, $ACCOUNTS_ROLES, [19]),
+            'permissions' => ['Material Manage', 'Project Material Report', 'Estimator dashboard', 'Construction Management', 'Purchase order', 'accounts manage'],
         ],
         'Phase2\\WarehouseController' => [
             'roles'       => array_merge($MGMT_ROLES, $CON_CORE_ROLES, $PURCHASE_ROLES, $OPS_ROLES, $QC_ROLES, [19]),
@@ -995,8 +1064,8 @@ return [
             'permissions' => ['Vendor Manage', 'Purchase order', 'accounts manage', 'Operation manage'],
         ],
         'Phase2\\Con_VendorPaymentRequestController' => [
-            'roles'       => array_merge($MGMT_ROLES, $PURCHASE_ROLES, $OPS_ROLES, $ACCOUNTS_ROLES, $QC_ROLES, [15, 22]),
-            'permissions' => ['Vendor Manage', 'Purchase order', 'accounts manage', 'Bill & Payments', 'QC & Internal Audit', 'Operation manage'],
+            'roles'       => array_merge($MGMT_ROLES, $PURCHASE_ROLES, $OPS_ROLES, $ACCOUNTS_ROLES, $QC_ROLES, $CON_CORE_ROLES),
+            'permissions' => ['Vendor Manage', 'Purchase order', 'accounts manage', 'Bill & Payments', 'QC & Internal Audit', 'Operation manage', 'Construction Management'],
         ],
         'Phase2\\Con_VendorPenaltyController' => [
             'roles'       => array_merge($MGMT_ROLES, $PURCHASE_ROLES, $OPS_ROLES, $ACCOUNTS_ROLES, $QC_ROLES, [15, 22]),
@@ -1004,12 +1073,12 @@ return [
         ],
         'Phase2\\Con_ContractorController' => [
             'roles'       => array_merge($MGMT_ROLES, $CON_CORE_ROLES, $OPS_ROLES, $PURCHASE_ROLES, $ACCOUNTS_ROLES, $QC_ROLES),
-            'permissions' => ['Operation manage', 'Contractor Bill', 'Construction Management', 'Work Order', 'Purchase order'],
+            'permissions' => ['Operation manage', 'Contractor Bill', 'Operators & Bills', 'Construction Management', 'Work Order', 'Purchase order'],
             'helpers'     => ['isOperationRole'],
         ],
         'Phase2\\Con_ContractorBillController' => [
             'roles'       => array_merge($MGMT_ROLES, $CON_CORE_ROLES, $OPS_ROLES, $PURCHASE_ROLES, $ACCOUNTS_ROLES, $QC_ROLES),
-            'permissions' => ['Contractor Bill', 'QC & Internal Audit', 'Operation manage', 'Construction Management', 'site engineer dashboard', 'accounts manage', 'Purchase order'],
+            'permissions' => ['Contractor Bill', 'Operators & Bills', 'QC & Internal Audit', 'Operation manage', 'Construction Management', 'site engineer dashboard', 'accounts manage', 'Purchase order'],
             'helpers'     => ['isOperationRole'],
         ],
         'Phase2\\Con_LaborRequisitionController' => [
@@ -1041,8 +1110,8 @@ return [
             'permissions' => ['Land Study', 'Construction Management', 'accounts manage'],
         ],
         'Phase2\\LandRequisitionController' => [
-            'roles'       => array_merge($MGMT_ROLES, $LAND_ROLES, $ACCOUNTS_ROLES, $CON_CORE_ROLES, $OPS_ROLES),
-            'permissions' => ['Land Study', 'Construction Management', 'accounts manage'],
+            'roles'       => array_merge($MGMT_ROLES, $LAND_ROLES, $ACCOUNTS_ROLES, $CON_CORE_ROLES, $OPS_ROLES, $QC_ROLES),
+            'permissions' => ['Land Study', 'Construction Management', 'accounts manage', 'QC & Internal Audit'],
         ],
         'Phase2\\LandReportController' => [
             'roles'       => array_merge($MGMT_ROLES, $LAND_ROLES, $ACCOUNTS_ROLES, $CON_CORE_ROLES, $OPS_ROLES),

@@ -205,7 +205,7 @@ if ($startRaw !== '' && $endRaw !== '') {
             </h3>
             <div class="d-flex">
                 <ol class="breadcrumb mb-0">
-                    <li class="breadcrumb-item"><a href="<?= $base_url ?>/home">Dashboard</a></li>
+                    <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= function_exists('getRoleDashboardRoute') ? ltrim(getRoleDashboardRoute(), '/') : 'home' ?>">Dashboard</a></li>
                     <li class="breadcrumb-item active">Central Payment Report</li>
                 </ol>
             </div>

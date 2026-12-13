@@ -40,7 +40,7 @@ $statusLabel = [
         <div>
             <h1 class="page-title fw-semibold fs-18 mb-0">Labor Requisitions</h1>
             <nav><ol class="breadcrumb mb-0 mt-1">
-                <li class="breadcrumb-item"><a href="<?php echo $base; ?>/con-dashboard">Construction</a></li>
+                <li class="breadcrumb-item"><a href="<?php echo $base; ?>/<?php echo safeDashboardRoute('con-dashboard'); ?>">Construction</a></li>
                 <li class="breadcrumb-item active">Labor Requisitions</li>
             </ol></nav>
         </div>

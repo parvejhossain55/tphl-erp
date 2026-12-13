@@ -2134,7 +2134,15 @@ if (in_array($req['status'], ['approved', 'partially_approved', 'partially_paid'
                     <?php if (($req['requisition_type'] ?? 'general') !== 'petty_cash'): ?>
                     <div class="mb-3">
                         <label class="form-label fw-bold text-dark">Category</label>
-                        <input type="text" name="category" class="form-control" value="<?= htmlspecialchars($req['category'] ?? 'Other Expense') ?>">
+                        <input type="text" name="category" class="form-control" list="frCategoryOptionsShow" value="<?= htmlspecialchars($req['category'] ?? 'Other Expense') ?>">
+                        <datalist id="frCategoryOptionsShow">
+                            <option value="Transport">Transport / Conveyance</option>
+                            <option value="Food">Food / Entertainment</option>
+                            <option value="Office Supplies">Office Supplies</option>
+                            <option value="IT Software/Subscription">IT Software/Subscription</option>
+                            <option value="IT Hardware">IT Hardware</option>
+                            <option value="Other Expense">Other Expense</option>
+                        </datalist>
                     </div>
                     <?php else: ?>
                     <input type="hidden" name="category" value="Petty Cash">

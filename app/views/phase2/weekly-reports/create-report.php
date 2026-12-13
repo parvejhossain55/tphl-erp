@@ -101,7 +101,7 @@ $projects = $projects ?? [];
 <!-- Breadcrumb -->
 <nav aria-label="breadcrumb" style="margin-bottom:16px">
   <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="<?= $base ?>/con-dashboard">Dashboard</a></li>
+    <li class="breadcrumb-item"><a href="<?= $base ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
     <li class="breadcrumb-item"><a href="<?= $base ?>/con-weekly-reports">Weekly Reports</a></li>
     <li class="breadcrumb-item active">New Report</li>
   </ol>

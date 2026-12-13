@@ -60,7 +60,7 @@ $canSubmitSettlement   = $billIsPaid && $totalPaid > 0;
         <h4 class="page-title fw-semibold fs-18 mb-0">Contractor Bill (CB-<?= $bill['id'] ?>)</h4>
         <nav>
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
                 <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-contractor-bills">Contractor Bills</a></li>
                 <li class="breadcrumb-item active">CB-<?= $bill['id'] ?></li>
             </ol>

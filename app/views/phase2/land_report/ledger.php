@@ -9,7 +9,7 @@ $pdfUrl = $base_url . '/con-land-ledger?' . http_build_query($queryString);
         <h4 class="mb-2"><?= htmlspecialchars($page_title) ?></h4>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Home</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Home</a></li>
                 <li class="breadcrumb-item active" aria-current="page">Land Ledger</li>
             </ol>
         </nav>

@@ -366,6 +366,8 @@ html[data-theme-mode="dark"] .transport-details-box .transport-purpose-box,
                             <option value="Transport" <?= ($oldCategory === 'Transport') ? 'selected' : '' ?>>Transport / Conveyance</option>
                             <option value="Food" <?= ($oldCategory === 'Food') ? 'selected' : '' ?>>Food / Entertainment</option>
                             <option value="Office Supplies" <?= ($oldCategory === 'Office Supplies') ? 'selected' : '' ?>>Office Supplies</option>
+                            <option value="IT Software/Subscription" <?= ($oldCategory === 'IT Software/Subscription') ? 'selected' : '' ?>>IT Software/Subscription</option>
+                            <option value="IT Hardware" <?= ($oldCategory === 'IT Hardware') ? 'selected' : '' ?>>IT Hardware</option>
                             <option value="Other Expense" <?= ($oldCategory === 'Other Expense') ? 'selected' : '' ?>>Other Expense</option>
                         </select>
                     </div>
@@ -1831,7 +1833,15 @@ document.addEventListener("DOMContentLoaded", function() {
                     </div>
                     <div class="mb-3" id="edit_fr_category_wrap">
                         <label class="form-label fw-bold text-dark">Category</label>
-                        <input type="text" name="category" id="edit_fr_category" class="form-control">
+                        <input type="text" name="category" id="edit_fr_category" class="form-control" list="frCategoryOptionsIndex">
+                        <datalist id="frCategoryOptionsIndex">
+                            <option value="Transport">Transport / Conveyance</option>
+                            <option value="Food">Food / Entertainment</option>
+                            <option value="Office Supplies">Office Supplies</option>
+                            <option value="IT Software/Subscription">IT Software/Subscription</option>
+                            <option value="IT Hardware">IT Hardware</option>
+                            <option value="Other Expense">Other Expense</option>
+                        </datalist>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-bold text-dark">Purpose / Description <span class="text-danger">*</span></label>

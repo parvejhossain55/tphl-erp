@@ -5,7 +5,7 @@ $base_url = $GLOBALS['base_url'];
         <div class="">
             <h4 class="page-title fw-semibold fs-18 mb-0">Daily Progress Reports</h4>
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
                 <li class="breadcrumb-item active">Daily Reports</li>
             </ol>
         </div>

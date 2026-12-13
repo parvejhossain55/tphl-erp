@@ -6,7 +6,7 @@
             <h1><?= htmlspecialchars($page_title) ?></h1>
             <nav>
                 <ol class="breadcrumb mb-0">
-                    <li class="breadcrumb-item"><a href="<?= $GLOBALS['base_url'] ?>/con-dashboard">Dashboard</a></li>
+                    <li class="breadcrumb-item"><a href="<?= $GLOBALS['base_url'] ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
                     <li class="breadcrumb-item">Construction</li>
                     <li class="breadcrumb-item active">Operators</li>
                 </ol>

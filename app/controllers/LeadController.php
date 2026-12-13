@@ -2134,6 +2134,8 @@ class LeadController extends Controller
                 header("Location: {$GLOBALS['base_url']}/my-assigned-leads");
             } elseif ($loggedInRoleId === 1 || $loggedInRoleId === 5 || $loggedInRoleId === 3 || $loggedInRoleId === 9) {
                 header("Location: {$GLOBALS['base_url']}/lead-lists");
+            } elseif (class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/today-leads') && function_exists('getRoleDashboardRoute')) {
+                header("Location: {$GLOBALS['base_url']}/" . ltrim(getRoleDashboardRoute(), '/'));
             } else {
                 header("Location: {$GLOBALS['base_url']}/today-leads");
             }
@@ -2261,6 +2263,8 @@ class LeadController extends Controller
                 header("Location: {$GLOBALS['base_url']}/my-assigned-leads");
             } elseif ($loggedInRoleId === 1 || $loggedInRoleId === 5 || $loggedInRoleId === 3 || $loggedInRoleId === 9) {
                 header("Location: {$GLOBALS['base_url']}/lead-lists");
+            } elseif (class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/today-leads') && function_exists('getRoleDashboardRoute')) {
+                header("Location: {$GLOBALS['base_url']}/" . ltrim(getRoleDashboardRoute(), '/'));
             } else {
                 header("Location: {$GLOBALS['base_url']}/today-leads");
             }
@@ -2268,7 +2272,8 @@ class LeadController extends Controller
         } catch (Exception $e) {
             setError($e->getMessage());
             $_SESSION['old'] = $_POST;
-            header("Location: {$GLOBALS['base_url']}/edit-lead/{$id}");
+            $redirQuery = !empty($redirect) ? ('?redirect=' . urlencode($redirect)) : '';
+            header("Location: {$GLOBALS['base_url']}/edit-lead/{$id}{$redirQuery}");
             exit;
         }
     }

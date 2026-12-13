@@ -128,11 +128,12 @@ class AuthMiddleware
         $roleName  = strtolower(trim((string) ($user['role_name'] ?? '')));
 
         $isSalesMgr = function_exists('isSalesManager') && isSalesManager();
-        $mgmtRoles  = $isSalesMgr ? [1, 3, 33, 34, 35] : [1, 3, 33, 34, 35, 38];
+        $mgmtRoles  = $isSalesMgr ? [1, 3, 33, 34, 35] : [1, 3, 33, 34, 35, 38, 42];
         $isMgmt     = !$isSalesMgr && (
             in_array($roleId, $mgmtRoles, true)
             || in_array($priRoleId, $mgmtRoles, true)
             || in_array($secRoleId, $mgmtRoles, true)
+            || (function_exists('isDirectorAdmin') && isDirectorAdmin())
             || $userId === 94
         );
         $hasPerm = fn($p) => function_exists('hasPermission') && hasPermission($p);
@@ -142,7 +143,7 @@ class AuthMiddleware
             case 'home':
                 return $isMgmt || ($hasPerm('role & permission') && $roleId !== 9 && !(function_exists('isClientsCommunicated') && isClientsCommunicated()) && $roleId !== 7);
             case 'employee-dashboard':
-                return !$isMgmt && $roleId !== 9 && ($roleId === 0 || $roleId === 2 || $hasPerm('Employee Dashboard'));
+                return self::isStrictUser() || (!$isMgmt && $roleId !== 9 && ($roleId === 0 || $roleId === 2 || $hasPerm('Employee Dashboard')));
             case 'sales-dashboard':
                 return $isMgmt || $isSalesMgr || $hasRole([5, 9, 32]) || $secRoleId === 9 || $hasPerm('sales & business');
             case 'sales-team-head-dashboard':

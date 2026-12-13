@@ -155,7 +155,7 @@ class AdvanceSalaryController extends Controller
                     }
                     $_SESSION['flash_success'] = "Advance Salary verified & approved by Admin & Operation Head (Role 20). Forwarded to Accounts Head (Role 30) for payment verification.";
                     if (!empty($_GET['redirect']) && $_GET['redirect'] === 'home') {
-                        header("Location: " . $GLOBALS['base_url'] . "/hrm-dashboard");
+                        header("Location: " . $GLOBALS['base_url'] . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/hrm-dashboard') && function_exists('getRoleDashboardRoute')) ? ('/' . ltrim(getRoleDashboardRoute(), '/')) : "/hrm-dashboard"));
                     } else {
                         header("Location: " . $GLOBALS['base_url'] . "/advance-salary");
                     }
@@ -166,7 +166,7 @@ class AdvanceSalaryController extends Controller
                     if ($opHeadStatus !== 'approved') {
                         $_SESSION['flash_error'] = "Access Denied: Advance Salary exceeding ৳10,000 must be approved by Admin & Operation Head (Role 20) first.";
                         if (!empty($_GET['redirect']) && $_GET['redirect'] === 'home') {
-                            header("Location: " . $GLOBALS['base_url'] . "/hrm-dashboard");
+                            header("Location: " . $GLOBALS['base_url'] . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/hrm-dashboard') && function_exists('getRoleDashboardRoute')) ? ('/' . ltrim(getRoleDashboardRoute(), '/')) : "/hrm-dashboard"));
                         } else {
                             header("Location: " . $GLOBALS['base_url'] . "/advance-salary");
                         }
@@ -175,7 +175,7 @@ class AdvanceSalaryController extends Controller
                     if ($ahStatus !== 'approved') {
                         $_SESSION['flash_error'] = "Access Denied: Advance Salary exceeding ৳10,000 must be verified & approved by Accounts Head (Role 30) before Management can approve.";
                         if (!empty($_GET['redirect']) && $_GET['redirect'] === 'home') {
-                            header("Location: " . $GLOBALS['base_url'] . "/hrm-dashboard");
+                            header("Location: " . $GLOBALS['base_url'] . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/hrm-dashboard') && function_exists('getRoleDashboardRoute')) ? ('/' . ltrim(getRoleDashboardRoute(), '/')) : "/hrm-dashboard"));
                         } else {
                             header("Location: " . $GLOBALS['base_url'] . "/advance-salary");
                         }
@@ -198,7 +198,7 @@ class AdvanceSalaryController extends Controller
         }
 
         if (!empty($_GET['redirect']) && $_GET['redirect'] === 'home') {
-            header("Location: " . $GLOBALS['base_url'] . "/hrm-dashboard");
+            header("Location: " . $GLOBALS['base_url'] . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/hrm-dashboard') && function_exists('getRoleDashboardRoute')) ? ('/' . ltrim(getRoleDashboardRoute(), '/')) : "/hrm-dashboard"));
         } else {
             header("Location: " . $GLOBALS['base_url'] . "/advance-salary");
         }

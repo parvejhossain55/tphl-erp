@@ -336,7 +336,7 @@ $existingLaborsJson = json_encode($laborsByDt, JSON_UNESCAPED_UNICODE);
         <h3><?= htmlspecialchars($page_title) ?></h3>
         <nav>
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
                 <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-estimates">Estimates</a></li>
                 <li class="breadcrumb-item active">Edit Draft</li>
             </ol>
