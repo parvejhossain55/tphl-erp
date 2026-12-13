@@ -57,6 +57,7 @@ return [
         'api/v1/leads/repibee',
         'api/leads/repibee',
         'api/polls/vote',
+        'api/property-ai-chat',
         'todo/cron',
     ],
 

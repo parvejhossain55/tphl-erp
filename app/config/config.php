@@ -21,6 +21,9 @@ if ($isLocalhost) {
     $current_server = 3;
 }
 
+$localSecrets = is_file(__DIR__ . '/secrets.local.php') ? (array) (require __DIR__ . '/secrets.local.php') : [];
+$geminiApiKey = getenv('GEMINI_API_KEY') ?: ($localSecrets['gemini_api_key'] ?? '');
+
 // Local Development Server
 if ($current_server == 1) {
     return [
@@ -32,12 +35,14 @@ if ($current_server == 1) {
         "db_ai_user" => "tphl_read_only",
         "db_ai_pass" => "ReadOnlyPass123!",
         // Google Gemini API Key
-        "gemini_api_key" => "AQ.Ab8RN6KH-h0rRtsg0SIvPvY8GuHa6V3gx5VY0c3SC52cLSqybQ",
+        "gemini_api_key" => $geminiApiKey,
 
         // Premium Homes API Configuration
         "premium_homes_api_url" => "https://premium-api.dvalleybd.com/api/erp",
         "premium_homes_api_key" => "tphl_erp_key_9f8e7d6c5b4a392817065",
         "notices_api_base_url" => "https://api.dpremiumhomes.com/api",
+        // Public consultancy (lead) booking API used by the Property AI chatbot
+        "consultancy_booking_api_url" => "https://api.dpremiumhomes.com/v1/staging/consultancy-bookings",
 
         // Tipsoi API Configuration
         "tipsoi_base_url" => "https://app.tipsoi.ai/inovace-client/api/v1/",
@@ -73,12 +78,14 @@ if ($current_server == 2) {
         "db_ai_pass" => "ReadOnlyPass123!",
 
         // Google Gemini API Key
-        "gemini_api_key" => "AQ.Ab8RN6KH-h0rRtsg0SIvPvY8GuHa6V3gx5VY0c3SC52cLSqybQ",
+        "gemini_api_key" => $geminiApiKey,
 
         // Premium Homes API Configuration
         "premium_homes_api_url" => "http://127.0.0.1:8000/api/erp",
         "premium_homes_api_key" => "tphl_erp_key_9f8e7d6c5b4a392817065",
         "notices_api_base_url" => "https://api.dpremiumhomes.com/api",
+        // Public consultancy (lead) booking API used by the Property AI chatbot
+        "consultancy_booking_api_url" => "https://api.dpremiumhomes.com/v1/staging/consultancy-bookings",
 
         // Tipsoi API Configuration
         "tipsoi_base_url" => "https://app.tipsoi.ai/inovace-client/api/v1/",
@@ -116,12 +123,14 @@ if ($current_server == 3) {
         "db_ai_pass" => "ReadOnlyPass123!",
 
         // Google Gemini API Key
-        "gemini_api_key" => "AQ.Ab8RN6KH-h0rRtsg0SIvPvY8GuHa6V3gx5VY0c3SC52cLSqybQ",
+        "gemini_api_key" => $geminiApiKey,
 
         // Premium Homes API Configuration
         "premium_homes_api_url" => "http://127.0.0.1:8000/api/erp",
         "premium_homes_api_key" => "tphl_erp_key_9f8e7d6c5b4a392817065",
         "notices_api_base_url" => "https://api.dpremiumhomes.com/api",
+        // Public consultancy (lead) booking API used by the Property AI chatbot
+        "consultancy_booking_api_url" => "https://api.dpremiumhomes.com/v1/staging/consultancy-bookings",
 
         // Tipsoi API Configuration
         "tipsoi_base_url" => "https://app.tipsoi.ai/inovace-client/api/v1/",
