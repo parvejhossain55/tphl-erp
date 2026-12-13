@@ -42,7 +42,7 @@ if ($current_server == 1) {
         "premium_homes_api_key" => "tphl_erp_key_9f8e7d6c5b4a392817065",
         "notices_api_base_url" => "https://api.dpremiumhomes.com/api",
         // Public consultancy (lead) booking API used by the Property AI chatbot
-        "consultancy_booking_api_url" => "https://api.dpremiumhomes.com/v1/staging/consultancy-bookings",
+        "consultancy_booking_api_url" => "https://api.dpremiumhomes.com/api/consultancy-bookings",
 
         // Tipsoi API Configuration
         "tipsoi_base_url" => "https://app.tipsoi.ai/inovace-client/api/v1/",
@@ -85,7 +85,7 @@ if ($current_server == 2) {
         "premium_homes_api_key" => "tphl_erp_key_9f8e7d6c5b4a392817065",
         "notices_api_base_url" => "https://api.dpremiumhomes.com/api",
         // Public consultancy (lead) booking API used by the Property AI chatbot
-        "consultancy_booking_api_url" => "https://api.dpremiumhomes.com/v1/staging/consultancy-bookings",
+        "consultancy_booking_api_url" => "https://api.dpremiumhomes.com/api/consultancy-bookings",
 
         // Tipsoi API Configuration
         "tipsoi_base_url" => "https://app.tipsoi.ai/inovace-client/api/v1/",
@@ -130,7 +130,7 @@ if ($current_server == 3) {
         "premium_homes_api_key" => "tphl_erp_key_9f8e7d6c5b4a392817065",
         "notices_api_base_url" => "https://api.dpremiumhomes.com/api",
         // Public consultancy (lead) booking API used by the Property AI chatbot
-        "consultancy_booking_api_url" => "https://api.dpremiumhomes.com/v1/staging/consultancy-bookings",
+        "consultancy_booking_api_url" => "https://api.dpremiumhomes.com/api/consultancy-bookings",
 
         // Tipsoi API Configuration
         "tipsoi_base_url" => "https://app.tipsoi.ai/inovace-client/api/v1/",

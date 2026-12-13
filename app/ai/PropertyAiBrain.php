@@ -15,12 +15,12 @@ namespace ai;
 class PropertyAiBrain
 {
     // =========================================================================
-    // CONFIGURABLE CONTACT & BOOKING CONSTANTS (Replace dummy URLs when ready)
+    // OFFICIAL CONTACT & BOOKING CONSTANTS
     // =========================================================================
-    public const DEFAULT_OFFICIAL_PHONE    = '+8801700-000000'; // Fallback if site_settings.phone is empty
-    public const CALL_BOOKING_URL          = 'https://example.com/book-call';
-    public const CONSULTATION_BOOKING_URL  = 'https://example.com/book-consultation';
-    public const CONSULTANCY_BOOKING_API_URL = 'https://api.dpremiumhomes.com/v1/staging/consultancy-bookings';
+    public const DEFAULT_OFFICIAL_PHONE      = '+880 1958-253342'; // Fallback if site_settings.phone is empty
+    public const CALL_BOOKING_URL            = 'https://dpremiumhomes.com/contact';
+    public const CONSULTATION_BOOKING_URL    = 'https://dpremiumhomes.com/contact';
+    public const CONSULTANCY_BOOKING_API_URL = 'https://api.dpremiumhomes.com/api/consultancy-bookings';
 
     private const MAX_TOOL_ITERATIONS = 5;
     private const MAX_HISTORY_TURNS   = 20;
@@ -295,7 +295,7 @@ class PropertyAiBrain
     }
 
     /**
-     * Fetch official contact info from site_settings (read-only) with dummy fallback.
+     * Fetch official contact info from site_settings (read-only) with official fallback.
      */
     public static function getOfficialContact(\mysqli $db): array
     {
@@ -335,7 +335,7 @@ class PropertyAiBrain
     }
 
     /**
-     * Return call & consultation booking URLs (dummy placeholders until replaced).
+     * Return official call & consultation booking page URLs.
      */
     public static function getBookingUrls(?string $recommended = null): array
     {
