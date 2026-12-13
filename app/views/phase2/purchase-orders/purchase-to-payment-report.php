@@ -151,7 +151,7 @@ $hasActiveFilters = !empty($filters['project_id'])
             </h3>
             <div class="d-flex">
                 <ol class="breadcrumb mb-0">
-                    <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Dashboard</a></li>
+                    <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
                     <li class="breadcrumb-item">Procurement</li>
                     <li class="breadcrumb-item active">Purchase to Payment Report</li>
                 </ol>

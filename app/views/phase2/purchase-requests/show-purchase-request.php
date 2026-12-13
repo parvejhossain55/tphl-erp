@@ -8,7 +8,7 @@ $isReadOnly = !in_array($sessionRole, [17, 23, 31]);
         <h4><?= htmlspecialchars($page_title) ?></h4>
         <nav>
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
                 <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-purchase-requests">Purchase Requests</a></li>
                 <li class="breadcrumb-item active">PR-<?= $pr['id'] ?></li>
             </ol>

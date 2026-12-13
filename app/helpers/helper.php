@@ -264,6 +264,22 @@ function getRoleDashboardRoute(): string
     }
 }
 
+function safeDashboardRoute(string $preferred = 'home'): string
+{
+    $preferred = ltrim($preferred, '/');
+    if (class_exists('AuthMiddleware')) {
+        if (AuthMiddleware::canAccessUrl('/' . $preferred)) {
+            return $preferred;
+        }
+        $fallback = ltrim(getRoleDashboardRoute(), '/');
+        if (AuthMiddleware::isStrictUser() && !AuthMiddleware::canAccessUrl('/' . $fallback)) {
+            return 'employee-dashboard';
+        }
+        return $fallback;
+    }
+    return ltrim(getRoleDashboardRoute(), '/');
+}
+
 function redirectByRole()
 {
     if (session_status() === PHP_SESSION_NONE) {
@@ -363,9 +379,10 @@ function checkDashboardAccess(string $route): void
             break;
 
         case 'employee-dashboard':
-            $allowed = !$isManagement
-                && $roleId !== 9
-                && ($roleId === 0 || $roleId === 2 || hasPermission('Employee Dashboard'));
+            $allowed = (class_exists('AuthMiddleware') && AuthMiddleware::isStrictUser())
+                || (!$isManagement
+                    && $roleId !== 9
+                    && ($roleId === 0 || $roleId === 2 || hasPermission('Employee Dashboard')));
             break;
 
         case 'sales-dashboard':

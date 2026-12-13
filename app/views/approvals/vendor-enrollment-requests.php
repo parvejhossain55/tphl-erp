@@ -99,7 +99,7 @@ $base_url = $GLOBALS['base_url'];
         <h4 class="mb-1 text-dark fw-bold"><i class="fa-solid fa-user-tie text-primary me-2"></i>Vendor Enrollment Requests</h4>
         <nav>
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/home">Home</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= function_exists('getRoleDashboardRoute') ? ltrim(getRoleDashboardRoute(), '/') : 'home' ?>">Home</a></li>
                 <li class="breadcrumb-item"><a href="<?= $base_url ?>/approval-requests">Approvals</a></li>
                 <li class="breadcrumb-item active">Vendor Enrollment Requests</li>
             </ol>

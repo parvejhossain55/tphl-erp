@@ -8,7 +8,7 @@ $canModify = in_array($roleId, [1, 3, 14]);
         <h4 class="mb-2">Manage Land Acquisition: <?= htmlspecialchars($acquisition['land_owner_name']) ?></h4>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Home</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Home</a></li>
                 <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-land-acquisitions">Land Acquisitions</a></li>
                 <li class="breadcrumb-item active" aria-current="page">Manage</li>
             </ol>

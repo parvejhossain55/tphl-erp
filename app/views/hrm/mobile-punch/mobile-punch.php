@@ -39,7 +39,7 @@
                 <!-- Submit -->
                 <div class="col-12 text-center">
                     <button class="btn btn-primary">Submit</button>
-                    <a href="<?= $GLOBALS['base_url'] ?>/attendance-list" class="btn btn-outline-secondary">
+                    <a href="<?= $GLOBALS['base_url'] ?>/<?= (class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/attendance-list') && function_exists('getRoleDashboardRoute')) ? ltrim(getRoleDashboardRoute(), '/') : 'attendance-list' ?>" class="btn btn-outline-secondary">
                         <i class="fas fa-arrow-left"></i> Back
                     </a>
                 </div>

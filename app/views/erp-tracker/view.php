@@ -8,7 +8,7 @@ $activeSession = $activeSession ?? null;
 <div class="container-fluid py-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h4 class="mb-0 text-dark"><i class="fas fa-eye text-primary me-2"></i><?= htmlspecialchars($department_name) ?> Submission Details</h4>
-        <a href="<?= $base_url ?>/erp-tracker" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i> Back to Dashboard</a>
+        <a href="<?= $base_url ?>/<?= (class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/erp-tracker') && function_exists('getRoleDashboardRoute')) ? ltrim(getRoleDashboardRoute(), '/') : 'erp-tracker' ?>" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i> Back to Dashboard</a>
     </div>
 
         <?php if (!$submission && empty($actions)): ?>

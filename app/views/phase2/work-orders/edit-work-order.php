@@ -11,7 +11,7 @@ $sel  = fn($field, $v)    => ($wo[$field] ?? '') == $v ? 'selected' : '';
         <div class="my-auto">
             <h4 class="page-title fw-semibold fs-18 mb-0"><?= $page_title ?></h4>
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
                 <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-work-orders">Work Orders</a></li>
                 <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-work-order/<?= $wo['id'] ?>"><?= $val('wo_number') ?></a></li>
                 <li class="breadcrumb-item active">Edit</li>

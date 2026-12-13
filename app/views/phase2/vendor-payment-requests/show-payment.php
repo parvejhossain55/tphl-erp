@@ -153,7 +153,7 @@ $isImg = function($file) {
         </h3>
         <nav>
             <ol class="breadcrumb mb-0 mt-1">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
                 <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-vendor-payment-requests">Payment Requests</a></li>
                 <?php if (!empty($poDetails['request_id'])): ?>
                     <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-purchase-request/<?= $poDetails['request_id'] ?>" target="_blank"><i class="bi bi-file-earmark-text text-warning me-1"></i>PR #<?= $poDetails['request_id'] ?></a></li>
