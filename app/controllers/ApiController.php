@@ -806,7 +806,9 @@ class ApiController extends Controller
         $cleanEmail = strtolower($email);
         $escapedEmail = $this->db->real_escape_string($cleanEmail);
 
-        $query = "SELECT * FROM onboard_clients WHERE LOWER(login_email) = '$escapedEmail' OR LOWER(email) = '$escapedEmail' LIMIT 1";
+        $query = "SELECT * FROM onboard_clients
+                  WHERE LOWER(login_email) = '$escapedEmail' OR LOWER(email) = '$escapedEmail'
+                  ORDER BY (LOWER(login_email) = '$escapedEmail') DESC, updated_at DESC, id DESC";
         $res = $this->db->query($query);
         if (!$res || $res->num_rows === 0) {
             http_response_code(404);
@@ -814,16 +816,18 @@ class ApiController extends Controller
             exit;
         }
 
-        $onboard = $res->fetch_assoc();
-
+        $onboard = null;
         $isPasswordValid = false;
-        if (password_verify($password, $onboard['password'])) {
-            $isPasswordValid = true;
-        } elseif ($onboard['password'] === $password) {
-            $isPasswordValid = true;
+        while ($candidate = $res->fetch_assoc()) {
+            $candPass = $candidate['password'] ?? '';
+            if (($candPass !== '' && password_verify($password, $candPass)) || $candPass === $password) {
+                $onboard = $candidate;
+                $isPasswordValid = true;
+                break;
+            }
         }
 
-        if (!$isPasswordValid) {
+        if (!$isPasswordValid || !$onboard) {
             http_response_code(401);
             echo json_encode(["success" => false, "message" => "Invalid credentials!"]);
             exit;
@@ -882,7 +886,7 @@ class ApiController extends Controller
         if ($cleanId) {
             $q .= " OR lead_id = $cleanId OR id = $cleanId";
         }
-        $q .= " LIMIT 1";
+        $q .= " ORDER BY (LOWER(login_email) = LOWER('$escaped')) DESC, updated_at DESC, id DESC LIMIT 1";
 
         $res = $this->db->query($q);
         if ($res && $res->num_rows > 0) {

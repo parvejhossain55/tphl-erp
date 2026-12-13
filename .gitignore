@@ -44,3 +44,6 @@ public/uploads/*
 # Temporary / Cache files
 tmp/
 scratch/
+
+# Local secrets (never commit)
+app/config/secrets.local.php
