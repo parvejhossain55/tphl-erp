@@ -8,7 +8,7 @@
     </div>
     <div class="ms-auto pageheader-btn">
         <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="<?= $GLOBALS['base_url'] ?>/con-dashboard">Home</a></li>
+            <li class="breadcrumb-item"><a href="<?= $GLOBALS['base_url'] ?>/<?= safeDashboardRoute('con-dashboard') ?>">Home</a></li>
             <li class="breadcrumb-item active" aria-current="page">Batch 2 Import</li>
         </ol>
     </div>

@@ -846,7 +846,7 @@ if ($paymentMethod === 'CASH') {
                         <a href="<?= $GLOBALS['base_url'] ?>/download-receipt/<?= $allVerifyIdsStr ?>?token=<?= $verificationToken ?>" class="btn-full btn-primary-action">
                             <i class="fa-solid fa-file-arrow-down"></i> Download Official Receipt (PDF)
                         </a>
-                        <a href="<?= $GLOBALS['base_url'] ?>/payment-invoice?payment_id=<?= $allVerifyIdsStr ?>&token=<?= $verificationToken ?>" target="_blank" class="btn-full btn-secondary-action" style="background:#ffffff; color:var(--primary); border:1.5px solid var(--primary-border); font-weight:700;">
+                        <a href="<?= $GLOBALS['base_url'] ?>/public-receipt?payment_id=<?= $allVerifyIdsStr ?>&token=<?= $verificationToken ?>" target="_blank" class="btn-full btn-secondary-action" style="background:#ffffff; color:var(--primary); border:1.5px solid var(--primary-border); font-weight:700;">
                             <i class="fa-solid fa-print"></i> View &amp; Print Full Receipt
                         </a>
                         <a href="tel:<?= preg_replace('/[^0-9+]/', '', $companyPhone) ?>" class="btn-full btn-secondary-action">

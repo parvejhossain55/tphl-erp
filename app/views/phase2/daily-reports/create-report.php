@@ -4,7 +4,7 @@
         <div class="my-auto">
             <h4 class="page-title fw-semibold fs-18 mb-0">New Daily Progress Report</h4>
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
                 <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-daily-reports">Daily Reports</a></li>
                 <li class="breadcrumb-item active">New Report</li>
             </ol>

@@ -54,7 +54,7 @@ unset($_SESSION['land_csv_import_skipped']); // clear after reading
         <h4 class="mb-2">Land Acquisitions Portfolio</h4>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Home</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Home</a></li>
                 <li class="breadcrumb-item active" aria-current="page">Land Acquisitions</li>
             </ol>
         </nav>

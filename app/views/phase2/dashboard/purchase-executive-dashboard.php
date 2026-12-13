@@ -8,7 +8,7 @@ $boqNotifications = $boqNotifications ?? [];
         <h4><i class="bi bi-speedometer2 me-2 text-primary"></i>My Purchase Dashboard</h4>
         <nav>
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
                 <li class="breadcrumb-item active">Purchase Executive</li>
             </ol>
         </nav>

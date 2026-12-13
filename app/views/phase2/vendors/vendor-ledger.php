@@ -9,7 +9,7 @@
         </h4>
         <nav>
             <ol class="breadcrumb mb-0" style="font-size: 13px;">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
                 <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-vendors">Vendors</a></li>
                 <?php if (!empty($selectedVendor)): ?>
                     <?php $selVendorDisplay = !empty(trim($selectedVendor['company_name'] ?? '')) ? trim($selectedVendor['company_name']) : $selectedVendor['name']; ?>

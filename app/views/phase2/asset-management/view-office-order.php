@@ -97,7 +97,7 @@ $currentWaitText = $waitingLabels[$opo['status'] ?? ''] ?? 'In Progress';
             <div>
                 <nav aria-label="breadcrumb">
                     <ol class="breadcrumb mb-1 fs-12">
-                        <li class="breadcrumb-item"><a href="<?= $GLOBALS['base_url'] ?>/dashboard"><i class="fa-solid fa-house me-1"></i> Dashboard</a></li>
+                        <li class="breadcrumb-item"><a href="<?= $GLOBALS['base_url'] ?>/<?= function_exists('getRoleDashboardRoute') ? ltrim(getRoleDashboardRoute(), '/') : 'dashboard' ?>"><i class="fa-solid fa-house me-1"></i> Dashboard</a></li>
                         <li class="breadcrumb-item"><a href="<?= $GLOBALS['base_url'] ?>/office-procurement/orders">Office Procurement Orders</a></li>
                         <li class="breadcrumb-item active"><?= htmlspecialchars($opo['opo_number']) ?></li>
                     </ol>

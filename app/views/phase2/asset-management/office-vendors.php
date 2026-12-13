@@ -10,7 +10,7 @@ $filters = $filters ?? ['search' => '', 'status' => '', 'category' => ''];
         <div>
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb mb-1">
-                    <li class="breadcrumb-item"><a href="<?= $baseUrl ?>/dashboard"><i class="fa-solid fa-house me-1"></i> Dashboard</a></li>
+                    <li class="breadcrumb-item"><a href="<?= $baseUrl ?>/<?= function_exists('getRoleDashboardRoute') ? ltrim(getRoleDashboardRoute(), '/') : 'dashboard' ?>"><i class="fa-solid fa-house me-1"></i> Dashboard</a></li>
                     <li class="breadcrumb-item"><a href="<?= $baseUrl ?>/asset-extra-purchases">Office Procurement</a></li>
                     <li class="breadcrumb-item active">Office Vendors</li>
                 </ol>

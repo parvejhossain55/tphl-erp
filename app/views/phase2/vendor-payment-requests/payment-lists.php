@@ -11,7 +11,7 @@ $canApprove = $canApprove ?? false;
             <h3 class="page-title fw-semibold fs-18 mb-1"><?= $page_title ?></h3>
             <div class="d-flex">
                 <ol class="breadcrumb mb-0">
-                    <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Dashboard</a></li>
+                    <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
                     <li class="breadcrumb-item active">Vendor Payment Requests</li>
                 </ol>
             </div>

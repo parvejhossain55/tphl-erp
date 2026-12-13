@@ -8,7 +8,7 @@ $page_title = "Department Tracking Form";
             <p class="text-muted mb-0">Session: <?= htmlspecialchars($activeSession['topic']) ?> (<?= date('d M Y', strtotime($activeSession['meeting_date'])) ?>)</p>
         </div>
         <div class="col-md-4 text-end">
-            <a href="<?= $base_url ?>/erp-tracker" class="btn btn-outline-secondary">Back to Dashboard</a>
+            <a href="<?= $base_url ?>/<?= (class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/erp-tracker') && function_exists('getRoleDashboardRoute')) ? ltrim(getRoleDashboardRoute(), '/') : 'erp-tracker' ?>" class="btn btn-outline-secondary">Back to Dashboard</a>
         </div>
     </div>
 
