@@ -164,9 +164,10 @@ return [
     'delete-camera' => ['controller' => 'CameraController', 'method' => 'delete'],
 
     // =========================================================================
-    // Controller: Ai\ChatController
+    // Controller: Ai\ChatController & Ai\PropertyChatController
     // =========================================================================
     'ai-chatbox' => ['controller' => 'Ai\ChatController', 'method' => 'handleMessage'],
+    'api/property-ai-chat' => ['controller' => 'Ai\PropertyChatController', 'method' => 'handleMessage'],
 
     // =========================================================================
     // Controller: TutorialController

@@ -92,7 +92,7 @@ foreach ($activities as $act) {
         <h4 class="mb-2">Land Progress Reports</h4>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Home</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Home</a></li>
                 <li class="breadcrumb-item active" aria-current="page">Land Progress Reports</li>
             </ol>
         </nav>

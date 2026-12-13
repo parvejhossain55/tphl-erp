@@ -30,7 +30,7 @@ $statusBadge = function(string $s): string {
             <?= htmlspecialchars($project['name'] ?? '') ?> — Weekly Report
         </h1>
         <nav><ol class="breadcrumb" style="font-size:11px;margin:2px 0 0;">
-            <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Dashboard</a></li>
+            <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
             <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-weekly-reports">Weekly Reports</a></li>
             <li class="breadcrumb-item active"><?= htmlspecialchars($project['name'] ?? '') ?></li>
         </ol></nav>

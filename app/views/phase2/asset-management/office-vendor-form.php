@@ -13,7 +13,7 @@ $actionUrl = $isEdit
         <div>
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb mb-1">
-                    <li class="breadcrumb-item"><a href="<?= $baseUrl ?>/dashboard"><i class="fa-solid fa-house me-1"></i> Dashboard</a></li>
+                    <li class="breadcrumb-item"><a href="<?= $baseUrl ?>/<?= function_exists('getRoleDashboardRoute') ? ltrim(getRoleDashboardRoute(), '/') : 'dashboard' ?>"><i class="fa-solid fa-house me-1"></i> Dashboard</a></li>
                     <li class="breadcrumb-item"><a href="<?= $baseUrl ?>/office-procurement/vendors">Office Vendors</a></li>
                     <li class="breadcrumb-item active"><?= $isEdit ? 'Edit Vendor' : 'Add Vendor' ?></li>
                 </ol>

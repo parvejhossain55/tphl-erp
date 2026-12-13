@@ -7,7 +7,7 @@ $page_title = $page_title ?? 'Bulk Material Receiving & Payment Import (CSV)';
         <h4><?= htmlspecialchars($page_title) ?></h4>
         <nav>
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
                 <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-purchase-orders">Purchase Orders</a></li>
                 <li class="breadcrumb-item active">CSV Import</li>
             </ol>

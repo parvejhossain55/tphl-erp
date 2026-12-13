@@ -27,7 +27,7 @@ class RequisitionRevisionController extends Controller
     public function sendBack()
     {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header("Location: {$GLOBALS['base_url']}/home");
+            header("Location: {$GLOBALS['base_url']}/" . (function_exists('getRoleDashboardRoute') ? ltrim(getRoleDashboardRoute(), '/') : 'home'));
             exit;
         }
 
@@ -133,7 +133,7 @@ class RequisitionRevisionController extends Controller
 
         if (!isset($moduleConfig[$moduleTable]) || $sourceId <= 0) {
             setError('Invalid module or requisition ID.');
-            header("Location: {$GLOBALS['base_url']}/home");
+            header("Location: {$GLOBALS['base_url']}/" . (function_exists('getRoleDashboardRoute') ? ltrim(getRoleDashboardRoute(), '/') : 'home'));
             exit;
         }
 
@@ -205,7 +205,7 @@ class RequisitionRevisionController extends Controller
     public function resubmitRejected()
     {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header("Location: {$GLOBALS['base_url']}/home");
+            header("Location: {$GLOBALS['base_url']}/" . (function_exists('getRoleDashboardRoute') ? ltrim(getRoleDashboardRoute(), '/') : 'home'));
             exit;
         }
 
@@ -235,7 +235,7 @@ class RequisitionRevisionController extends Controller
 
         if (!isset($moduleConfig[$moduleTable]) || $sourceId <= 0) {
             setError('Invalid module or requisition ID.');
-            header("Location: {$GLOBALS['base_url']}/home");
+            header("Location: {$GLOBALS['base_url']}/" . (function_exists('getRoleDashboardRoute') ? ltrim(getRoleDashboardRoute(), '/') : 'home'));
             exit;
         }
 

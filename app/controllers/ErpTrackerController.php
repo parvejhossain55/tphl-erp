@@ -109,7 +109,7 @@ class ErpTrackerController extends Controller
                 $_SESSION['error'] = "A session for this week already exists.";
             }
         }
-        header("Location: {$GLOBALS['base_url']}/erp-tracker");
+        header("Location: {$GLOBALS['base_url']}/" . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/erp-tracker') && function_exists('getRoleDashboardRoute')) ? ltrim(getRoleDashboardRoute(), '/') : 'erp-tracker'));
         exit;
     }
 
@@ -123,7 +123,7 @@ class ErpTrackerController extends Controller
             $_SESSION['error'] = "Failed to close session.";
         }
         
-        header("Location: {$GLOBALS['base_url']}/erp-tracker");
+        header("Location: {$GLOBALS['base_url']}/" . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/erp-tracker') && function_exists('getRoleDashboardRoute')) ? ltrim(getRoleDashboardRoute(), '/') : 'erp-tracker'));
         exit;
     }
 
@@ -155,14 +155,14 @@ class ErpTrackerController extends Controller
 
         if (!$userInfo || !$userInfo['department_id']) {
             $_SESSION['error'] = "You are not assigned to any department. Cannot fill tracker form.";
-            header("Location: {$GLOBALS['base_url']}/erp-tracker");
+            header("Location: {$GLOBALS['base_url']}/" . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/erp-tracker') && function_exists('getRoleDashboardRoute')) ? ltrim(getRoleDashboardRoute(), '/') : 'erp-tracker'));
             exit;
         }
 
         $activeSession = $this->tracker->getActiveSession();
         if (!$activeSession) {
             $_SESSION['error'] = "No active ERP Tracker session is currently open.";
-            header("Location: {$GLOBALS['base_url']}/erp-tracker");
+            header("Location: {$GLOBALS['base_url']}/" . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/erp-tracker') && function_exists('getRoleDashboardRoute')) ? ltrim(getRoleDashboardRoute(), '/') : 'erp-tracker'));
             exit;
         }
 
@@ -285,7 +285,7 @@ class ErpTrackerController extends Controller
 
         if (!$activeSession) {
             $_SESSION['error'] = "No active tracker session.";
-            header("Location: {$GLOBALS['base_url']}/erp-tracker");
+            header("Location: {$GLOBALS['base_url']}/" . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/erp-tracker') && function_exists('getRoleDashboardRoute')) ? ltrim(getRoleDashboardRoute(), '/') : 'erp-tracker'));
             exit;
         }
 
@@ -447,7 +447,7 @@ class ErpTrackerController extends Controller
             $_SESSION['error'] = "Failed to delete session.";
         }
         
-        header("Location: {$GLOBALS['base_url']}/erp-tracker");
+        header("Location: {$GLOBALS['base_url']}/" . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/erp-tracker') && function_exists('getRoleDashboardRoute')) ? ltrim(getRoleDashboardRoute(), '/') : 'erp-tracker'));
         exit;
     }
 

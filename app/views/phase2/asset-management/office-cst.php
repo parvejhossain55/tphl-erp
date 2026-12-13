@@ -10,7 +10,7 @@ $isRevision = (!empty($existingOpo) && ($existingOpo['status'] ?? '') === 'revis
         <div>
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb mb-1">
-                    <li class="breadcrumb-item"><a href="<?= $GLOBALS['base_url'] ?>/dashboard"><i class="fa-solid fa-house me-1"></i> Dashboard</a></li>
+                    <li class="breadcrumb-item"><a href="<?= $GLOBALS['base_url'] ?>/<?= function_exists('getRoleDashboardRoute') ? ltrim(getRoleDashboardRoute(), '/') : 'dashboard' ?>"><i class="fa-solid fa-house me-1"></i> Dashboard</a></li>
                     <li class="breadcrumb-item"><a href="<?= $GLOBALS['base_url'] ?>/asset-extra-purchases">Office Procurement Requests</a></li>
                     <li class="breadcrumb-item"><a href="<?= $GLOBALS['base_url'] ?>/asset-extra-purchase/<?= $prId ?>">Request #<?= $prId ?></a></li>
                     <li class="breadcrumb-item active">Multi-Vendor CST</li>

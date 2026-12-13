@@ -37,7 +37,7 @@ $layoutMode = $_GET['layout'] ?? 'vertical';
             <button type="button" onclick="window.print()" class="btn btn-outline-secondary me-2">
                 <i class="fa-light fa-print me-1"></i> Print Statement
             </button>
-            <a href="<?= $base_url ?>/financial-dashboard" class="btn btn-outline-primary">
+            <a href="<?= $base_url ?>/<?= (class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/financial-dashboard') && function_exists('getRoleDashboardRoute')) ? ltrim(getRoleDashboardRoute(), '/') : 'financial-dashboard' ?>" class="btn btn-outline-primary">
                 <i class="fa-light fa-chart-line me-1"></i> Financial Dashboard
             </a>
         </div>

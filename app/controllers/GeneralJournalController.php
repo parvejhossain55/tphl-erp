@@ -107,7 +107,7 @@ class GeneralJournalController extends Controller
 
             if ($this->journalModel->storeJournal($headerData, $detailsData, $userId)) {
                 $_SESSION['success'] = "Journal Entry successfully saved.";
-                header("Location: " . $GLOBALS['base_url'] . "/financial-dashboard");
+                header("Location: " . $GLOBALS['base_url'] . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/financial-dashboard')) ? "/general-journal" : "/financial-dashboard"));
                 exit;
             } else {
                 $_SESSION['error'] = "Failed to save journal entry.";
@@ -138,7 +138,7 @@ class GeneralJournalController extends Controller
         $journal = $this->journalModel->getJournalById($id);
         if (!$journal) {
             $_SESSION['error'] = "Journal entry not found.";
-            header("Location: " . $GLOBALS['base_url'] . "/financial-dashboard");
+            header("Location: " . $GLOBALS['base_url'] . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/financial-dashboard')) ? "/general-journal" : "/financial-dashboard"));
             exit;
         }
 
@@ -177,14 +177,14 @@ class GeneralJournalController extends Controller
         $role_id = $_SESSION['user']['role_id'] ?? 0;
         if (!in_array($role_id, [1, 3, 6, 30, 42])) {
             $_SESSION['error'] = "You do not have permission to edit journals.";
-            header("Location: " . $GLOBALS['base_url'] . "/financial-dashboard");
+            header("Location: " . $GLOBALS['base_url'] . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/financial-dashboard')) ? "/general-journal" : "/financial-dashboard"));
             exit;
         }
 
         $journal = $this->journalModel->getJournalById($id);
         if (!$journal) {
             $_SESSION['error'] = "Journal entry not found.";
-            header("Location: " . $GLOBALS['base_url'] . "/financial-dashboard");
+            header("Location: " . $GLOBALS['base_url'] . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/financial-dashboard')) ? "/general-journal" : "/financial-dashboard"));
             exit;
         }
 
@@ -208,7 +208,7 @@ class GeneralJournalController extends Controller
         $role_id = $_SESSION['user']['role_id'] ?? 0;
         if (!in_array($role_id, [1, 3, 6, 30, 42])) {
             $_SESSION['error'] = "You do not have permission to edit journals.";
-            header("Location: " . $GLOBALS['base_url'] . "/financial-dashboard");
+            header("Location: " . $GLOBALS['base_url'] . ((class_exists('AuthMiddleware') && !AuthMiddleware::canAccessUrl('/financial-dashboard')) ? "/general-journal" : "/financial-dashboard"));
             exit;
         }
 

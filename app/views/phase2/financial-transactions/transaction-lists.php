@@ -18,7 +18,7 @@ $totalCount = (int)($totalCount ?? 0);
             </h4>
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb mb-0">
-                    <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard" class="text-muted">Dashboard</a></li>
+                    <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>" class="text-muted">Dashboard</a></li>
                     <li class="breadcrumb-item"><a href="javascript:void(0);" class="text-muted">Finance & Accounts</a></li>
                     <li class="breadcrumb-item active text-primary" aria-current="page">Transactions Ledger</li>
                 </ol>

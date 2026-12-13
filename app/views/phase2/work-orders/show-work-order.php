@@ -56,7 +56,7 @@ $workTypesStr = !empty($uniqueWorkTypes) ? implode(', ', $uniqueWorkTypes) : '-'
         <div class="my-auto">
             <h4 class="page-title fw-semibold text-muted fs-18 mb-0"><?= htmlspecialchars($wo['wo_number'] ?? 'Work Order') ?></h4>
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-dashboard">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="<?= $base_url ?>/<?= safeDashboardRoute('con-dashboard') ?>">Dashboard</a></li>
                 <li class="breadcrumb-item"><a href="<?= $base_url ?>/con-work-orders">Work Orders</a></li>
                 <li class="breadcrumb-item active"><?= htmlspecialchars($wo['wo_number'] ?? '') ?></li>
             </ol>

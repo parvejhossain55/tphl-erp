@@ -33,11 +33,12 @@
 <div class="app-sidebar" id="sidebar">
     <div class="main-sidebar-header">
         <?php
-        $logoLink = $base_url . '/home';
-        if ((function_exists('isClientsCommunicated') && isClientsCommunicated()) || in_array((int)($_SESSION['user']['role_id'] ?? 0), [7, 37, 39], true)) {
-            $logoLink = $base_url . '/ced-dashboard';
-        } elseif (class_exists('AuthMiddleware') && AuthMiddleware::isStrictUser() && !AuthMiddleware::canAccessUrl('/home')) {
+        if (class_exists('AuthMiddleware') && AuthMiddleware::isStrictUser() && !AuthMiddleware::canAccessUrl('/home')) {
             $logoLink = $base_url . '/employee-dashboard';
+        } elseif (function_exists('getRoleDashboardRoute')) {
+            $logoLink = $base_url . '/' . ltrim(getRoleDashboardRoute(), '/');
+        } else {
+            $logoLink = $base_url . '/home';
         }
         ?>
         <a href="<?= $logoLink ?>" class="header-logo">
